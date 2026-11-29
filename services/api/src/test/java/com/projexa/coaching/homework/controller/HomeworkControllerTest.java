@@ -42,7 +42,9 @@ class HomeworkControllerTest {
     assertEquals(8,args.getValue().length);
     assertTrue(sql.getValue().contains("where assignment_submissions.tenant_id=excluded.tenant_id"));
     assertEquals("GRADED",args.getValue()[5]);
-    assertTrue(sql.getValue().contains("join students st"));
+    ArgumentCaptor<String> eligibility=ArgumentCaptor.forClass(String.class);
+    verify(db).queryForObject(eligibility.capture(),eq(Integer.class),any(Object[].class));
+    assertTrue(eligibility.getValue().contains("join students st"));
   }
 
   @Test void rejectsInactiveStudentBeforeGradingWrite(){
