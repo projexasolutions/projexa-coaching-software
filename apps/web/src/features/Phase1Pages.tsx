@@ -87,29 +87,51 @@ export function LiveDashboard(){
 const money=(n:any)=>`₹${Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2})}`;
 
 export function LiveStudentsPage(){
- const {rows,loading,error,load}=useList('/students/operational'); const [q,setQ]=useState(''); const [open,setOpen]=useState(false);const [edit,setEdit]=useState<any>(null); const [enroll,setEnroll]=useState<any>(null); const [importOpen,setImportOpen]=useState(false); const [archiveError,setArchiveError]=useState('');
+ const {rows,loading,error,load}=useList('/students/operational');
+ const [q,setQ]=useState(''),[open,setOpen]=useState(false),[edit,setEdit]=useState<any>(null),[enroll,setEnroll]=useState<any>(null),[importOpen,setImportOpen]=useState(false),[archiveError,setArchiveError]=useState('');
  const filtered=useMemo(()=>rows.filter(r=>JSON.stringify(r).toLowerCase().includes(q.toLowerCase())),[rows,q]);
- return <Stack spacing={2.5}><Stack direction={{xs:'column',sm:'row'}} gap={1.5}><TextField size="small" fullWidth placeholder="Search name, admission number, phone…" value={q} onChange={e=>setQ(e.target.value)} slotProps={{input:{startAdornment:<InputAdornment position="start"><SearchRounded fontSize="small"/></InputAdornment>}}}/><Button variant="outlined" startIcon={<RefreshRounded/>} onClick={load}>Refresh</Button><Button variant="outlined" onClick={()=>setImportOpen(true)}>Import CSV</Button><Button variant="contained" startIcon={<AddRounded/>} onClick={()=>{setEdit(null);setOpen(true)}}>Add student</Button></Stack>{archiveError&&<Alert severity="error">{archiveError}</Alert>}<Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent sx={{p:0,overflow:'auto'}}><Busy loading={loading} error={error}/>{!loading&&!error&&<Table><TableHead><TableRow>{['Admission','Student','Class / Batch','Phone','Email','Status',''].map(x=><TableCell key={x} sx={{fontWeight:900,fontSize:11}}>{x}</TableCell>)}</TableRow></TableHead><TableBody>{filtered.map(r=>{
- const admission=r.admissionNumber??r.admission_number??'—';
- const first=r.firstName??r.first_name??'';
- const last=r.lastName??r.last_name??'';
- const className=r.className??r.class_name;
- const batchName=r.batchName??r.batch_name;
- const status=r.status??'ACTIVE';
- return <TableRow hover key={r.id}>
-  <TableCell><Typography sx={{fontWeight:750}}>{admission}</Typography></TableCell>
-  <TableCell><Typography sx={{fontWeight:800}}>{first} {last}</Typography></TableCell>
-  <TableCell>{className?className+' • '+(batchName||'No batch'):'Not enrolled'}</TableCell>
-  <TableCell>{r.phone||'—'}</TableCell>
-  <TableCell>{r.email||'—'}</TableCell>
-  <TableCell><Chip size="small" label={status} color={status==='ACTIVE'?'success':'default'} variant="outlined"/></TableCell>
-  <TableCell align="right">
-   <Button size="small" disabled={String(status).toUpperCase()!=='ACTIVE'} onClick={()=>setEnroll(r)}>Enroll</Button>
-   <IconButton onClick={()=>{setEdit(r);setOpen(true)}}><EditRounded/></IconButton>
-   <IconButton color="error" onClick={async()=>{if(confirm('Archive this student?')){setArchiveError('');try{await api.delete(`/students/${r.id}`);await load()}catch(e){setArchiveError(err(e))}}}}><DeleteOutlineRounded/></IconButton>
-  </TableCell>
- </TableRow>
-})}{!filtered.length&&<TableRow><TableCell colSpan={7}><Typography sx={{py:4,textAlign:'center',color:'text.secondary'}}>{q?'No students match your search.':'No students yet. Add a student or import a CSV.'}</Typography></TableCell>}</TableBody></Table>}</CardContent></Card><StudentDialog open={open} initial={edit} onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);load()}}/><StudentImportDialog open={importOpen} onClose={()=>setImportOpen(false)} onImported={()=>{setImportOpen(false);load()}}/><EnrollmentDialog open={!!enroll} student={enroll} onClose={()=>setEnroll(null)} onSaved={()=>{setEnroll(null);load()}}/></Stack>
+ const archive=async(r:any)=>{
+  if(!confirm('Archive this student?'))return;
+  setArchiveError('');
+  try{await api.delete(`/students/${r.id}`);await load()}
+  catch(e){setArchiveError(err(e))}
+ };
+ return <Stack spacing={2.5}>
+  <Stack direction={{xs:'column',sm:'row'}} gap={1.5}>
+   <TextField size="small" fullWidth placeholder="Search name, admission number, phone…" value={q} onChange={e=>setQ(e.target.value)} slotProps={{input:{startAdornment:<InputAdornment position="start"><SearchRounded fontSize="small"/></InputAdornment>}}}/>
+   <Button variant="outlined" startIcon={<RefreshRounded/>} onClick={load}>Refresh</Button>
+   <Button variant="outlined" onClick={()=>setImportOpen(true)}>Import CSV</Button>
+   <Button variant="contained" startIcon={<AddRounded/>} onClick={()=>{setEdit(null);setOpen(true)}}>Add student</Button>
+  </Stack>
+  {archiveError&&<Alert severity="error">{archiveError}</Alert>}
+  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent sx={{p:0,overflow:'auto'}}>
+   <Busy loading={loading} error={error}/>
+   {!loading&&!error&&<Table>
+    <TableHead><TableRow>{['Admission','Student','Class / Batch','Phone','Email','Status',''].map(x=><TableCell key={x} sx={{fontWeight:900,fontSize:11}}>{x}</TableCell>)}</TableRow></TableHead>
+    <TableBody>
+     {filtered.map((r:any)=>(
+      <TableRow hover key={r.id}>
+       <TableCell><Typography sx={{fontWeight:750}}>{r.admissionNumber??r.admission_number??'—'}</Typography></TableCell>
+       <TableCell><Typography sx={{fontWeight:800}}>{r.firstName??r.first_name??''} {r.lastName??r.last_name??''}</Typography></TableCell>
+       <TableCell>{(r.className??r.class_name)?(r.className??r.class_name)+' • '+(r.batchName??r.batch_name??'No batch'):'Not enrolled'}</TableCell>
+       <TableCell>{r.phone||'—'}</TableCell>
+       <TableCell>{r.email||'—'}</TableCell>
+       <TableCell><Chip size="small" label={r.status??'ACTIVE'} color={(r.status??'ACTIVE')==='ACTIVE'?'success':'default'} variant="outlined"/></TableCell>
+       <TableCell align="right">
+        <Button size="small" disabled={String(r.status??'ACTIVE').toUpperCase()!=='ACTIVE'} onClick={()=>setEnroll(r)}>Enroll</Button>
+        <IconButton onClick={()=>{setEdit(r);setOpen(true)}}><EditRounded/></IconButton>
+        <IconButton color="error" onClick={()=>archive(r)}><DeleteOutlineRounded/></IconButton>
+       </TableCell>
+      </TableRow>
+     ))}
+     {!filtered.length&&<TableRow><TableCell colSpan={7}><Typography sx={{py:4,textAlign:'center',color:'text.secondary'}}>{q?'No students match your search.':'No students yet. Add a student or import a CSV.'}</Typography></TableCell></TableRow>}
+    </TableBody>
+   </Table>}
+  </CardContent></Card>
+  <StudentDialog open={open} initial={edit} onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);load()}}/>
+  <StudentImportDialog open={importOpen} onClose={()=>setImportOpen(false)} onImported={()=>{setImportOpen(false);load()}}/>
+  <EnrollmentDialog open={!!enroll} student={enroll} onClose={()=>setEnroll(null)} onSaved={()=>{setEnroll(null);load()}}/>
+ </Stack>
 }
 
 function StudentDialog({open,initial,onClose,onSaved}:{open:boolean;initial:any;onClose:()=>void;onSaved:()=>void}){
@@ -246,9 +268,31 @@ export function LiveStudentProfile({id}:{id:string}){
  if(profileError)return <Alert severity="error">{profileError}</Alert>;
  if(!student)return <Alert severity="error">Student record could not be loaded.</Alert>;
  return <Stack spacing={2.5}>
-  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontSize:12,color:'text.secondary'}}>Student record</Typography><Typography variant="h5" sx={{fontWeight:900}}>{student.firstName} {student.lastName||''}</Typography><Typography color="text.secondary">{student.admissionNumber} • {student.phone||'No phone'} • {student.email||'No email'}</Typography></CardContent></Card>
-  <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr 1fr',md:'repeat(3,1fr)'},gap:2}}><Stat label="Status" value={student.status} icon={PeopleRounded}/><Stat label="Phone" value={student.phone||'—'} icon={PeopleRounded}/><Stat label="Invoices" value={invoices.length} icon={PaymentsRounded}/></Box>
-  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontWeight:900,mb:1.5}}>Fee ledger</Typography>{invoiceError&&<Alert severity="warning" sx={{mb:1.5}}>Student profile loaded, but invoices could not be loaded: {invoiceError}</Alert>}<Table size="small"><TableHead><TableRow><TableCell>Invoice</TableCell><TableCell>Due</TableCell><TableCell>Amount</TableCell><TableCell>Paid</TableCell><TableCell>Status</TableCell></TableRow></TableHead><TableBody>{invoices.map(i=><TableRow key={i.id}><TableCell>{i.invoice_number}</TableCell><TableCell>{i.due_date}</TableCell><TableCell>{money(i.amount)}</TableCell><TableCell>{money(i.paid_amount)}</TableCell><TableCell><Chip size="small" label={i.status} variant="outlined"/></TableCell></TableRow>)}{!invoiceError&&!invoices.length&&<TableRow><TableCell colSpan={5}><Typography color="text.secondary">No invoices for this student.</Typography></TableCell>}</TableBody></Table></CardContent></Card>
+  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent>
+   <Typography sx={{fontSize:12,color:'text.secondary'}}>Student record</Typography>
+   <Typography variant="h5" sx={{fontWeight:900}}>{student.firstName} {student.lastName||''}</Typography>
+   <Typography color="text.secondary">{student.admissionNumber} • {student.phone||'No phone'} • {student.email||'No email'}</Typography>
+  </CardContent></Card>
+  <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr 1fr',md:'repeat(3,1fr)'},gap:2}}>
+   <Stat label="Status" value={student.status} icon={PeopleRounded}/>
+   <Stat label="Phone" value={student.phone||'—'} icon={PeopleRounded}/>
+   <Stat label="Invoices" value={invoices.length} icon={PaymentsRounded}/>
+  </Box>
+  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent>
+   <Typography sx={{fontWeight:900,mb:1.5}}>Fee ledger</Typography>
+   {invoiceError&&<Alert severity="warning" sx={{mb:1.5}}>Student profile loaded, but invoices could not be loaded: {invoiceError}</Alert>}
+   <Table size="small">
+    <TableHead><TableRow><TableCell>Invoice</TableCell><TableCell>Due</TableCell><TableCell>Amount</TableCell><TableCell>Paid</TableCell><TableCell>Status</TableCell></TableRow></TableHead>
+    <TableBody>
+     {invoices.map((i:any)=>(
+      <TableRow key={i.id}>
+       <TableCell>{i.invoice_number}</TableCell><TableCell>{i.due_date}</TableCell><TableCell>{money(i.amount)}</TableCell><TableCell>{money(i.paid_amount)}</TableCell><TableCell><Chip size="small" label={i.status} variant="outlined"/></TableCell>
+      </TableRow>
+     ))}
+     {!invoiceError&&!invoices.length&&<TableRow><TableCell colSpan={5}><Typography color="text.secondary">No invoices for this student.</Typography></TableCell></TableRow>}
+    </TableBody>
+   </Table>
+  </CardContent></Card>
  </Stack>
 }
 
