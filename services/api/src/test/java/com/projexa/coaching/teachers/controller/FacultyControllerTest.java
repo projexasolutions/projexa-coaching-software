@@ -86,7 +86,7 @@ class FacultyControllerTest {
     assertEquals("TEACHER_ASSIGNMENTS:"+TEACHER.toString().toLowerCase(Locale.ROOT),lockArgs.getValue()[1]);
   }
 
-  @Test void assignmentReplacementAndUniqueNameWritesAreTransactional(){
+  @Test void assignmentReplacementAndUniqueNameWritesAreTransactional() throws Exception {
     assertTransactional("saveAssignments",UUID.class,FacultyController.AssignmentRequest.class);
     assertTransactional("createTeacher",FacultyController.TeacherRequest.class);
     assertTransactional("updateTeacher",UUID.class,FacultyController.TeacherRequest.class);
