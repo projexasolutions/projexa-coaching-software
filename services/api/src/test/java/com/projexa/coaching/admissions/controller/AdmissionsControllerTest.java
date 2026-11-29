@@ -71,7 +71,7 @@ class AdmissionsControllerTest {
   @Test void conversionEnforcesBatchCapacityBeforeStudentWrites(){
     when(db.queryForMap(contains("select * from leads"),any(Object[].class))).thenReturn(leadRow());
     when(db.queryForMap(contains("from batches b"),any(Object[].class))).thenReturn(batchRow("ACTIVE",true,1));
-    when(db.queryForObject(contains("from enrollments e"),eq(Integer.class),any(Object[].class))).thenReturn(1);
+    when(db.queryForObject(contains("from enrollments where"),eq(Integer.class),any(Object[].class))).thenReturn(1);
     assertThrows(IllegalArgumentException.class,()->controller.convert(LEAD,new AdmissionsController.ConvertRequest("ADM-1",BATCH)));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
