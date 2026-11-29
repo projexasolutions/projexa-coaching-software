@@ -220,3 +220,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Limitations:** Exam/Results pages still lack comprehensive loading/empty/retry controls and request-race protection; no exam timer or server-side auto-expiry is implemented; supported exam question types remain limited to the live grader; no saved-answer/resume endpoint exists; results generation concurrency and real negative-marking scenarios need integration tests; the existing V26 migration is a legacy cleanup migration and was not modified.
 - **Previously committed fixes reverified:** source recheck confirms auth hydration resets transient loading and dashboard refresh remains visible in the summary error state. CI #446 was verified successful (static checks, Maven tests/PostgreSQL, frontend build).
 - **Next module plan — Finance:** audit invoice lifecycle, installment/fee plan setup, payment idempotency and verification, receipt issuance, tenant/resource authorization, migration/schema, finance dashboard and portal fee ledger, loading/error states, concurrency and regression tests.
+
+
+### Exams audit — CI correction
+
+- CI #447 passed static checks and frontend build but failed one new QuestionBankControllerTest because the test did not initialize TenantContextHolder. The test now sets and clears the tenant context; the controller fix was not implicated. CI #448 is pending.
+- ExamsPage now displays a loading state and retry on exam-list/resource load failure, avoids the false empty state, and hides the status selector on create (new exams must start in DRAFT).
