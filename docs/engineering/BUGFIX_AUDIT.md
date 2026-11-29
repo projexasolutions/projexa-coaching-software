@@ -56,9 +56,9 @@
 - **Regression test:** Added `StudentEnrollmentAuthorizationTest` to assert the endpoint policy includes all three supported permissions.
 - **Verification:** GitHub CI runs #381 (controller fix), #382 (fix plus regression test), and #383 (audit report) all completed successfully; static checks, API tests, and frontend build passed. Source review only for the live permission scenario—no live authorization/browser test or dedicated database integration test was run here.
 
-## Next audit area
+## Student module progression
 
-Continue student-enrollment lifecycle and integrity checks: archived academic years, inactive class/stream/program states, student status, capacity/concurrency and tenant-bound relationships. Confirm intended lifecycle rules before implementing further validation.
+The inactive-resource, capacity guard, tenant-bound relationship, and enrollment permission checks are now covered in the Student Management completion section below.
 
 
 ## Signup and institute verification — audit pass (2026-11-29)
@@ -73,9 +73,9 @@ Continue student-enrollment lifecycle and integrity checks: archived academic ye
 - **Local live-test prerequisite:** the checked-in `.env.example` leaves `MAIL_HOST` blank; public signup intentionally returns 503 until SMTP is configured. Set mail credentials and `SIGNUP_VERIFICATION_URL` in local environment only—never commit secrets.
 - **Unresolved risk:** the signup service checks global email uniqueness, but the database's user-email uniqueness index is tenant-scoped. Concurrent signups using the same email across different tenants can race past the application check; a global constraint requires an existing-data inventory and policy confirmation, so no migration was added.
 
-## Next module plan — Student Management lifecycle
+## Next module plan — Attendance
 
-Complete the Student Management module in one scope: CRUD/archive/profile/list/search; tenant isolation and authorization; enrollment/re-enrollment lifecycle and capacity; academic-year/class/stream/program/batch consistency and inactive/archived dependencies; CSV preview/validation/import and idempotency/conflicts; frontend forms/dialogs/loading/empty/error states; integrations with finance/profile data; regression tests and migration/schema audit. Reverify the already-fixed `students.manage` enrollment permission and CSV import normalization against the current branch before adding further fixes.
+Audit Attendance as a complete module: session creation and lifecycle/status transitions; batch and active-enrollment/student eligibility; subject/teacher association; bulk attendance marking and idempotency; summary/percentage calculations; close-session rules and correction paths; tenant/role authorization; migrations and indexes; frontend list/session/record states, errors, empty states and retry; edge cases and regression tests.
 
 ## Student enrollment — inactive-resource lifecycle checks (2026-11-29)
 
@@ -93,3 +93,17 @@ Complete the Student Management module in one scope: CRUD/archive/profile/list/s
 - **CSV import integrity:** Preview rejects overlong fields and rows with column-count mismatches rather than silently ignoring excess cells. Regression tests cover malformed row widths and overlong phone data; the import dialog now displays row-specific validation details.
 - **Verification:** CI runs #394–#396 completed successfully for the related student service/import and frontend changes; static checks, API Maven tests and frontend builds passed. No live browser or production-data test was performed.
 - **Next:** Continue the student module audit through profile finance tenant-scope verification, student CRUD/archive/list/search behavior and frontend retry/empty-state coverage, then check enrollment capacity/re-enrollment concurrency and integration references.
+
+
+## Student Management — whole-module audit completion (2026-11-29)
+
+- **Scope checklist completed from source and migration review:** student list/operational route, CRUD/archive, profile, search and status lifecycle; repository/entity and tenant scoping; enrollment/re-enrollment/upsert and batch capacity lock; class/stream/year/program/batch integrity and inactive-resource rules; CSV parsing/mapping/preview/commit/import-run records; permissions and tenant boundaries; frontend dialog/profile/import states; finance ledger integration; migrations V3, V21–V22, V27 and V29.
+- **Enrollment integrity:** active student, academic year, class, stream and program are required; program ownership is tenant-checked; batch/class/year/stream consistency and class-stream mapping are checked; the batch is locked before the capacity check and enrollment write. Re-enrollment updates the unique enrollment record and preserves the program/year key. Regression tests cover inactive dependencies and capacity rejection; the capacity test uses mocked JDBC rather than a concurrent PostgreSQL scenario.
+- **Student CRUD:** service validates required fields and database column limits; write flush catches admission-number uniqueness races and maps them to a domain error. Archive remains a status change to INACTIVE. Existing active enrollment history is not automatically deactivated on archive; this behavior was not changed because the lifecycle policy for existing attendance/history references requires confirmation.
+- **Import integrity:** CSV preview normalizes status, rejects future or malformed dates, duplicate admissions, invalid status, unterminated quotes, column-count mismatch and overlong database-bound fields. Import is transactional and persists import-run metadata. The UI now displays row-level validation details.
+- **Frontend:** empty/search states and archive errors are surfaced; all supported student statuses are available; non-active students cannot start enrollment from the list. Enrollment options are fetched only when the dialog opens, filtered to active and matching year/class/stream resources, stale batch selections are cleared, option failures expose retry, and saving is guarded. Student profile and fee-ledger requests are independent, so invoice failure does not falsely hide the student record.
+- **Finance integration/tenant review:** `GET /finance/invoices?studentId=...` requires tenant-scoped resource access. `ResourceAccess.canAccessStudent` checks staff tenant membership or student/parent/teacher linkage; invoice query is constrained by tenant and student ID.
+- **Regression tests:** `StudentEnrollmentAuthorizationTest`; `StudentEnrollmentLifecycleTest` (inactive student/year/class/stream/program and capacity); `StudentServiceTest` (field limits and duplicate race); `StudentImportControllerTest` (status normalization, future DOB, malformed quotes, row width and overlong phone).
+- **Verification:** CI #394 and #395 passed before the final frontend edits. CI #396–#399 failed on JSX parsing introduced in the list/profile rendering edits; that syntax was corrected in commit `e7fe135`, and CI #400 passed. CI #401 (lazy enrollment option-loading/retry) and #402 (capacity regression test) were pending at this report revision. CI is remote; no local browser or live-user/production database test was performed.
+- **Limitations:** the student list loads the full tenant dataset and search is client-side; pagination/performance at large institute scale remains untested. Capacity concurrency was not tested with parallel PostgreSQL transactions. No manual browser, import-file, archive or enrollment session was exercised.
+- **Next module:** Attendance, with scope described above.
