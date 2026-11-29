@@ -24,8 +24,8 @@ class PhaseOnePostgresMigrationTest {
 
         var result = flyway.migrate();
         assertTrue(result.success);
-        assertTrue(flyway.info().applied().length >= 35);
-        assertEquals("35", flyway.info().current().getVersion().getVersion());
+        assertTrue(flyway.info().applied().length >= 36);
+        assertEquals("36", flyway.info().current().getVersion().getVersion());
 
         try (var connection = DriverManager.getConnection(url, username, password);
              var statement = connection.createStatement()) {
@@ -35,6 +35,7 @@ class PhaseOnePostgresMigrationTest {
             assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='account_invitations' and column_name='revoked_at')"));
             assertTrue(exists(statement, "select exists(select 1 from permissions where code='users.manage')"));
             assertTrue(exists(statement, "select exists(select 1 from permissions where code='roles.manage')"));
+            assertTrue(exists(statement, "select exists(select 1 from permissions where code='homework.manage')"));
         }
     }
 
