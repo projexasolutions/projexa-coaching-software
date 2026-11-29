@@ -60,7 +60,7 @@ class FacultyControllerTest {
 
   @Test void validatesTeacherFieldLengthsBeforeDatabaseWrites(){
     String tooLong="N".repeat(101);
-    assertThrows(IllegalArgumentException,()->controller.createTeacher(new FacultyController.TeacherRequest(null,null,tooLong,null,null,null,"ACTIVE")));
+    assertThrows(IllegalArgumentException.class,()->controller.createTeacher(new FacultyController.TeacherRequest(null,null,tooLong,null,null,null,"ACTIVE")));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
 
