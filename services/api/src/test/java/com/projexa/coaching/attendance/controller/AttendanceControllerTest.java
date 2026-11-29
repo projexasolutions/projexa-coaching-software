@@ -29,6 +29,9 @@ class AttendanceControllerTest {
     private static final UUID STUDENT = UUID.fromString("30000000-0000-0000-0000-000000000001");
     private static final UUID SUBJECT = UUID.fromString("40000000-0000-0000-0000-000000000001");
     private static final UUID TEACHER = UUID.fromString("50000000-0000-0000-0000-000000000001");
+    private static final String BATCH_LOCK_SQL = "select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c";
+    private static final String ACTIVE_ENROLLMENT_SQL = "select count(*) from enrollments e join students s on s.id=e.student_id and s.tenant_id=e.tenant_id and s.status='ACTIVE' where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'";
+
     private JdbcTemplate db;
     private ResourceAccess access;
     private AttendanceController controller;
@@ -68,7 +71,7 @@ class AttendanceControllerTest {
         when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
         when(db.queryForObject(eq("select status from attendance_sessions where id=? and tenant_id=? for update"), eq(String.class), eq(SESSION), eq(TENANT))).thenReturn("OPEN");
         when(access.requireOwnStudent(eq(TENANT), eq(STUDENT), any(Authentication.class))).thenReturn(STUDENT);
-        when(db.queryForObject(eq("select count(*) from enrollments where tenant_id=? and student_id=? and batch_id=? and status='ACTIVE'"), eq(Integer.class), eq(TENANT), eq(STUDENT), eq(BATCH))).thenReturn(1);
+        when(db.queryForObject(eq("select count(*) from enrollments e join students s on s.id=e.student_id and s.tenant_id=e.tenant_id and s.status='ACTIVE' where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'"), eq(Integer.class), eq(TENANT), eq(STUDENT), eq(BATCH))).thenReturn(1);
         when(db.query(eq("select coalesce((settings->'feeAttendanceRestriction'->>'enabled')::boolean,false) from tenant_settings where tenant_id=?"), any(ResultSetExtractor.class), eq(TENANT))).thenReturn(false);
         when(db.queryForObject(eq("select count(*) from student_attendance_restrictions where tenant_id=? and student_id=? and active=true"), eq(Integer.class), eq(TENANT), eq(STUDENT))).thenReturn(0);
         when(db.queryForObject(eq("select count(*) from invoices where tenant_id=? and student_id=? and status in ('UNPAID','PARTIALLY_PAID') and due_date<current_date"), eq(Integer.class), eq(TENANT), eq(STUDENT))).thenReturn(0);
@@ -89,7 +92,7 @@ class AttendanceControllerTest {
 
     @Test
     void createSessionLocksBatchToSerializeSessionSlotCreation() {
-        when(db.query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.query(eq("select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
         when(db.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
         when(db.update(anyString(), any(Object[].class))).thenReturn(1);
         Map<String,Object> saved = new HashMap<>();
@@ -100,11 +103,11 @@ class AttendanceControllerTest {
 
         controller.createSession(new AttendanceController.SessionRequest(BATCH, null, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0)));
 
-        verify(db).query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class));
+        verify(db).query(eq("select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c"), any(ResultSetExtractor.class), any(Object[].class));
     }
     @Test
     void rejectsSubjectNotMappedToBatchClassAndAcademicYear() {
-        when(db.query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.query(eq("select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
         when(db.queryForObject(eq("select count(*) from subjects where id=? and tenant_id=? and active=true"), eq(Integer.class), eq(SUBJECT), eq(TENANT))).thenReturn(1);
         when(db.queryForObject(eq("select count(*) from batches b join class_subjects cs on cs.tenant_id=b.tenant_id and cs.academic_year_id=b.academic_year_id and cs.class_id=b.class_id and cs.subject_id=? where b.id=? and b.tenant_id=? and b.status='ACTIVE'"), eq(Integer.class), eq(SUBJECT), eq(BATCH), eq(TENANT))).thenReturn(0);
 
@@ -114,11 +117,48 @@ class AttendanceControllerTest {
 
     @Test
     void rejectsTeacherNotAssignedToBatch() {
-        when(db.query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.query(eq("select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
         when(db.queryForObject(eq("select count(*) from teacher_batch_assignments tba join teachers te on te.id=tba.teacher_id and te.tenant_id=? join batches b on b.id=tba.batch_id and b.tenant_id=? where tba.teacher_id=? and tba.batch_id=? and te.status='ACTIVE' and b.status='ACTIVE'"), eq(Integer.class), eq(TENANT), eq(TENANT), eq(TEACHER), eq(BATCH))).thenReturn(0);
 
         assertThrows(IllegalArgumentException.class, () -> controller.createSession(new AttendanceController.SessionRequest(BATCH, null, TEACHER, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0))));
         verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void rejectsBatchWithInactiveAcademicResources() {
+        when(db.query(eq(BATCH_LOCK_SQL), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(null);
+        assertThrows(IllegalArgumentException.class, () -> controller.createSession(new AttendanceController.SessionRequest(BATCH, null, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0))));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void bulkRejectsInactiveStudentEvenWhenEnrollmentRowRemainsActive() {
+        when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
+        when(db.queryForObject(eq("select status from attendance_sessions where id=? and tenant_id=? for update"), eq(String.class), eq(SESSION), eq(TENANT))).thenReturn("OPEN");
+        when(db.queryForObject(eq(ACTIVE_ENROLLMENT_SQL), eq(Integer.class), eq(TENANT), eq(STUDENT), eq(BATCH))).thenReturn(0);
+        assertThrows(IllegalArgumentException.class, () -> controller.bulk(SESSION, new AttendanceController.BulkRequest(List.of(new AttendanceController.RecordItem(STUDENT, "PRESENT")))));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void checkInRejectsInactiveStudent() {
+        when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
+        when(db.queryForObject(eq("select status from attendance_sessions where id=? and tenant_id=? for update"), eq(String.class), eq(SESSION), eq(TENANT))).thenReturn("OPEN");
+        when(access.requireOwnStudent(eq(TENANT), eq(STUDENT), any(Authentication.class))).thenReturn(STUDENT);
+        when(db.queryForObject(eq(ACTIVE_ENROLLMENT_SQL), eq(Integer.class), eq(TENANT), eq(STUDENT), eq(BATCH))).thenReturn(0);
+        Authentication auth = new UsernamePasswordAuthenticationToken(STUDENT, null, List.of(new SimpleGrantedAuthority("ROLE_STUDENT")));
+        assertThrows(IllegalArgumentException.class, () -> controller.checkIn(SESSION, new AttendanceController.CheckIn(STUDENT), auth));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void attendanceRosterFiltersInactiveStudents() {
+        when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
+        when(db.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+        controller.records(SESSION);
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(db).queryForList(sql.capture(), any(Object[].class));
+        assertTrue(sql.getValue().contains("st.status='ACTIVE'"));
     }
 
 }
