@@ -150,7 +150,7 @@ public class AdmissionsController {
       if(count("select count(*) from program_subjects where tenant_id=? and program_id=? and active=true",t,programId)==0) throw new IllegalArgumentException("Selected program has no active subjects configured");
     }
     int capacity=batch.get("capacity")==null?0:((Number)batch.get("capacity")).intValue();
-    if(capacity>0&&count("select count(*) from enrollments e join students s on s.id=e.student_id and s.tenant_id=e.tenant_id and s.status='ACTIVE' where e.tenant_id=? and e.batch_id=? and e.status='ACTIVE'",t,r.batchId())>=capacity)
+    if(capacity>0&&count("select count(distinct student_id) from enrollments where tenant_id=? and batch_id=? and status='ACTIVE'",t,r.batchId())>=capacity)
       throw new IllegalArgumentException("Selected batch has reached its capacity");
     if(count("select count(*) from students where tenant_id=? and admission_number=?",t,admission)>0) throw new IllegalArgumentException("Admission number already exists");
 
