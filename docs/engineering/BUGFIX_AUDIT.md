@@ -59,3 +59,19 @@
 ## Next audit area
 
 Continue student-enrollment lifecycle and integrity checks: archived academic years, inactive class/stream/program states, student status, capacity/concurrency and tenant-bound relationships. Confirm intended lifecycle rules before implementing further validation.
+
+
+## Signup and institute verification — audit pass (2026-11-29)
+
+- **Whole-flow scope reviewed:** `/auth/signup` and `/auth/verify-institute` controllers/payloads; `InstituteSignupService`; tenant/user/role/permission creation; verification-token hash, expiry and consumption; migrations V1 and V31; security `permitAll` and Redis IP throttling; frontend signup and verification pages; API interceptor/error handling; SMTP, database, password encoder and frontend-link configuration dependencies.
+- **Coverage checklist:** required-field/length validation, slug normalization/format, email and slug duplicate checks, pending account states, owner-role provisioning, mail failure/availability, token expiry/replay, user/tenant activation consistency, loading/error/success states, and CI/integration coverage.
+- **Finding — validation errors reported as 500:** the global handler's generic exception handler could catch bean-validation failures and return `INTERNAL_ERROR`. Added a dedicated `MethodArgumentNotValidException` handler returning HTTP 400 and field-level validation messages, with a regression test.
+- **Finding — service slug minimum length:** the service's slug regex allowed a one-character slug even though the API contract requires 3–60. Added the explicit length guard and a unit regression test; frontend now normalizes slug to lowercase and checks the same length/format before submitting.
+- **Finding — owner activation consistency:** verification previously ignored the affected-row count for activating the owner. If the owner was no longer pending, the tenant could still be activated and the token consumed. Verification now requires exactly one pending owner row to be activated before tenant activation; a PostgreSQL regression test covers expired tokens and an inactive owner.
+- **Previously committed fixes reverified by source:** auth persistence excludes transient loading and hydration forces `loading=false`; dashboard header and refresh action remain visible while the failed summary request shows an error. These were source rechecks, not browser reproductions.
+- **Verification pending:** CI will run the static checks, PostgreSQL-backed Maven suite and web build for this audit commit. Local browser/email delivery has not been exercised in this environment.
+- **Unresolved risk:** the signup service checks global email uniqueness, but the database's user-email uniqueness index is tenant-scoped. Concurrent signups using the same email across different tenants can race past the application check; a global constraint requires an existing-data inventory and policy confirmation, so no migration was added.
+
+## Next module plan — Student Management lifecycle
+
+Complete the Student Management module in one scope: CRUD/archive/profile/list/search; tenant isolation and authorization; enrollment/re-enrollment lifecycle and capacity; academic-year/class/stream/program/batch consistency and inactive/archived dependencies; CSV preview/validation/import and idempotency/conflicts; frontend forms/dialogs/loading/empty/error states; integrations with finance/profile data; regression tests and migration/schema audit. Reverify the already-fixed `students.manage` enrollment permission and CSV import normalization against the current branch before adding further fixes.
