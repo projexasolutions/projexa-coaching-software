@@ -143,8 +143,8 @@ public class StudentImportController {
             try {
                 LocalDate date = LocalDate.parse(dob);
                 if (date.isAfter(LocalDate.now())) errors.add("dateOfBirth cannot be in the future");
-            } catch (Exception e) {
-                if (!"dateOfBirth cannot be in the future".equals(e.getMessage())) errors.add("dateOfBirth must use YYYY-MM-DD");
+            } catch (java.time.format.DateTimeParseException e) {
+                errors.add("dateOfBirth must use YYYY-MM-DD");
             }
         }
         String status = nullable(s.get("status"));
