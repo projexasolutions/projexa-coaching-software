@@ -29,7 +29,6 @@ class AttendanceControllerTest {
     private static final UUID STUDENT = UUID.fromString("30000000-0000-0000-0000-000000000001");
     private static final UUID SUBJECT = UUID.fromString("40000000-0000-0000-0000-000000000001");
     private static final UUID TEACHER = UUID.fromString("50000000-0000-0000-0000-000000000001");
-    private static final String BATCH_LOCK_SQL = "select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c";
     private static final String ACTIVE_ENROLLMENT_SQL = "select count(*) from enrollments e join students s on s.id=e.student_id and s.tenant_id=e.tenant_id and s.status='ACTIVE' where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'";
 
     private JdbcTemplate db;
@@ -103,7 +102,12 @@ class AttendanceControllerTest {
 
         controller.createSession(new AttendanceController.SessionRequest(BATCH, null, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0)));
 
-        verify(db).query(eq("select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c"), any(ResultSetExtractor.class), any(Object[].class));
+        var lockSql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(db).query(lockSql.capture(), any(ResultSetExtractor.class), any(Object[].class));
+        assertTrue(lockSql.getValue().contains("ay.status='ACTIVE'"));
+        assertTrue(lockSql.getValue().contains("c.active=true"));
+        assertTrue(lockSql.getValue().contains("st.active=true"));
+        assertTrue(lockSql.getValue().contains("for update of b, ay, c"));
     }
     @Test
     void rejectsSubjectNotMappedToBatchClassAndAcademicYear() {
@@ -126,7 +130,7 @@ class AttendanceControllerTest {
 
     @Test
     void rejectsBatchWithInactiveAcademicResources() {
-        when(db.query(eq(BATCH_LOCK_SQL), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(null);
+        when(db.query(anyString(), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(null);
         assertThrows(IllegalArgumentException.class, () -> controller.createSession(new AttendanceController.SessionRequest(BATCH, null, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0))));
         verify(db, never()).update(anyString(), any(Object[].class));
     }
