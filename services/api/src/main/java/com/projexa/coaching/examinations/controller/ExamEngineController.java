@@ -22,9 +22,9 @@ public class ExamEngineController {
     UUID tenant=TenantContextHolder.getRequired();
     if(req==null || req.studentId()==null) throw new IllegalArgumentException("Student is required");
     access.requireOwnStudent(tenant, req.studentId(), auth);
-    Map<String,Object> exam=exam(examId,tenant);
+    Map<String,Object> exam=examForUpdate(examId,tenant);
     if(!Set.of("SCHEDULED","LIVE").contains(String.valueOf(exam.get("status")))) throw new IllegalArgumentException("Exam is not open for attempts");
-    if(count("select count(*) from enrollments where tenant_id=? and student_id=? and status='ACTIVE'",tenant,req.studentId())==0) throw new IllegalArgumentException("Student is not actively enrolled");
+    if(count("select count(*) from students s join enrollments e on e.student_id=s.id and e.tenant_id=s.tenant_id where s.tenant_id=? and s.id=? and s.status='ACTIVE' and e.status='ACTIVE' and e.academic_year_id=?",tenant,req.studentId(),exam.get("academic_year_id"))==0) throw new IllegalArgumentException("Student is not actively enrolled for this exam's academic year");
     if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=? and student_id=? and status='SUBMITTED'",tenant,examId,req.studentId())>0) throw new IllegalArgumentException("Student has already submitted this exam");
     LocalDateTime now=LocalDateTime.now();
     if(exam.get("starts_at")!=null && now.isBefore(timestamp(exam.get("starts_at")))) throw new IllegalArgumentException("Exam has not started");
@@ -99,6 +99,7 @@ public class ExamEngineController {
     Map<String,Object> row=db.queryForMap("select count(*) attempts, coalesce(avg(score),0) average_score, coalesce(max(score),0) highest_score from exam_attempts where tenant_id=? and exam_id=? and status='SUBMITTED'",t,examId);
     return row;
   }
+  private Map<String,Object> examForUpdate(UUID id,UUID tenant){try{return db.queryForMap("select status,academic_year_id,starts_at,ends_at from exams where id=? and tenant_id=? for update",id,tenant);}catch(Exception e){throw new IllegalArgumentException("Exam not found");}}
   private Map<String,Object> exam(UUID id,UUID tenant){try{return db.queryForMap("select status,starts_at,ends_at from exams where id=? and tenant_id=?",id,tenant);}catch(Exception e){throw new IllegalArgumentException("Exam not found");}}
   private int count(String sql,Object... args){Integer n=db.queryForObject(sql,Integer.class,args);return n==null?0:n;}
   private UUID findAttemptForUpdate(UUID exam,UUID student,UUID tenant){List<UUID> x=db.query("select id from exam_attempts where exam_id=? and student_id=? and tenant_id=? and status='IN_PROGRESS' for update",(rs,n)->(UUID)rs.getObject(1),exam,student,tenant);return x.isEmpty()?null:x.get(0);}

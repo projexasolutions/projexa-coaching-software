@@ -77,7 +77,7 @@ public class ResultsAnalyticsController {
   @Transactional
   @PreAuthorize("hasAuthority('results.manage') or hasRole('INSTITUTE_OWNER')")
   public Map<String,Object> generate(@PathVariable UUID examId){
-    UUID t=TenantContextHolder.getRequired(); exam(t,examId);
+    UUID t=TenantContextHolder.getRequired(); Map<String,Object> examRow=db.queryForMap("select status,ends_at from exams where id=? and tenant_id=? for update",examId,t); String examStatus=String.valueOf(examRow.get("status")); if(!Set.of("SCHEDULED","LIVE").contains(examStatus)) throw new IllegalArgumentException("Results can only be generated before an exam is completed or archived"); Object examEndsAt=examRow.get("ends_at"); if(examEndsAt instanceof LocalDateTime dt && LocalDateTime.now().isBefore(dt)) throw new IllegalArgumentException("Exam has not ended yet"); if(examEndsAt instanceof java.sql.Timestamp ts && LocalDateTime.now().isBefore(ts.toLocalDateTime())) throw new IllegalArgumentException("Exam has not ended yet");
     Double maxValue=db.queryForObject("select coalesce(sum(max_marks),0) from exam_subjects where tenant_id=? and exam_id=?",Double.class,t,examId); double max=maxValue==null?0:maxValue;
     if(max<=0) throw new IllegalArgumentException("Configure exam subjects and maximum marks before generating results");
     List<Map<String,Object>> attempts=db.queryForList("select id attempt_id,student_id,score from exam_attempts where tenant_id=? and exam_id=? and status='SUBMITTED'",t,examId);
@@ -85,7 +85,7 @@ public class ResultsAnalyticsController {
     double previous=Double.NaN; int rank=0;
     for(int i=0;i<attempts.size();i++){
       double score=number(attempts.get(i).get("score"));
-      if(score<0 || score>max) throw new IllegalArgumentException("Attempt score is outside the exam maximum marks");
+      if(score>max) throw new IllegalArgumentException("Attempt score is outside the exam maximum marks");
       if(Double.isNaN(previous)||Double.compare(score,previous)!=0) rank=i+1;
       previous=score;
       UUID student=(UUID)attempts.get(i).get("student_id");
@@ -100,16 +100,18 @@ public class ResultsAnalyticsController {
       UUID rid=db.queryForObject("select id from results where tenant_id=? and exam_id=? and student_id=?",UUID.class,t,examId,student);
       db.update("delete from result_subjects where result_id=?",rid);
       List<Map<String,Object>> subjectMarks=db.queryForList("""
-        select q.subject_id,coalesce(sum(aa.marks_awarded),0) obtained
-        from attempt_answers aa join questions q on q.id=aa.question_id and q.tenant_id=?
-        where aa.attempt_id=? group by q.subject_id
-        """,t,attemptId);
+        select es.subject_id,es.max_marks,coalesce(sum(aa.marks_awarded),0) obtained
+        from exam_subjects es
+        left join exam_questions eq on eq.tenant_id=es.tenant_id and eq.exam_id=es.exam_id and eq.subject_id=es.subject_id
+        left join attempt_answers aa on aa.attempt_id=? and aa.question_id=eq.question_id
+        where es.tenant_id=? and es.exam_id=? group by es.subject_id,es.max_marks order by es.subject_id
+        """,attemptId,t,examId);
       for(Map<String,Object> sm:subjectMarks){
         UUID subjectId=(UUID)sm.get("subject_id");
         Double subjectMax=db.queryForObject("select max_marks from exam_subjects where tenant_id=? and exam_id=? and subject_id=?",Double.class,t,examId,subjectId);
         double subjectObtained=number(sm.get("obtained"));
         if(subjectMax==null) throw new IllegalArgumentException("Result contains a subject not configured for this exam");
-        if(subjectObtained<0 || subjectObtained>subjectMax) throw new IllegalArgumentException("Subject result exceeds maximum marks");
+        if(subjectObtained>subjectMax) throw new IllegalArgumentException("Subject result exceeds maximum marks");
         db.update("insert into result_subjects(id,result_id,subject_id,max_marks,obtained_marks) values(?,?,?,?,?)",UUID.randomUUID(),rid,subjectId,subjectMax,subjectObtained);
       }
     }

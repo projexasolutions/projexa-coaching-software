@@ -36,17 +36,18 @@ public class ExamManagementController {
   @PostMapping
   @PreAuthorize("hasAuthority('exams.manage')")
   public Map<String,Object> create(@RequestBody ExamRequest r){
-    UUID t=TenantContextHolder.getRequired(); validate(r); requireYear(t,r.academicYearId()); validateWindow(r.startsAt(),r.endsAt());
+    UUID t=TenantContextHolder.getRequired(); validate(r); requireYear(t,r.academicYearId()); validateWindow(r.startsAt(),r.endsAt()); String initialStatus=normalizeStatus(r.status()); if(!"DRAFT".equals(initialStatus)) throw new IllegalArgumentException("New exams must start in DRAFT");
     UUID id=UUID.randomUUID();
     db.update("insert into exams(id,tenant_id,academic_year_id,name,exam_type,starts_at,ends_at,status) values(?,?,?,?,?,?,?,?)",
-      id,t,r.academicYearId(),r.name().trim(),r.examType().trim().toUpperCase(),r.startsAt(),r.endsAt(),normalizeStatus(r.status()));
+      id,t,r.academicYearId(),r.name().trim(),r.examType().trim().toUpperCase(),r.startsAt(),r.endsAt(),initialStatus);
     return exam(t,id);
   }
 
   @PutMapping("/{id}")
+  @Transactional
   @PreAuthorize("hasAuthority('exams.manage')")
   public Map<String,Object> update(@PathVariable UUID id,@RequestBody ExamRequest r){
-    UUID t=TenantContextHolder.getRequired(); Map<String,Object> current=exam(t,id); validate(r); requireYear(t,r.academicYearId()); validateWindow(r.startsAt(),r.endsAt());
+    UUID t=TenantContextHolder.getRequired(); Map<String,Object> current=examForUpdate(t,id); ensureNoAttempts(t,id); validate(r); requireYear(t,r.academicYearId()); validateWindow(r.startsAt(),r.endsAt());
     String currentStatus=String.valueOf(current.get("status")); String nextStatus=normalizeStatus(r.status());
     if(currentStatus.equals(nextStatus)){
       if(!Set.of("DRAFT","SCHEDULED").contains(currentStatus)) throw new IllegalArgumentException("Exam metadata cannot be changed after the exam is LIVE, COMPLETED, or ARCHIVED");
@@ -59,9 +60,10 @@ public class ExamManagementController {
   }
 
   @DeleteMapping("/{id}")
+  @Transactional
   @PreAuthorize("hasAuthority('exams.manage')")
   public Map<String,Object> archive(@PathVariable UUID id){
-    UUID t=TenantContextHolder.getRequired(); exam(t,id);
+    UUID t=TenantContextHolder.getRequired(); examForUpdate(t,id); if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=? and status='IN_PROGRESS'",t,id)>0) throw new IllegalArgumentException("An exam with in-progress attempts cannot be archived");
     db.update("update exams set status='ARCHIVED' where id=? and tenant_id=?",id,t);
     return Map.of("id",id,"status","ARCHIVED");
   }
@@ -74,6 +76,7 @@ public class ExamManagementController {
   }
 
   @PostMapping("/{id}/subjects")
+  @Transactional
   @PreAuthorize("hasAuthority('exams.manage')")
   public Map<String,Object> addSubject(@PathVariable UUID id,@RequestBody ExamSubjectRequest r){
     UUID t=TenantContextHolder.getRequired(); ensureConfigurable(t,id); validateSubject(t,r.subjectId()); 
@@ -86,6 +89,7 @@ public class ExamManagementController {
   }
 
   @DeleteMapping("/{id}/subjects/{subjectId}")
+  @Transactional
   @PreAuthorize("hasAuthority('exams.manage')")
   public Map<String,Object> removeSubject(@PathVariable UUID id,@PathVariable UUID subjectId){
     UUID t=TenantContextHolder.getRequired(); ensureConfigurable(t,id);
@@ -112,7 +116,7 @@ public class ExamManagementController {
     int order=1;
     for(UUID q:ids){
       Map<String,Object> row;
-      try{row=db.queryForMap("select id,subject_id,question_type from questions where id=? and tenant_id=? and active=true",q,t);}catch(Exception e){throw new IllegalArgumentException("Question is invalid for this institute: "+q);}
+      try{row=db.queryForMap("select id,subject_id,question_type from questions where id=? and tenant_id=? and active=true for update",q,t);}catch(Exception e){throw new IllegalArgumentException("Question is invalid for this institute: "+q);}
       UUID subject=(UUID)row.get("subject_id");
       String questionType=String.valueOf(row.get("question_type"));
       if(!Set.of("MCQ_SINGLE","MCQ_MULTI","TRUE_FALSE","FILL_BLANK").contains(questionType)) throw new IllegalArgumentException("Question type is not yet supported by the live exam grader: "+questionType);
@@ -140,7 +144,9 @@ public class ExamManagementController {
   private void validate(ExamRequest r){if(r==null||r.academicYearId()==null)throw new IllegalArgumentException("Academic year is required");if(r.name()==null||r.name().trim().isEmpty())throw new IllegalArgumentException("Exam name is required");if(r.examType()==null||r.examType().trim().isEmpty())throw new IllegalArgumentException("Exam type is required");}
   private void validateWindow(LocalDateTime s,LocalDateTime e){if(s!=null&&e!=null&&!e.isAfter(s))throw new IllegalArgumentException("Exam end must be after start");}
   private String normalizeStatus(String s){String v=s==null?"DRAFT":s.trim().toUpperCase();if(!Set.of("DRAFT","SCHEDULED","LIVE","COMPLETED","ARCHIVED").contains(v))throw new IllegalArgumentException("Unsupported exam status");return v;}
-  private void ensureConfigurable(UUID t,UUID id){ Map<String,Object> e=exam(t,id); String s=String.valueOf(e.get("status")); if(!Set.of("DRAFT","SCHEDULED").contains(s)) throw new IllegalArgumentException("Exam configuration cannot be changed after the exam is LIVE, COMPLETED, or ARCHIVED"); }
+  private void ensureConfigurable(UUID t,UUID id){ Map<String,Object> e=examForUpdate(t,id); String s=String.valueOf(e.get("status")); if(!Set.of("DRAFT","SCHEDULED").contains(s)) throw new IllegalArgumentException("Exam configuration cannot be changed after the exam is LIVE, COMPLETED, or ARCHIVED"); ensureNoAttempts(t,id); }
+  private void ensureNoAttempts(UUID t,UUID id){ if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=?",t,id)>0) throw new IllegalArgumentException("Exam configuration is locked after an attempt has started"); }
+  private Map<String,Object> examForUpdate(UUID t,UUID id){try{return db.queryForMap("select id,academic_year_id,name,status from exams where id=? and tenant_id=? for update",id,t);}catch(Exception e){throw new IllegalArgumentException("Exam not found");}}
   private void ensureTransition(String current,String next){ if(current.equals(next)) return; Map<String,Set<String>> allowed=Map.of("DRAFT",Set.of("SCHEDULED","LIVE","ARCHIVED"),"SCHEDULED",Set.of("LIVE","ARCHIVED"),"LIVE",Set.of("COMPLETED","ARCHIVED"),"COMPLETED",Set.of("ARCHIVED"),"ARCHIVED",Set.of()); if(!allowed.getOrDefault(current,Set.of()).contains(next)) throw new IllegalArgumentException("Invalid exam status transition: "+current+" -> "+next); }
   private void requireYear(UUID t,UUID id){if(count("select count(*) from academic_years where id=? and tenant_id=?",id,t)==0)throw new IllegalArgumentException("Academic year is invalid for this institute");}
   private void validateSubject(UUID t,UUID id){if(id==null||count("select count(*) from subjects where id=? and tenant_id=? and active=true",id,t)==0)throw new IllegalArgumentException("Subject is invalid for this institute");}
