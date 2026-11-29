@@ -373,39 +373,77 @@ function BatchDialog({open,initial,onClose,onSaved}:{open:boolean;initial:any;on
 }
 
 export function LiveAttendancePage(){
- const {rows:batches,loading:batchLoading}=useList('/batches');
- const {rows:subjects}=useList('/subjects');
+ const {rows:batches,loading:batchLoading,error:batchError,load:loadBatches}=useList('/batches');
+ const {rows:subjects,loading:subjectLoading,error:subjectError,load:loadSubjects}=useList('/subjects');
+ const activeBatches=useMemo(()=>batches.filter((b:any)=>String(b.status||'ACTIVE').toUpperCase()==='ACTIVE'),[batches]);
+ const activeSubjects=useMemo(()=>subjects.filter((s:any)=>s.active!==false),[subjects]);
  const [batchId,setBatchId]=useState(''); const [date,setDate]=useState(new Date().toISOString().slice(0,10));
  const [sessions,setSessions]=useState<any[]>([]); const [session,setSession]=useState<any>(null); const [records,setRecords]=useState<any[]>([]); const [summary,setSummary]=useState<any>({});
- const [creating,setCreating]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState('');
+ const [creating,setCreating]=useState(false),[saving,setSaving]=useState(false),[loadingSessions,setLoadingSessions]=useState(false),[loadingRecords,setLoadingRecords]=useState(false),[error,setError]=useState('');
+ const [sessionReload,setSessionReload]=useState(0);
  const [creatingSubject,setCreatingSubject]=useState(''),[creatingStart,setCreatingStart]=useState(''),[creatingEnd,setCreatingEnd]=useState('');
- useEffect(()=>{if(!batchId&&batches[0]?.id)setBatchId(batches[0].id)},[batches,batchId]);
- const load=async()=>{if(!batchId)return;setError('');try{const list=unwrap(await api.get('/attendance/sessions',{params:{batchId,date}}))||[];setSessions(list);const current=session?.id?list.find((x:any)=>x.id===session.id):list[0];setSession(current||null);if(current){const [r,s]=await Promise.all([api.get('/attendance/sessions/'+current.id+'/records'),api.get('/attendance/sessions/'+current.id+'/summary')]);setRecords(unwrap(r)||[]);setSummary(unwrap(s)||{})}else{setRecords([]);setSummary({})}}catch(e){setError(err(e))}};
- useEffect(()=>{load()},[batchId,date]);
- const createSession=async()=>{setSaving(true);setError('');try{await api.post('/attendance/sessions',{batchId,subjectId:creatingSubject||null,sessionDate:date,startTime:creatingStart||null,endTime:creatingEnd||null});setCreating(false);setCreatingSubject('');setCreatingStart('');setCreatingEnd('');await load()}catch(e){setError(err(e))}finally{setSaving(false)}};
- const save=async()=>{if(!session||session.status!=='OPEN')return;setSaving(true);setError('');try{await api.post('/attendance/sessions/'+session.id+'/records/bulk',{records:records.map(r=>({studentId:r.student_id,status:r.status}))});await load()}catch(e){setError(err(e))}finally{setSaving(false)}};
- const closeSession=async()=>{if(!session||session.status!=='OPEN')return;setSaving(true);setError('');try{await api.post('/attendance/sessions/'+session.id+'/close');await load()}catch(e){setError(err(e))}finally{setSaving(false)}};
+ useEffect(()=>{if(!batchId&&activeBatches[0]?.id)setBatchId(activeBatches[0].id)},[activeBatches,batchId]);
+ const loadSessions=async(selectId?:string)=>{
+   if(!batchId){setSessions([]);setSession(null);return;}
+   setLoadingSessions(true);setError('');
+   try{
+     const list=unwrap(await api.get('/attendance/sessions',{params:{batchId,date}}))||[];
+     setSessions(list);
+     const selectedId=selectId??session?.id;
+     const current=selectedId?list.find((x:any)=>x.id===selectedId):list[0];
+     setSession(current||null);
+   }catch(e){setError(err(e));setSessions([]);setSession(null)}finally{setLoadingSessions(false)}
+ };
+ useEffect(()=>{loadSessions()},[batchId,date]);
+ useEffect(()=>{
+   const id=session?.id;
+   if(!id){setRecords([]);setSummary({});setLoadingRecords(false);return;}
+   let cancelled=false;
+   setLoadingRecords(true);setError('');
+   Promise.all([api.get('/attendance/sessions/'+id+'/records'),api.get('/attendance/sessions/'+id+'/summary')])
+     .then(([r,s])=>{if(!cancelled){setRecords(unwrap(r)||[]);setSummary(unwrap(s)||{})}})
+     .catch(e=>{if(!cancelled){setError(err(e));setRecords([]);setSummary({})}})
+     .finally(()=>{if(!cancelled)setLoadingRecords(false)});
+   return ()=>{cancelled=true};
+ },[session?.id,sessionReload]);
+ const createSession=async()=>{
+   if(saving)return;
+   setSaving(true);setError('');
+   try{
+     const created=unwrap(await api.post('/attendance/sessions',{batchId,subjectId:creatingSubject||null,sessionDate:date,startTime:creatingStart||null,endTime:creatingEnd||null}));
+     setCreating(false);setCreatingSubject('');setCreatingStart('');setCreatingEnd('');
+     await loadSessions(created?.id);
+   }catch(e){setError(err(e))}finally{setSaving(false)}
+ };
+ const save=async()=>{if(!session||session.status!=='OPEN'||saving||loadingRecords||error)return;setSaving(true);setError('');try{await api.post('/attendance/sessions/'+session.id+'/records/bulk',{records:records.map(r=>({studentId:r.student_id,status:r.status}))});setSessionReload(x=>x+1)}catch(e){setError(err(e))}finally{setSaving(false)}};
+ const closeSession=async()=>{if(!session||session.status!=='OPEN'||saving||loadingRecords||error)return;setSaving(true);setError('');try{await api.post('/attendance/sessions/'+session.id+'/close');await loadSessions(session.id);setSessionReload(x=>x+1)}catch(e){setError(err(e))}finally{setSaving(false)}};
  const setAll=(status:string)=>setRecords(x=>x.map(r=>({...r,status})));
  const present=Number(summary.present||0),absent=Number(summary.absent||0),late=Number(summary.late||0),leave=Number(summary.leave||0),unmarked=Number(summary.unmarked||0),total=Number(summary.total||records.length);
  const percentage=total?Math.round(((present+late)/total)*100):0;
  return <Stack spacing={2.5}>
+  {batchError&&<Alert severity="error">{batchError} <Button size="small" onClick={loadBatches}>Retry batches</Button></Alert>}
+  {subjectError&&<Alert severity="warning">Subject list unavailable. General sessions remain available. <Button size="small" onClick={loadSubjects}>Retry subjects</Button></Alert>}
   <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Stack direction={{xs:'column',lg:'row'}} gap={1.5} alignItems={{lg:'center'}}>
-   <Select size="small" value={batchId} onChange={e=>{setBatchId(e.target.value as string);setSession(null)}} displayEmpty sx={{minWidth:240}}><MenuItem value="" disabled>{batchLoading?'Loading batches…':'Select batch'}</MenuItem>{batches.map(b=><MenuItem key={b.id} value={b.id}>{b.name}</MenuItem>)}</Select>
+   <Select size="small" value={batchId} onChange={e=>{setBatchId(e.target.value as string);setSession(null)}} displayEmpty disabled={batchLoading||!!batchError} sx={{minWidth:240}}><MenuItem value="" disabled>{batchLoading?'Loading batches…':'Select active batch'}</MenuItem>{activeBatches.map((b:any)=><MenuItem key={b.id} value={b.id}>{b.name}</MenuItem>)}</Select>
    <TextField size="small" type="date" value={date} onChange={e=>{setDate(e.target.value);setSession(null)}} slotProps={{inputLabel:{shrink:true}}}/>
-   <Select size="small" value={session?.id||''} onChange={e=>setSession(sessions.find(x=>x.id===e.target.value)||null)} displayEmpty sx={{minWidth:260}}><MenuItem value="" disabled>{sessions.length?'Select session':'No sessions for this date'}</MenuItem>{sessions.map(s=><MenuItem key={s.id} value={s.id}>{s.subject_name}{s.start_time?' • '+s.start_time:''}</MenuItem>)}</Select>
-   <Box flex={1}/><Button variant="outlined" onClick={()=>setCreating(true)} disabled={!batchId}>Create session</Button><Button variant="contained" onClick={save} disabled={!session||session.status!=='OPEN'||saving}>{saving?'Saving…':'Save attendance'}</Button>
+   <Select size="small" value={session?.id||''} onChange={e=>setSession(sessions.find(x=>x.id===e.target.value)||null)} displayEmpty disabled={loadingSessions||!sessions.length} sx={{minWidth:260}}><MenuItem value="" disabled>{loadingSessions?'Loading sessions…':sessions.length?'Select session':'No sessions for this date'}</MenuItem>{sessions.map(s=><MenuItem key={s.id} value={s.id}>{s.subject_name}{s.start_time?' • '+s.start_time:''}</MenuItem>)}</Select>
+   <Box flex={1}/><Button variant="outlined" onClick={()=>setCreating(true)} disabled={!batchId||batchLoading||!!batchError||saving}>Create session</Button><Button variant="contained" onClick={save} disabled={!session||session.status!=='OPEN'||saving||loadingRecords||!!error}>{saving?'Saving…':'Save attendance'}</Button>
   </Stack></CardContent></Card>
-  {error&&<Alert severity="error">{error}</Alert>}
+  {error&&<Alert severity="error">{error} <Button size="small" onClick={()=>{loadSessions(session?.id);setSessionReload(x=>x+1)}}>Retry</Button></Alert>}
+  {loadingSessions&&<Alert severity="info">Loading attendance sessions…</Alert>}
+  {loadingRecords&&<Alert severity="info">Loading selected session roster…</Alert>}
+  {!loadingSessions&&batchId&&!sessions.length&&!error&&<Alert severity="info">No attendance sessions for this batch and date. Create one to begin.</Alert>}
   {session&&<Box sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,1fr)',md:'repeat(6,1fr)'},gap:1.5}}>{[['Total',total],['Present',present],['Absent',absent],['Late',late],['Leave',leave],['Attendance',percentage+'%']].map(([a,b])=><Stat key={String(a)} label={String(a)} value={b} icon={EventAvailableRounded}/>)}</Box>}
   {session&&<Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent>
-   <Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" gap={1} mb={1.5}><Box><Typography sx={{fontWeight:900}}>{session.batch_name} • {session.subject_name}</Typography><Typography sx={{fontSize:12,color:'text.secondary'}}>{date}{session.start_time?' • '+session.start_time:''} • {session.status||'OPEN'}</Typography></Box><Stack direction="row" gap={1} flexWrap="wrap"><Button size="small" variant="outlined" onClick={()=>setAll('PRESENT')} disabled={session.status!=='OPEN'}>Mark all present</Button><Button size="small" variant="outlined" onClick={()=>setAll('ABSENT')} disabled={session.status!=='OPEN'}>Mark all absent</Button><Button size="small" variant="contained" onClick={closeSession} disabled={session.status!=='OPEN'||saving}>Close session</Button></Stack></Stack>
+   <Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" gap={1} mb={1.5}><Box><Typography sx={{fontWeight:900}}>{session.batch_name} • {session.subject_name}</Typography><Typography sx={{fontSize:12,color:'text.secondary'}}>{date}{session.start_time?' • '+session.start_time:''} • {session.status||'OPEN'}</Typography></Box><Stack direction="row" gap={1} flexWrap="wrap"><Button size="small" variant="outlined" onClick={()=>setAll('PRESENT')} disabled={session.status!=='OPEN'||saving||loadingRecords||!!error}>Mark all present</Button><Button size="small" variant="outlined" onClick={()=>setAll('ABSENT')} disabled={session.status!=='OPEN'||saving||loadingRecords||!!error}>Mark all absent</Button><Button size="small" variant="contained" onClick={closeSession} disabled={session.status!=='OPEN'||saving||loadingRecords||!!error}>Close session</Button></Stack></Stack>
    {unmarked>0&&<Alert severity="warning" sx={{mb:1.5}}>{unmarked} student(s) are still unmarked.</Alert>}
-   {records.map((r,i)=><Stack key={r.student_id} direction="row" alignItems="center" gap={2} py={1.2} sx={{borderTop:'1px solid #f1f5f9'}}><Box flex={1}><Typography sx={{fontWeight:800}}>{r.first_name} {r.last_name||''}</Typography><Typography sx={{fontSize:11,color:'text.secondary'}}>{r.admission_number}</Typography></Box><Select size="small" value={r.status||'UNMARKED'} disabled={session.status!=='OPEN'} onChange={e=>setRecords(x=>x.map((z,j)=>j===i?{...z,status:e.target.value}:z))} sx={{minWidth:145}}>{['UNMARKED','PRESENT','ABSENT','LATE','LEAVE'].map(v=><MenuItem key={v} value={v}>{v==='UNMARKED'?'Not marked':v}</MenuItem>)}</Select></Stack>)}
-   {!records.length&&<Typography color="text.secondary">No enrolled students in this batch.</Typography>}
+   {records.map((r,i)=><Stack key={r.student_id} direction="row" alignItems="center" gap={2} py={1.2} sx={{borderTop:'1px solid #f1f5f9'}}><Box flex={1}><Typography sx={{fontWeight:800}}>{r.first_name} {r.last_name||''}</Typography><Typography sx={{fontSize:11,color:'text.secondary'}}>{r.admission_number}</Typography></Box><Select size="small" value={r.status||'UNMARKED'} disabled={session.status!=='OPEN'||saving||loadingRecords||!!error} onChange={e=>setRecords(x=>x.map((z,j)=>j===i?{...z,status:e.target.value}:z))} sx={{minWidth:145}}>{['UNMARKED','PRESENT','ABSENT','LATE','LEAVE'].map(v=><MenuItem key={v} value={v}>{v==='UNMARKED'?'Not marked':v}</MenuItem>)}</Select></Stack>)}
+   {!records.length&&!loadingRecords&&<Typography color="text.secondary">No active enrolled students in this batch.</Typography>}
   </CardContent></Card>}
-  <Dialog open={creating} onClose={()=>setCreating(false)} fullWidth maxWidth="sm"><DialogTitle>Create attendance session</DialogTitle><DialogContent><Stack spacing={2} mt={1}><Typography sx={{fontSize:12,color:'text.secondary'}}>Batch: {batches.find((b:any)=>b.id===batchId)?.name||'—'} • {date}</Typography><Select value={creatingSubject} displayEmpty onChange={e=>setCreatingSubject(e.target.value as string)}><MenuItem value="">General session</MenuItem>{subjects.map(s=><MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}</Select><Box sx={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:2}}><TextField label="Start time" type="time" value={creatingStart} onChange={e=>setCreatingStart(e.target.value)} slotProps={{inputLabel:{shrink:true}}}/><TextField label="End time" type="time" value={creatingEnd} onChange={e=>setCreatingEnd(e.target.value)} slotProps={{inputLabel:{shrink:true}}}/></Box></Stack></DialogContent><DialogActions><Button onClick={()=>setCreating(false)}>Cancel</Button><Button variant="contained" onClick={createSession} disabled={saving}>Create session</Button></DialogActions></Dialog>
+  <Dialog open={creating} onClose={()=>setCreating(false)} fullWidth maxWidth="sm"><DialogTitle>Create attendance session</DialogTitle><DialogContent><Stack spacing={2} mt={1}><Typography sx={{fontSize:12,color:'text.secondary'}}>Batch: {activeBatches.find((b:any)=>b.id===batchId)?.name||'—'} • {date}</Typography><Select disabled={subjectLoading||!!subjectError} value={creatingSubject} displayEmpty onChange={e=>setCreatingSubject(e.target.value as string)}><MenuItem value="">General session</MenuItem>{activeSubjects.map((s:any)=><MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}</Select><Box sx={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:2}}><TextField label="Start time" type="time" value={creatingStart} onChange={e=>setCreatingStart(e.target.value)} slotProps={{inputLabel:{shrink:true}}}/><TextField label="End time" type="time" value={creatingEnd} onChange={e=>setCreatingEnd(e.target.value)} slotProps={{inputLabel:{shrink:true}}}/></Box></Stack></DialogContent><DialogActions><Button onClick={()=>setCreating(false)} disabled={saving}>Cancel</Button><Button variant="contained" onClick={createSession} disabled={saving||batchLoading||!!batchError}>{saving?'Creating…':'Create session'}</Button></DialogActions></Dialog>
  </Stack>;
 }
+
 export function LiveFinancePage(){
  const {rows:invoices,loading,error,load}=useList('/finance/invoices');
  const {rows:students}=useList('/students');
