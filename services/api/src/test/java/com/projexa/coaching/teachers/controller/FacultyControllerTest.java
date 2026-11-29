@@ -77,6 +77,14 @@ class FacultyControllerTest {
     assertEquals("CLASSROOM_NAME:room a",lockArgs.getValue()[1]);
   }
 
+  @Test void serializesConcurrentAssignmentReplacementForOneTeacher(){
+    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
+    controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of()));
+    ArgumentCaptor<Object[]> lockArgs=ArgumentCaptor.forClass(Object[].class);
+    verify(db).query(eq(LOCK_SQL),any(RowCallbackHandler.class),lockArgs.capture());
+    assertEquals("TEACHER_ASSIGNMENTS:"+TEACHER.toString().toLowerCase(Locale.ROOT),lockArgs.getValue()[1]);
+  }
+
   @Test void assignmentReplacementAndUniqueNameWritesAreTransactional(){
     assertTransactional("saveAssignments",UUID.class,FacultyController.AssignmentRequest.class);
     assertTransactional("createTeacher",FacultyController.TeacherRequest.class);
