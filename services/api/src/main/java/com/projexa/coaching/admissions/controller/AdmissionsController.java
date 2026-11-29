@@ -60,7 +60,7 @@ public class AdmissionsController {
   public Map<String,Object> create(@RequestBody Lead r){
     UUID t=TenantContextHolder.getRequired(); validate(r); UUID id=UUID.randomUUID();
     validateCounsellor(t,r.counsellorUserId());
-    String next=stage(r.stage()); validateManualStage(next); validateLostReason(next,r.lostReason());
+    String next=stage(r.stage()); validateManualStage(next); validateLostReason(next,clean(r.lostReason()));
     db.update("insert into leads(id,tenant_id,name,phone,email,source,stage,counsellor_user_id,lost_reason) values(?,?,?,?,?,?,?,?,?)",
       id,t,r.name().trim(),clean(r.phone()),clean(r.email()),clean(r.source()),next,r.counsellorUserId(),clean(r.lostReason()));
     addActivity(t,id,r.counsellorUserId(),"CREATED","Lead created"); return detail(t,id);
@@ -84,7 +84,8 @@ public class AdmissionsController {
   public Map<String,Object> move(@PathVariable UUID id,@RequestBody Map<String,String> req){
     UUID t=TenantContextHolder.getRequired(); Map<String,Object> current=requireLeadForUpdate(t,id);
     if("ADMITTED".equals(String.valueOf(current.get("stage")))) throw new IllegalArgumentException("Converted leads cannot be moved in Admissions");
-    String next=stage(req==null?null:req.get("stage")); validateManualStage(next);
+    if(req==null||req.get("stage")==null) throw new IllegalArgumentException("Lead stage is required");
+    String next=stage(req.get("stage")); validateManualStage(next);
     String reason=clean(req==null?null:req.get("lostReason")); validateLostReason(next,reason);
     db.update("update leads set stage=?,lost_reason=?,updated_at=now() where id=? and tenant_id=?",next,reason,id,t);
     addActivity(t,id,null,"STAGE_CHANGED","Moved to "+next); return detail(t,id);
