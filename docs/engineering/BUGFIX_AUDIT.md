@@ -329,5 +329,5 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **New finding:** rows already in `PUBLISHING` before V38, or any legacy/partially persisted claim without a timestamp, have `claimed_at=NULL`. SQL's comparison `claimed_at < ...` excludes NULL and therefore would still leave these claims stuck indefinitely.
 - **Fix:** recovery predicate now also matches `claimed_at IS NULL`, while retaining the configured lease for timestamped claims, retry ceiling, and terminal-state handling. No data deletion or destructive migration was introduced.
 - **Regression:** OutboxPublisherTest now asserts the recovery query includes the NULL-timestamp case.
-- **Commit:** publisher fix and regression test committed separately; CI verification for this follow-up is pending.
+- **Commit:** publisher fix `9e198e5e` and regression test `dbf6a445` committed separately. CI #480 (code/test commit) and CI #481 (tracker revision) both passed all three jobs: static checks, API Maven/PostgreSQL tests, and frontend build.
 - **Next:** wait for this CI run, then audit event insertion/publication boundaries and implement transactional outbox events only for source operations whose business state transitions are verified. Preserve at-least-once semantics and consumer idempotency.
