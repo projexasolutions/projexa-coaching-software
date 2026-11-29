@@ -27,6 +27,8 @@ class AttendanceControllerTest {
     private static final UUID SESSION = UUID.fromString("10000000-0000-0000-0000-000000000001");
     private static final UUID BATCH = UUID.fromString("20000000-0000-0000-0000-000000000001");
     private static final UUID STUDENT = UUID.fromString("30000000-0000-0000-0000-000000000001");
+    private static final UUID SUBJECT = UUID.fromString("40000000-0000-0000-0000-000000000001");
+    private static final UUID TEACHER = UUID.fromString("50000000-0000-0000-0000-000000000001");
     private JdbcTemplate db;
     private ResourceAccess access;
     private AttendanceController controller;
@@ -100,4 +102,23 @@ class AttendanceControllerTest {
 
         verify(db).query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class));
     }
+    @Test
+    void rejectsSubjectNotMappedToBatchClassAndAcademicYear() {
+        when(db.query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.queryForObject(eq("select count(*) from subjects where id=? and tenant_id=? and active=true"), eq(Integer.class), eq(SUBJECT), eq(TENANT))).thenReturn(1);
+        when(db.queryForObject(eq("select count(*) from batches b join class_subjects cs on cs.tenant_id=b.tenant_id and cs.academic_year_id=b.academic_year_id and cs.class_id=b.class_id and cs.subject_id=? where b.id=? and b.tenant_id=? and b.status='ACTIVE'"), eq(Integer.class), eq(SUBJECT), eq(BATCH), eq(TENANT))).thenReturn(0);
+
+        assertThrows(IllegalArgumentException.class, () -> controller.createSession(new AttendanceController.SessionRequest(BATCH, SUBJECT, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0))));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void rejectsTeacherNotAssignedToBatch() {
+        when(db.query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.queryForObject(eq("select count(*) from teacher_batch_assignments tba join teachers te on te.id=tba.teacher_id and te.tenant_id=? join batches b on b.id=tba.batch_id and b.tenant_id=? where tba.teacher_id=? and tba.batch_id=? and te.status='ACTIVE' and b.status='ACTIVE'"), eq(Integer.class), eq(TENANT), eq(TENANT), eq(TEACHER), eq(BATCH))).thenReturn(0);
+
+        assertThrows(IllegalArgumentException.class, () -> controller.createSession(new AttendanceController.SessionRequest(BATCH, null, TEACHER, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0))));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
 }
