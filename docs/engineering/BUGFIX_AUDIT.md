@@ -49,6 +49,13 @@
 - CI is the available automated verification. Browser, live database and real CSV upload tests have not been performed in this run.
 - Existing user-local changes cannot be inspected through the remote GitHub connector.
 
+## Student enrollment — permission mismatch
+
+- **Finding:** The enrollment endpoint's method-security expression allowed `settings.manage` and `students.update`, but omitted `students.manage`. The permission is explicitly catalogued as managing student records and enrollment and is granted by the student-permission repair migrations; roles relying on `students.manage` alone could use the student-management screens but receive a 403 when enrolling.
+- **Fix:** Added `students.manage` to the enrollment endpoint's authorization expression without removing the existing permissions.
+- **Regression test:** Added `StudentEnrollmentAuthorizationTest` to assert the endpoint policy includes all three supported permissions.
+- **Verification:** Source/migration review supports the finding and fix. CI was green at run #380 before this change; CI for the new commit is pending. No live authorization/browser test or database integration test was run here.
+
 ## Next audit area
 
-Review student enrollment edge cases, permission boundaries, tenant scoping, and consistency of enrollment/capacity checks before moving to the next operational module.
+Continue student-enrollment lifecycle and integrity checks: archived academic years, inactive class/stream/program states, student status, capacity/concurrency and tenant-bound relationships. Confirm intended lifecycle rules before implementing further validation.
