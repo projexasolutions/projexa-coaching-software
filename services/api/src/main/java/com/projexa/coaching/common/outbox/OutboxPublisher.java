@@ -83,7 +83,7 @@ public class OutboxPublisher {
       "update outbox_events set status=case when attempts>=5 then 'FAILED' else 'PENDING' end," +
       "available_at=case when attempts>=5 then available_at else now() end," +
       "claimed_at=null,last_error=case when attempts>=5 then 'Claim lease expired at retry limit' else 'Claim lease expired; retry scheduled' end," +
-      "updated_at=now() where status='PUBLISHING' and claimed_at < now()-(? * interval '1 millisecond')",
+      "updated_at=now() where status='PUBLISHING' and (claimed_at is null or claimed_at < now()-(? * interval '1 millisecond'))",
       claimLeaseMillis);
   }
 }
