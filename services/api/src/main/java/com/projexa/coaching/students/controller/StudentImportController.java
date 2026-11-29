@@ -73,6 +73,9 @@ public class StudentImportController {
             }
             Map<String,String> canonical = canonicalize(data, mapping);
             List<String> rowErrors = validate(canonical, tenant);
+            if (row.size() != headers.size()) {
+                rowErrors.add("Row has " + row.size() + " columns; expected " + headers.size());
+            }
             String admission = nullable(canonical.get("admissionNumber"));
             if (admission != null && !seenAdmissions.add(admission)) rowErrors.add("Duplicate admission number in this CSV");
             if (rowErrors.isEmpty()) valid.add(canonical);
@@ -135,6 +138,13 @@ public class StudentImportController {
     private List<String> validate(Map<String,String> s, UUID tenant) {
         List<String> errors = new ArrayList<>();
         for (String key : REQUIRED) if (nullable(s.get(key)) == null) errors.add(key + " is required");
+        validateLength(s.get("admissionNumber"), 100, "admissionNumber", errors);
+        validateLength(s.get("firstName"), 100, "firstName", errors);
+        validateLength(s.get("lastName"), 100, "lastName", errors);
+        validateLength(s.get("email"), 255, "email", errors);
+        validateLength(s.get("phone"), 30, "phone", errors);
+        validateLength(s.get("gender"), 30, "gender", errors);
+        validateLength(s.get("status"), 30, "status", errors);
         String admission = nullable(s.get("admissionNumber"));
         if (admission != null && db.queryForObject("select count(*) from students where tenant_id=? and admission_number=?", Integer.class, tenant, admission) > 0)
             errors.add("Admission number already exists");
@@ -151,6 +161,10 @@ public class StudentImportController {
         if (status != null && !Set.of("ACTIVE","INACTIVE","WITHDRAWN","TRANSFERRED","ALUMNI").contains(status.toUpperCase(Locale.ROOT)))
             errors.add("Unsupported student status");
         return errors;
+    }
+
+    private void validateLength(String value, int max, String field, List<String> errors) {
+        if (value != null && value.length() > max) errors.add(field + " cannot exceed " + max + " characters");
     }
 
     private Map<String,String> canonicalize(Map<String,String> data, Map<String,String> mapping) {
