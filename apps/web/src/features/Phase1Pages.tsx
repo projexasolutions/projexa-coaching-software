@@ -7,10 +7,10 @@ import {AddRounded,DeleteOutlineRounded,EditRounded,RefreshRounded,SearchRounded
 const unwrap=(r:any)=>r?.data?.data??r?.data;
 const err=(e:any)=>{const status=e?.response?.status; const body=e?.response?.data; const message=body?.error?.message??body?.message??body?.error??(typeof body==='string'?body:''); return [(status ? 'HTTP '+status : ''),message].filter(Boolean).join(': ')||e?.message||'Request failed';};
 
-function useList(endpoint:string){
- const [rows,setRows]=useState<any[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
- const load=async()=>{setLoading(true);setError('');try{const r=await api.get(endpoint);const d=unwrap(r);setRows(Array.isArray(d)?d:(d?.data??[]));}catch(e){setError(err(e));}finally{setLoading(false);}};
- useEffect(()=>{load();},[endpoint]); return {rows,loading,error,load,setRows};
+function useList(endpoint:string,enabled=true){
+ const [rows,setRows]=useState<any[]>([]),[loading,setLoading]=useState(enabled),[error,setError]=useState('');
+ const load=async()=>{if(!enabled)return;setLoading(true);setError('');try{const r=await api.get(endpoint);const d=unwrap(r);setRows(Array.isArray(d)?d:(d?.data??[]));}catch(e){setError(err(e));}finally{setLoading(false);}};
+ useEffect(()=>{if(enabled){setLoading(true);load();}else{setLoading(false);setError('');}},[endpoint,enabled]); return {rows,loading,error,load,setRows};
 }
 function Busy({loading,error}:{loading:boolean;error:string}){if(loading)return <Typography sx={{color:'text.secondary',py:4,textAlign:'center'}}>Loading live data…</Typography>;if(error)return <Alert severity="error">{error}</Alert>;return null;}
 function Stat({label,value,caption,icon:Icon,trend}:{label:string;value:any;caption?:string;icon:any;trend?:string}){
@@ -104,7 +104,7 @@ export function LiveStudentsPage(){
   <TableCell>{r.email||'—'}</TableCell>
   <TableCell><Chip size="small" label={status} color={status==='ACTIVE'?'success':'default'} variant="outlined"/></TableCell>
   <TableCell align="right">
-   <Button size="small" onClick={()=>setEnroll(r)}>Enroll</Button>
+   <Button size="small" disabled={String(status).toUpperCase()!=='ACTIVE'} onClick={()=>setEnroll(r)}>Enroll</Button>
    <IconButton onClick={()=>{setEdit(r);setOpen(true)}}><EditRounded/></IconButton>
    <IconButton color="error" onClick={async()=>{if(confirm('Archive this student?')){await api.delete(`/students/${r.id}`);load()}}}><DeleteOutlineRounded/></IconButton>
   </TableCell>
@@ -155,40 +155,62 @@ function StudentDialog({open,initial,onClose,onSaved}:{open:boolean;initial:any;
 }
 
 function EnrollmentDialog({open,student,onClose,onSaved}:{open:boolean;student:any;onClose:()=>void;onSaved:()=>void}){
- const {rows:years}=useList('/academic-years');
- const {rows:classes}=useList('/classes');
- const {rows:streams}=useList('/streams');
- const {rows:batches}=useList('/batches');
- const {rows:programs}=useList('/programs');
+ const {rows:years,loading:yearsLoading,error:yearsError,load:loadYears}=useList('/academic-years',open);
+ const {rows:classes,loading:classesLoading,error:classesError,load:loadClasses}=useList('/classes',open);
+ const {rows:streams,loading:streamsLoading,error:streamsError,load:loadStreams}=useList('/streams',open);
+ const {rows:batches,loading:batchesLoading,error:batchesError,load:loadBatches}=useList('/batches',open);
+ const {rows:programs,loading:programsLoading,error:programsError,load:loadPrograms}=useList('/programs',open);
  const [f,setF]=useState<any>({academicYearId:'',classId:'',streamId:'',batchId:'',programId:''});
  const [error,setError]=useState('');
+ const [saving,setSaving]=useState(false);
+ const optionLoading=yearsLoading||classesLoading||streamsLoading||batchesLoading||programsLoading;
+ const optionErrors=[yearsError,classesError,streamsError,batchesError,programsError].filter(Boolean);
+ const activeYears=useMemo(()=>years.filter((x:any)=>String(x.status||'ACTIVE').toUpperCase()==='ACTIVE'),[years]);
+ const activeClasses=useMemo(()=>classes.filter((x:any)=>x.active!==false),[classes]);
+ const activeStreams=useMemo(()=>streams.filter((x:any)=>x.active!==false),[streams]);
+ const activePrograms=useMemo(()=>programs.filter((x:any)=>x.active!==false),[programs]);
+ const eligibleBatches=useMemo(()=>batches.filter((b:any)=>{
+   if(String(b.status||'ACTIVE').toUpperCase()!=='ACTIVE')return false;
+   const yearId=b.academicYearId??b.academic_year_id;
+   const classId=b.classId??b.class_id;
+   const streamId=b.streamId??b.stream_id??null;
+   return !!f.academicYearId&&!!f.classId&&yearId===f.academicYearId&&classId===f.classId&&(f.streamId?streamId===f.streamId:streamId===null);
+ }),[batches,f.academicYearId,f.classId,f.streamId]);
  useEffect(()=>{
-   setF({
-     academicYearId:student?.academicYearId||years.find((x:any)=>x.isCurrent)?.id||years[0]?.id||'',
-     classId:student?.classId||'',
-     streamId:student?.streamId||'',
-     batchId:student?.batchId||'',
-     programId:student?.programId||''
-   });
+   if(!open||optionLoading)return;
+   const yearId=activeYears.some((x:any)=>x.id===student?.academicYearId)?student?.academicYearId:activeYears.find((x:any)=>x.isCurrent||x.current)?.id||activeYears[0]?.id||'';
+   const classId=activeClasses.some((x:any)=>x.id===student?.classId)?student?.classId:'';
+   const streamId=activeStreams.some((x:any)=>x.id===student?.streamId)?student?.streamId:'';
+   const programId=activePrograms.some((x:any)=>x.id===student?.programId)?student?.programId:'';
+   const batchId=batches.some((x:any)=>x.id===student?.batchId&&String(x.status||'ACTIVE').toUpperCase()==='ACTIVE'&&(x.academicYearId??x.academic_year_id)===yearId&&(x.classId??x.class_id)===classId&&(x.streamId??x.stream_id??null)===(streamId||null))?student?.batchId:'';
+   setF({academicYearId:yearId,classId,streamId,batchId,programId});
    setError('');
- },[open,student,years]);
+   setSaving(false);
+ },[open,student,optionLoading,activeYears,activeClasses,activeStreams,activePrograms,batches]);
+ const reloadOptions=()=>Promise.all([loadYears(),loadClasses(),loadStreams(),loadBatches(),loadPrograms()]);
  const save=async()=>{
+   if(saving)return;
    setError('');
-   if(!f.academicYearId||!f.classId||!f.batchId){setError('Academic year, class and batch are required.');return;}
+   if(optionErrors.length){setError('Reload the enrollment options before saving.');return;}
+   if(!f.academicYearId||!f.classId||!f.batchId){setError('Academic year, class and compatible active batch are required.');return;}
+   if(!eligibleBatches.some((b:any)=>b.id===f.batchId)){setError('Choose a batch that matches the selected academic year, class and stream.');return;}
+   setSaving(true);
    try{
      await api.post(`/students/${student.id}/enrollment`,{...f,streamId:f.streamId||null,programId:f.programId||null});
      onSaved();
-   }catch(e){setError(err(e))}
+   }catch(e){setError(err(e))}finally{setSaving(false)}
  };
  return <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>Assign academic enrollment</DialogTitle><DialogContent><Stack spacing={2} mt={1}>
    {error&&<Alert severity="error">{error}</Alert>}
-   <Select value={f.academicYearId} displayEmpty onChange={e=>setF((x:any)=>({...x,academicYearId:e.target.value}))}>{years.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
-   <Select value={f.classId} displayEmpty onChange={e=>setF((x:any)=>({...x,classId:e.target.value}))}><MenuItem value="">Select class</MenuItem>{classes.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
-   <Select value={f.streamId} displayEmpty onChange={e=>setF((x:any)=>({...x,streamId:e.target.value}))}><MenuItem value="">No stream</MenuItem>{streams.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
-   <Select value={f.programId} displayEmpty onChange={e=>setF((x:any)=>({...x,programId:e.target.value}))}><MenuItem value="">Use batch program</MenuItem>{programs.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
-   <Select value={f.batchId} displayEmpty onChange={e=>setF((x:any)=>({...x,batchId:e.target.value}))}><MenuItem value="">Select batch</MenuItem>{batches.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
- </Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" onClick={save}>Save enrollment</Button></DialogActions></Dialog>}
-
+   {optionLoading&&<Alert severity="info">Loading active enrollment options…</Alert>}
+   {optionErrors.length>0&&<Alert severity="error">Some enrollment options failed to load: {optionErrors.join(' • ')} <Button size="small" onClick={reloadOptions}>Retry</Button></Alert>}
+   <Select disabled={optionLoading||optionErrors.length>0} value={f.academicYearId} displayEmpty onChange={e=>setF((x:any)=>({...x,academicYearId:e.target.value,classId:'',streamId:'',batchId:'',programId:''}))}><MenuItem value="">Select academic year</MenuItem>{activeYears.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   <Select disabled={optionLoading||optionErrors.length>0||!f.academicYearId} value={f.classId} displayEmpty onChange={e=>setF((x:any)=>({...x,classId:e.target.value,streamId:'',batchId:'',programId:''}))}><MenuItem value="">Select class</MenuItem>{activeClasses.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   <Select disabled={optionLoading||optionErrors.length>0||!f.classId} value={f.streamId} displayEmpty onChange={e=>setF((x:any)=>({...x,streamId:e.target.value,batchId:''}))}><MenuItem value="">No stream</MenuItem>{activeStreams.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   <Select disabled={optionLoading||optionErrors.length>0} value={f.programId} displayEmpty onChange={e=>setF((x:any)=>({...x,programId:e.target.value}))}><MenuItem value="">Use batch program</MenuItem>{activePrograms.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   <Select disabled={optionLoading||optionErrors.length>0||!f.academicYearId||!f.classId} value={f.batchId} displayEmpty onChange={e=>setF((x:any)=>({...x,batchId:e.target.value}))}><MenuItem value="">Select compatible batch</MenuItem>{eligibleBatches.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   {!optionLoading&&!optionErrors.length&&f.classId&&!eligibleBatches.length&&<Alert severity="warning">No active batch matches the selected year, class and stream.</Alert>}
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={saving}>Cancel</Button><Button variant="contained" onClick={save} disabled={saving||optionLoading||optionErrors.length>0}>{saving?'Saving…':'Save enrollment'}</Button></DialogActions></Dialog>}
 function StudentImportDialog({open,onClose,onImported}:{open:boolean;onClose:()=>void;onImported:()=>void}){
  const input=useRef<HTMLInputElement|null>(null); const [file,setFile]=useState<File|null>(null); const [result,setResult]=useState<any>(null); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const send=async(commit:boolean)=>{
@@ -217,12 +239,16 @@ function StudentImportDialog({open,onClose,onImported}:{open:boolean;onClose:()=
 }
 
 export function LiveStudentProfile({id}:{id:string}){
- const [student,setStudent]=useState<any>(null),[invoices,setInvoices]=useState<any[]>([]),[loading,setLoading]=useState(true);
- useEffect(()=>{(async()=>{try{const [s,f]=await Promise.all([api.get(`/students/${id}`),api.get('/finance/invoices',{params:{studentId:id}})]);setStudent(unwrap(s));setInvoices(unwrap(f)||[])}finally{setLoading(false)}})()},[id]);
- if(loading)return <Typography>Loading student…</Typography>; if(!student)return <Alert severity="error">Student not found.</Alert>;
- return <Stack spacing={2.5}><Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontSize:12,color:'text.secondary'}}>Student record</Typography><Typography variant="h5" sx={{fontWeight:900}}>{student.firstName} {student.lastName||''}</Typography><Typography color="text.secondary">{student.admissionNumber} • {student.phone||'No phone'} • {student.email||'No email'}</Typography></CardContent></Card><Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr 1fr',md:'repeat(3,1fr)'},gap:2}}><Stat label="Status" value={student.status} icon={PeopleRounded}/><Stat label="Phone" value={student.phone||'—'} icon={PeopleRounded}/><Stat label="Invoices" value={invoices.length} icon={PaymentsRounded}/></Box><Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontWeight:900,mb:1.5}}>Fee ledger</Typography><Table size="small"><TableHead><TableRow><TableCell>Invoice</TableCell><TableCell>Due</TableCell><TableCell>Amount</TableCell><TableCell>Paid</TableCell><TableCell>Status</TableCell></TableRow></TableHead><TableBody>{invoices.map(i=><TableRow key={i.id}><TableCell>{i.invoice_number}</TableCell><TableCell>{i.due_date}</TableCell><TableCell>{money(i.amount)}</TableCell><TableCell>{money(i.paid_amount)}</TableCell><TableCell><Chip size="small" label={i.status} variant="outlined"/></TableCell></TableRow>)}</TableBody></Table></CardContent></Card></Stack>
+ const [student,setStudent]=useState<any>(null),[invoices,setInvoices]=useState<any[]>([]);
+ const [loading,setLoading]=useState(true),[invoiceLoading,setInvoiceLoading]=useState(true);
+ const [error,setError]=useState(''),[invoiceError,setInvoiceError]=useState('');
+ const loadStudent=async()=>{setLoading(true);setError('');try{const s=await api.get(`/students/${id}`);setStudent(unwrap(s));}catch(e){setStudent(null);setError(err(e));}finally{setLoading(false)}};
+ const loadInvoices=async()=>{setInvoiceLoading(true);setInvoiceError('');try{const f=await api.get('/finance/invoices',{params:{studentId:id}});setInvoices(unwrap(f)||[]);}catch(e){setInvoices([]);setInvoiceError(err(e));}finally{setInvoiceLoading(false)}};
+ useEffect(()=>{loadStudent();loadInvoices()},[id]);
+ if(loading)return <Typography>Loading student…</Typography>;
+ if(error||!student)return <Alert severity="error">{error||'Student not found.'} <Button size="small" onClick={loadStudent}>Retry</Button></Alert>;
+ return <Stack spacing={2.5}><Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontSize:12,color:'text.secondary'}}>Student record</Typography><Typography variant="h5" sx={{fontWeight:900}}>{student.firstName} {student.lastName||''}</Typography><Typography color="text.secondary">{student.admissionNumber} • {student.phone||'No phone'} • {student.email||'No email'}</Typography></CardContent></Card><Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr 1fr',md:'repeat(3,1fr)'},gap:2}}><Stat label="Status" value={student.status} icon={PeopleRounded}/><Stat label="Phone" value={student.phone||'—'} icon={PeopleRounded}/><Stat label="Invoices" value={invoiceLoading?'Loading…':invoices.length} icon={PaymentsRounded}/></Box><Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontWeight:900,mb:1.5}}>Fee ledger</Typography>{invoiceError&&<Alert severity="error" sx={{mb:1.5}}>{invoiceError} <Button size="small" onClick={loadInvoices}>Retry</Button></Alert>}{invoiceLoading?<Typography color="text.secondary">Loading fee ledger…</Typography>:!invoiceError&&<Table size="small"><TableHead><TableRow><TableCell>Invoice</TableCell><TableCell>Due</TableCell><TableCell>Amount</TableCell><TableCell>Paid</TableCell><TableCell>Status</TableCell></TableRow></TableHead><TableBody>{invoices.map(i=><TableRow key={i.id}><TableCell>{i.invoice_number}</TableCell><TableCell>{i.due_date}</TableCell><TableCell>{money(i.amount)}</TableCell><TableCell>{money(i.paid_amount)}</TableCell><TableCell><Chip size="small" label={i.status} variant="outlined"/></TableCell></TableRow>)}</TableBody></Table>}</CardContent></Card></Stack>
 }
-
 export function LiveAcademicsPage(){
  const resources=[['Academic years','/academic-years',['name','startDate','endDate','current','status']],['Classes','/classes',['name','displayOrder','active']],['Streams','/streams',['name','code','active']],['Subjects','/subjects',['name','code','active']],['Batches','/batches',['name','code','capacity','status']]] as const;
  const [tab,setTab]=useState(0); const [refresh,setRefresh]=useState(0);
