@@ -30,13 +30,12 @@ function Stat({label,value,caption,icon:Icon,trend}:{label:string;value:any;capt
 export function LiveDashboard(){
  const [data,setData]=useState<any>({}),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const load=async()=>{setLoading(true);try{setData(unwrap(await api.get('/dashboard/summary'))||{});setError('')}catch(e){setError(err(e))}finally{setLoading(false)}};useEffect(()=>{load()},[]);
- if(error)return <Alert severity="error" sx={{borderRadius:3}}>{error}</Alert>;
  return <Stack spacing={2.5}>
   <Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" alignItems={{sm:'center'}} gap={1}>
    <Box><Typography sx={{fontSize:12,color:'#94a3b8',fontWeight:700}}>TODAY AT A GLANCE</Typography><Typography sx={{fontSize:13,color:'#64748b',mt:.25}}>Monitor the institute from one place.</Typography></Box>
    <Button variant="outlined" startIcon={<RefreshRounded/>} onClick={load} sx={{alignSelf:{xs:'stretch',sm:'auto'}}}>Refresh data</Button>
   </Stack>
-  {loading?<Card><CardContent><Typography sx={{py:8,textAlign:'center',color:'#64748b'}}>Loading institute command center…</Typography></CardContent></Card>:<>
+  {loading?<Card><CardContent><Typography sx={{py:8,textAlign:'center',color:'#64748b'}}>Loading institute command center…</Typography></CardContent></Card>:error?<Alert severity="error" sx={{borderRadius:3}}>{error}</Alert>:<>
    <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr 1fr',lg:'repeat(4,1fr)'},gap:1.75}}>
     <Stat label="Active Students" value={data.students??0} caption="Current tenant" icon={PeopleRounded} trend="LIVE"/>
     <Stat label="Today's Attendance" value={`${data.attendance??0}%`} caption={`${data.todaySessions??0} sessions today`} icon={EventAvailableRounded}/>
