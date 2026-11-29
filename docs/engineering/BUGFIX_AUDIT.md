@@ -39,7 +39,9 @@
 - **Fix 3:** Fail fast with a validation error for an unterminated quoted field.
 - **Regression tests:** Added \`StudentImportControllerTest\` for status normalization, future DOB rejection, and malformed quoted CSV.
 - **Commits:** \`189607620e5e937000ba7b593f737c94ed60afe0\` (controller); \`4d0002ed55456f677f2bbb6d22fc96601f7d4b75\` (tests); \`7be4a774079e66440146edbdb437995f9aaa8263\` (date-parse cleanup).
-- **Verification:** Source review complete. CI runs #376–#378 were still executing at the time this entry was written; no local Maven/browser run was performed.
+- **Verification:** Source review complete. CI runs #376–#378 completed successfully (static checks, API Maven tests, and frontend build). No local Maven/browser run was performed.
+
+- **Report revision CI:** Run #379 (this report revision) is in progress; its static job passed, with API and web jobs still running at the last check.
 
 ## Limitations
 
