@@ -7,7 +7,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -15,7 +14,7 @@ import static org.mockito.Mockito.*;
 
 class OutboxPublisherTest {
   @Test
-  void recoversExpiredClaimsBeforePolling() {
+  void recoversExpiredAndLegacyNullClaimsBeforePolling() {
     JdbcTemplate db = mock(JdbcTemplate.class);
     RabbitTemplate rabbit = mock(RabbitTemplate.class);
     when(db.queryForList(anyString())).thenReturn(List.of());
@@ -27,6 +26,7 @@ class OutboxPublisherTest {
     verify(db).update(sql.capture(), eq(300000L));
     assertTrue(sql.getValue().contains("status='PUBLISHING'"));
     assertTrue(sql.getValue().contains("claimed_at <"));
+    assertTrue(sql.getValue().contains("claimed_at is null"));
     assertTrue(sql.getValue().contains("attempts>=5"));
   }
 
