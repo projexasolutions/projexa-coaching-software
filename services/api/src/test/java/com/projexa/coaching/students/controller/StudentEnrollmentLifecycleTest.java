@@ -110,6 +110,26 @@ class StudentEnrollmentLifecycleTest {
         verify(db, never()).update(anyString(), any(Object[].class));
     }
 
+    @Test
+    void rejectsEnrollmentWhenBatchCapacityIsReached() {
+        stubStatus("students", "ACTIVE");
+        stubStatus("academic_years", "ACTIVE");
+        stubFlag("classes", true);
+        Map<String, Object> batch = new HashMap<>();
+        batch.put("class_id", CLASS_ID);
+        batch.put("stream_id", null);
+        batch.put("academic_year_id", YEAR);
+        batch.put("program_id", null);
+        batch.put("capacity", 1);
+        batch.put("status", "ACTIVE");
+        when(db.queryForMap(anyString(), any(Object[].class))).thenReturn(batch);
+
+        ApiException error = assertThrows(ApiException.class, () -> controller.enroll(STUDENT, request(null, null)));
+
+        assertEquals("BATCH_CAPACITY_REACHED", error.getCode());
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
     private StudentController.EnrollmentRequest request(UUID streamId, UUID programId) {
         return new StudentController.EnrollmentRequest(YEAR, CLASS_ID, streamId, BATCH, programId);
     }
