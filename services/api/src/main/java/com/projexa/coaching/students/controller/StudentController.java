@@ -102,7 +102,7 @@ public class StudentController {
 
     @PostMapping("/{id}/enrollment")
     @Transactional
-    @PreAuthorize("hasAuthority('settings.manage') or hasAuthority('students.update')")
+    @PreAuthorize("hasAuthority('settings.manage') or hasAuthority('students.update') or hasAuthority('students.manage')")
     public Map<String, Object> enroll(@PathVariable UUID id, @RequestBody EnrollmentRequest req) {
         UUID tenantId = TenantContextHolder.getRequired();
         requireTenantRow("students", id, tenantId, "Student");
