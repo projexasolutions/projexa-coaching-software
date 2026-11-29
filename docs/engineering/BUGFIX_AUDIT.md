@@ -321,3 +321,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 
 - **CI #477:** static and frontend jobs passed; API test compilation failed because Mockito's generic `any()` matcher was ambiguous across JdbcTemplate/RabbitTemplate overloads. The regression-test matchers were narrowed to explicit `Object.class` types; rerun is pending.
+
+
+## Outbox reliability follow-up — legacy NULL claim recovery (2026-11-30)
+
+- **Verification of prior correction:** GitHub Actions run #478 completed successfully across static checks, API Maven/PostgreSQL tests, and frontend build; it verified the Mockito matcher correction for the V38 stale-claim recovery change.
+- **New finding:** rows already in `PUBLISHING` before V38, or any legacy/partially persisted claim without a timestamp, have `claimed_at=NULL`. SQL's comparison `claimed_at < ...` excludes NULL and therefore would still leave these claims stuck indefinitely.
+- **Fix:** recovery predicate now also matches `claimed_at IS NULL`, while retaining the configured lease for timestamped claims, retry ceiling, and terminal-state handling. No data deletion or destructive migration was introduced.
+- **Regression:** OutboxPublisherTest now asserts the recovery query includes the NULL-timestamp case.
+- **Commit:** publisher fix and regression test committed separately; CI verification for this follow-up is pending.
+- **Next:** wait for this CI run, then audit event insertion/publication boundaries and implement transactional outbox events only for source operations whose business state transitions are verified. Preserve at-least-once semantics and consumer idempotency.
