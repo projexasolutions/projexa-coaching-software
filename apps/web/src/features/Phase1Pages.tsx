@@ -183,30 +183,39 @@ function EnrollmentDialog({open,student,onClose,onSaved}:{open:boolean;student:a
  const {rows:batches,loading:batchesLoading,error:batchesError,load:loadBatches}=useList('/batches',open);
  const {rows:programs,loading:programsLoading,error:programsError,load:loadPrograms}=useList('/programs',open);
  const [f,setF]=useState<any>({academicYearId:'',classId:'',streamId:'',batchId:'',programId:''});
- const [error,setError]=useState(''),[saving,setSaving]=useState(false);
- const resourceLoading=yearsLoading||classesLoading||streamsLoading||batchesLoading||programsLoading;
- const resourceError=yearsError||classesError||streamsError||batchesError||programsError;
- const reloadOptions=()=>{loadYears();loadClasses();loadStreams();loadBatches();loadPrograms();};
- const activeYears=years.filter((x:any)=>x.status==='ACTIVE');
- const activeClasses=classes.filter((x:any)=>x.active);
- const activeStreams=streams.filter((x:any)=>x.active);
- const activePrograms=programs.filter((x:any)=>x.active);
- const availableBatches=batches.filter((x:any)=>x.status==='ACTIVE'&&(!f.academicYearId||x.academicYearId===f.academicYearId)&&(!f.classId||x.classId===f.classId)&&(f.streamId?x.streamId===f.streamId:!x.streamId));
+ const [error,setError]=useState('');
+ const [saving,setSaving]=useState(false);
+ const optionLoading=yearsLoading||classesLoading||streamsLoading||batchesLoading||programsLoading;
+ const optionErrors=[yearsError,classesError,streamsError,batchesError,programsError].filter(Boolean);
+ const activeYears=useMemo(()=>years.filter((x:any)=>String(x.status||'ACTIVE').toUpperCase()==='ACTIVE'),[years]);
+ const activeClasses=useMemo(()=>classes.filter((x:any)=>x.active!==false),[classes]);
+ const activeStreams=useMemo(()=>streams.filter((x:any)=>x.active!==false),[streams]);
+ const activePrograms=useMemo(()=>programs.filter((x:any)=>x.active!==false),[programs]);
+ const eligibleBatches=useMemo(()=>batches.filter((b:any)=>{
+   if(String(b.status||'ACTIVE').toUpperCase()!=='ACTIVE')return false;
+   const yearId=b.academicYearId??b.academic_year_id;
+   const classId=b.classId??b.class_id;
+   const streamId=b.streamId??b.stream_id??null;
+   return !!f.academicYearId&&!!f.classId&&yearId===f.academicYearId&&classId===f.classId&&(f.streamId?streamId===f.streamId:streamId===null);
+ }),[batches,f.academicYearId,f.classId,f.streamId]);
  useEffect(()=>{
-   setF({
-     academicYearId:student?.academicYearId||activeYears.find((x:any)=>x.isCurrent)?.id||activeYears[0]?.id||'',
-     classId:student?.classId||'',
-     streamId:student?.streamId||'',
-     batchId:student?.batchId||'',
-     programId:student?.programId||''
-   });
-   setError('');setSaving(false);
- },[open,student,years]);
- const change=(key:string)=>(e:any)=>setF((x:any)=>({...x,[key]:e.target.value,batchId:key==='batchId'?e.target.value:''}));
- const save=async()=>{
+   if(!open||optionLoading)return;
+   const yearId=activeYears.some((x:any)=>x.id===student?.academicYearId)?student?.academicYearId:activeYears.find((x:any)=>x.isCurrent||x.current)?.id||activeYears[0]?.id||'';
+   const classId=activeClasses.some((x:any)=>x.id===student?.classId)?student?.classId:'';
+   const streamId=activeStreams.some((x:any)=>x.id===student?.streamId)?student?.streamId:'';
+   const programId=activePrograms.some((x:any)=>x.id===student?.programId)?student?.programId:'';
+   const batchId=batches.some((x:any)=>x.id===student?.batchId&&String(x.status||'ACTIVE').toUpperCase()==='ACTIVE'&&(x.academicYearId??x.academic_year_id)===yearId&&(x.classId??x.class_id)===classId&&(x.streamId??x.stream_id??null)===(streamId||null))?student?.batchId:'';
+   setF({academicYearId:yearId,classId,streamId,batchId,programId});
    setError('');
-   if(!f.academicYearId||!f.classId||!f.batchId){setError('Academic year, class and batch are required.');return;}
-   if(!availableBatches.some((b:any)=>b.id===f.batchId)){setError('Select a batch that matches the chosen academic year, class and stream.');return;}
+   setSaving(false);
+ },[open,student,optionLoading,activeYears,activeClasses,activeStreams,activePrograms,batches]);
+ const reloadOptions=()=>Promise.all([loadYears(),loadClasses(),loadStreams(),loadBatches(),loadPrograms()]);
+ const save=async()=>{
+   if(saving)return;
+   setError('');
+   if(optionErrors.length){setError('Reload the enrollment options before saving.');return;}
+   if(!f.academicYearId||!f.classId||!f.batchId){setError('Academic year, class and compatible active batch are required.');return;}
+   if(!eligibleBatches.some((b:any)=>b.id===f.batchId)){setError('Choose a batch that matches the selected academic year, class and stream.');return;}
    setSaving(true);
    try{
      await api.post(`/students/${student.id}/enrollment`,{...f,streamId:f.streamId||null,programId:f.programId||null});
@@ -215,14 +224,15 @@ function EnrollmentDialog({open,student,onClose,onSaved}:{open:boolean;student:a
  };
  return <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>Assign academic enrollment</DialogTitle><DialogContent><Stack spacing={2} mt={1}>
    {error&&<Alert severity="error">{error}</Alert>}
-   {resourceError&&<Alert severity="warning" action={<Button size="small" onClick={reloadOptions}>Retry</Button>}>Some academic options could not be loaded: {resourceError}</Alert>}
-   <Select value={f.academicYearId} displayEmpty onChange={e=>setF((x:any)=>({...x,academicYearId:e.target.value,batchId:''}))}><MenuItem value="" disabled>Select academic year</MenuItem>{activeYears.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}{x.isCurrent?' • Current':''}</MenuItem>)}</Select>
-   <Select value={f.classId} displayEmpty onChange={e=>setF((x:any)=>({...x,classId:e.target.value,streamId:'',batchId:''}))}><MenuItem value="" disabled>Select class</MenuItem>{activeClasses.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
-   <Select value={f.streamId} displayEmpty onChange={e=>setF((x:any)=>({...x,streamId:e.target.value,batchId:''}))}><MenuItem value="">No stream</MenuItem>{activeStreams.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
-   <Select value={f.programId} displayEmpty onChange={e=>setF((x:any)=>({...x,programId:e.target.value}))}><MenuItem value="">Use batch program</MenuItem>{activePrograms.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
-   <Select value={f.batchId} displayEmpty onChange={change('batchId')}><MenuItem value="" disabled>Select batch</MenuItem>{availableBatches.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
-   {!availableBatches.length&&!resourceLoading&&<Alert severity="info">No active batch matches these academic selections.</Alert>}
- </Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" disabled={saving||resourceLoading} onClick={save}>{saving?'Saving…':'Save enrollment'}</Button></DialogActions></Dialog>}
+   {optionLoading&&<Alert severity="info">Loading active enrollment options…</Alert>}
+   {optionErrors.length>0&&<Alert severity="error">Some enrollment options failed to load: {optionErrors.join(' • ')} <Button size="small" onClick={reloadOptions}>Retry</Button></Alert>}
+   <Select disabled={optionLoading||optionErrors.length>0} value={f.academicYearId} displayEmpty onChange={e=>setF((x:any)=>({...x,academicYearId:e.target.value,classId:'',streamId:'',batchId:'',programId:''}))}><MenuItem value="">Select academic year</MenuItem>{activeYears.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   <Select disabled={optionLoading||optionErrors.length>0||!f.academicYearId} value={f.classId} displayEmpty onChange={e=>setF((x:any)=>({...x,classId:e.target.value,streamId:'',batchId:'',programId:''}))}><MenuItem value="">Select class</MenuItem>{activeClasses.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   <Select disabled={optionLoading||optionErrors.length>0||!f.classId} value={f.streamId} displayEmpty onChange={e=>setF((x:any)=>({...x,streamId:e.target.value,batchId:''}))}><MenuItem value="">No stream</MenuItem>{activeStreams.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   <Select disabled={optionLoading||optionErrors.length>0} value={f.programId} displayEmpty onChange={e=>setF((x:any)=>({...x,programId:e.target.value}))}><MenuItem value="">Use batch program</MenuItem>{activePrograms.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   <Select disabled={optionLoading||optionErrors.length>0||!f.academicYearId||!f.classId} value={f.batchId} displayEmpty onChange={e=>setF((x:any)=>({...x,batchId:e.target.value}))}><MenuItem value="">Select compatible batch</MenuItem>{eligibleBatches.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
+   {!optionLoading&&!optionErrors.length&&f.classId&&!eligibleBatches.length&&<Alert severity="warning">No active batch matches the selected year, class and stream.</Alert>}
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={saving}>Cancel</Button><Button variant="contained" onClick={save} disabled={saving||optionLoading||optionErrors.length>0}>{saving?'Saving…':'Save enrollment'}</Button></DialogActions></Dialog>}
 function StudentImportDialog({open,onClose,onImported}:{open:boolean;onClose:()=>void;onImported:()=>void}){
  const input=useRef<HTMLInputElement|null>(null); const [file,setFile]=useState<File|null>(null); const [result,setResult]=useState<any>(null); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const send=async(commit:boolean)=>{
