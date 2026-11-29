@@ -318,3 +318,6 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Delivery semantics:** this remains at-least-once; a crash after RabbitMQ accepts a message but before the database marks it `PUBLISHED` can cause a duplicate after lease recovery. Consumers must deduplicate by event ID. Recovery does not guarantee exactly-once delivery.
 - **Verification:** CI #476 was rechecked and succeeded on 2026-11-29 21:05 UTC (static, API and web jobs). The new V38 code/test changes have not yet been run in CI at this point in the cycle.
 - **Limitations/next:** domain-event insert implementation and verified transactional attendance/finance event wiring remain incomplete. Proceed to transactional source event publication only after V38 CI passes.
+
+
+- **CI #477:** static and frontend jobs passed; API test compilation failed because Mockito's generic `any()` matcher was ambiguous across JdbcTemplate/RabbitTemplate overloads. The regression-test matchers were narrowed to explicit `Object.class` types; rerun is pending.

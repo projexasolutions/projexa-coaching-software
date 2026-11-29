@@ -19,7 +19,7 @@ class OutboxPublisherTest {
     JdbcTemplate db = mock(JdbcTemplate.class);
     RabbitTemplate rabbit = mock(RabbitTemplate.class);
     when(db.queryForList(anyString())).thenReturn(List.of());
-    when(db.update(anyString(), any())).thenReturn(0);
+    when(db.update(anyString(), any(Object.class))).thenReturn(0);
 
     new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
 
@@ -43,13 +43,13 @@ class OutboxPublisherTest {
     event.put("event_type", "student.created");
     event.put("payload", Map.of("name", "Student"));
     when(db.queryForList(anyString())).thenReturn(List.of(event));
-    when(db.update(anyString(), any())).thenReturn(0, 1, 1);
+    when(db.update(anyString(), any(Object.class))).thenReturn(0, 1, 1);
 
     new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
 
-    verify(rabbit).convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"), any());
+    verify(rabbit).convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"), any(Object.class));
     var sql = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(db, times(3)).update(sql.capture(), any());
+    verify(db, times(3)).update(sql.capture(), any(Object.class));
     assertTrue(sql.getAllValues().get(1).contains("claimed_at=now()"));
     assertTrue(sql.getAllValues().get(2).contains("status='PUBLISHED'"));
   }
@@ -67,9 +67,9 @@ class OutboxPublisherTest {
     event.put("event_type", "student.created");
     event.put("payload", Map.of("name", "Student"));
     when(db.queryForList(anyString())).thenReturn(List.of(event));
-    when(db.update(anyString(), any())).thenReturn(0, 1);
+    when(db.update(anyString(), any(Object.class))).thenReturn(0, 1);
     doThrow(new IllegalStateException("provider unavailable")).when(rabbit)
-      .convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"), any());
+      .convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"), any(Object.class));
 
     new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
 
