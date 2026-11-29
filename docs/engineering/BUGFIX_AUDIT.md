@@ -107,3 +107,17 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** CI #394 and #395 passed before the final frontend edits. CI #396–#399 failed on JSX parsing introduced in the list/profile rendering edits; that syntax was corrected in commit `e7fe135`, and CI #400 passed. CI #401 (lazy option loading/retry) and #402 (capacity regression test) also passed. CI #403 (refined enrollment option filtering and loading/error states) and #404 (this report) were pending. CI is remote; no local browser or live-user/production database test was performed.
 - **Limitations:** the student list loads the full tenant dataset and search is client-side; pagination/performance at large institute scale remains untested. Capacity concurrency was not tested with parallel PostgreSQL transactions. No manual browser, import-file, archive or enrollment session was exercised.
 - **Next module:** Attendance, with scope described above.
+
+## Attendance — initial audit and conservative fixes (2026-11-29)
+
+- **Finding — check-in SQL argument mismatch:** The self-check-in insert omitted the session ID argument. The endpoint now writes the session ID explicitly and the regression test captures the inserted values.
+- **Finding — status normalization:** Bulk marking accepted case/whitespace variants but persisted the raw status. Status is now normalized to uppercase before persistence.
+- **Finding — session close/mark race:** Bulk marking and self-check-in now lock the session row with `FOR UPDATE`; check-in and close are transactional, preventing a marking transaction from racing a close transition.
+- **Finding — duplicate general-session race:** Session creation locks the active batch row, serializing slot creation even when subject is null (the existing unique index alone does not enforce null-subject uniqueness).
+- **Tenant-safe records:** Attendance roster joins and conflict-upserts are tenant-guarded; a conflicting row from another tenant is not overwritten.
+- **Eligibility consistency:** Session creation validates subject-to-class/year mapping and teacher-to-batch and teacher-to-subject assignments.
+- **Regression tests:** Added `AttendanceControllerTest` for lowercase normalization, check-in session ID, tenant-guarded upserts, batch/session locks, and invalid subject/teacher mappings.
+- **Verification:** CI runs #409, #411, #412 and #413 passed. Run #410 failed only from Mockito matcher misuse in the new test; corrected in #411. Static checks, API tests and frontend build passed on the successful runs. No live browser or concurrent PostgreSQL test was performed.
+- **Tenant authorization hardening:** `ResourceAccess` now requires parent/student and teacher/student/batch relationships to match the active tenant; the portal child-list join also matches parent and student tenant IDs. Regression tests were added. CI #406–#408 passed.
+- **Remaining Attendance scope:** The roster and marking endpoints still need a policy check for archived/inactive students whose enrollment row remains ACTIVE; session creation also needs archived academic-year/class/stream eligibility review. Summary calculations and frontend loading/error/empty states remain under audit.
+- **Next:** Finish attendance lifecycle eligibility and summaries, then run a live/manual test checklist for session creation, roster loading, bulk marking, check-in restriction and closing.
