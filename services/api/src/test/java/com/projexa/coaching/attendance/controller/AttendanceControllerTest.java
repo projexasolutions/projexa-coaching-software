@@ -65,7 +65,7 @@ class AttendanceControllerTest {
     void checkInIncludesSessionIdAndUsesTenantGuardedUpsert() {
         when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
         when(db.queryForObject(eq("select status from attendance_sessions where id=? and tenant_id=? for update"), eq(String.class), eq(SESSION), eq(TENANT))).thenReturn("OPEN");
-        when(access.requireOwnStudent(TENANT, STUDENT, any(Authentication.class))).thenReturn(STUDENT);
+        when(access.requireOwnStudent(eq(TENANT), eq(STUDENT), any(Authentication.class))).thenReturn(STUDENT);
         when(db.queryForObject(eq("select count(*) from enrollments where tenant_id=? and student_id=? and batch_id=? and status='ACTIVE'"), eq(Integer.class), eq(TENANT), eq(STUDENT), eq(BATCH))).thenReturn(1);
         when(db.query(eq("select coalesce((settings->'feeAttendanceRestriction'->>'enabled')::boolean,false) from tenant_settings where tenant_id=?"), any(ResultSetExtractor.class), eq(TENANT))).thenReturn(false);
         when(db.queryForObject(eq("select count(*) from student_attendance_restrictions where tenant_id=? and student_id=? and active=true"), eq(Integer.class), eq(TENANT), eq(STUDENT))).thenReturn(0);
