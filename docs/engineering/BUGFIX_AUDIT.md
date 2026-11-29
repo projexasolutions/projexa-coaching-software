@@ -35,3 +35,11 @@
 ## Next audit area
 
 Inspect the **Command Center/dashboard** data loading, error handling, authorization and empty/loading states, then continue to the next module in the audit sequence.
+
+
+### Command Center/dashboard — refresh inaccessible after fetch error
+
+- **Finding:** The dashboard component returned an error Alert immediately on fetch failure, outside its main render stack. That return also removed the Refresh data button, preventing an in-page retry.
+- **Fix:** Keep the header and refresh action rendered; show the error state in the content branch instead of returning early.
+- **Commit:** `17dd0a891fd74974f2c0c60f43bf1022d6b3be2b`
+- **Status:** Source-level fix committed; runtime/build verification pending.
