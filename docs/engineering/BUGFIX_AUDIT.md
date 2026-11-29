@@ -54,7 +54,7 @@
 - **Finding:** The enrollment endpoint's method-security expression allowed `settings.manage` and `students.update`, but omitted `students.manage`. The permission is explicitly catalogued as managing student records and enrollment and is granted by the student-permission repair migrations; roles relying on `students.manage` alone could use the student-management screens but receive a 403 when enrolling.
 - **Fix:** Added `students.manage` to the enrollment endpoint's authorization expression without removing the existing permissions.
 - **Regression test:** Added `StudentEnrollmentAuthorizationTest` to assert the endpoint policy includes all three supported permissions.
-- **Verification:** Source/migration review supports the finding and fix. CI was green at run #380 before this change; CI for the new commit is pending. No live authorization/browser test or database integration test was run here.
+- **Verification:** GitHub CI runs #381 (controller fix), #382 (fix plus regression test), and #383 (audit report) all completed successfully; static checks, API tests, and frontend build passed. Source review only for the live permission scenario—no live authorization/browser test or dedicated database integration test was run here.
 
 ## Next audit area
 
