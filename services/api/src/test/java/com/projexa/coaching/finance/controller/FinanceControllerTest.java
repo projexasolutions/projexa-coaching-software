@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.GrantedAuthority;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -26,7 +27,7 @@ class FinanceControllerTest {
 
   private Authentication auth(String authority){
     Authentication a=mock(Authentication.class);
-    when(a.getAuthorities()).thenReturn(List.of(new SimpleGrantedAuthority(authority)));
+    when(a.getAuthorities()).thenReturn(List.of((GrantedAuthority)new SimpleGrantedAuthority(authority)));
     return a;
   }
 
