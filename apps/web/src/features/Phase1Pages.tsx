@@ -381,18 +381,27 @@ export function LiveAttendancePage(){
  const [sessions,setSessions]=useState<any[]>([]); const [session,setSession]=useState<any>(null); const [records,setRecords]=useState<any[]>([]); const [summary,setSummary]=useState<any>({});
  const [creating,setCreating]=useState(false),[saving,setSaving]=useState(false),[loadingSessions,setLoadingSessions]=useState(false),[loadingRecords,setLoadingRecords]=useState(false),[error,setError]=useState('');
  const [sessionReload,setSessionReload]=useState(0);
+ const sessionsRequestRef=useRef(0),selectionRef=useRef({batchId,date});
+ selectionRef.current={batchId,date};
  const [creatingSubject,setCreatingSubject]=useState(''),[creatingStart,setCreatingStart]=useState(''),[creatingEnd,setCreatingEnd]=useState('');
  useEffect(()=>{if(!batchId&&activeBatches[0]?.id)setBatchId(activeBatches[0].id)},[activeBatches,batchId]);
  const loadSessions=async(selectId?:string)=>{
-   if(!batchId){setSessions([]);setSession(null);return;}
+   const requestId=++sessionsRequestRef.current;
+   const requestedBatchId=batchId,requestedDate=date;
+   if(!requestedBatchId){setSessions([]);setSession(null);setLoadingSessions(false);return;}
    setLoadingSessions(true);setError('');
    try{
-     const list=unwrap(await api.get('/attendance/sessions',{params:{batchId,date}}))||[];
+     const list=unwrap(await api.get('/attendance/sessions',{params:{batchId:requestedBatchId,date:requestedDate}}))||[];
+     if(requestId!==sessionsRequestRef.current||selectionRef.current.batchId!==requestedBatchId||selectionRef.current.date!==requestedDate)return;
      setSessions(list);
      const selectedId=selectId??session?.id;
      const current=selectedId?list.find((x:any)=>x.id===selectedId):list[0];
      setSession(current||null);
-   }catch(e){setError(err(e));setSessions([]);setSession(null)}finally{setLoadingSessions(false)}
+   }catch(e){
+     if(requestId===sessionsRequestRef.current&&selectionRef.current.batchId===requestedBatchId&&selectionRef.current.date===requestedDate){setError(err(e));setSessions([]);setSession(null)}
+   }finally{
+     if(requestId===sessionsRequestRef.current&&selectionRef.current.batchId===requestedBatchId&&selectionRef.current.date===requestedDate)setLoadingSessions(false);
+   }
  };
  useEffect(()=>{loadSessions()},[batchId,date]);
  useEffect(()=>{
@@ -408,15 +417,16 @@ export function LiveAttendancePage(){
  },[session?.id,sessionReload]);
  const createSession=async()=>{
    if(saving)return;
+   const requestedBatchId=batchId,requestedDate=date;
    setSaving(true);setError('');
    try{
-     const created=unwrap(await api.post('/attendance/sessions',{batchId,subjectId:creatingSubject||null,sessionDate:date,startTime:creatingStart||null,endTime:creatingEnd||null}));
+     const created=unwrap(await api.post('/attendance/sessions',{batchId:requestedBatchId,subjectId:creatingSubject||null,sessionDate:requestedDate,startTime:creatingStart||null,endTime:creatingEnd||null}));
      setCreating(false);setCreatingSubject('');setCreatingStart('');setCreatingEnd('');
-     await loadSessions(created?.id);
+     if(selectionRef.current.batchId===requestedBatchId&&selectionRef.current.date===requestedDate)await loadSessions(created?.id);
    }catch(e){setError(err(e))}finally{setSaving(false)}
  };
  const save=async()=>{if(!session||session.status!=='OPEN'||saving||loadingRecords||error)return;setSaving(true);setError('');try{await api.post('/attendance/sessions/'+session.id+'/records/bulk',{records:records.map(r=>({studentId:r.student_id,status:r.status}))});setSessionReload(x=>x+1)}catch(e){setError(err(e))}finally{setSaving(false)}};
- const closeSession=async()=>{if(!session||session.status!=='OPEN'||saving||loadingRecords||error)return;setSaving(true);setError('');try{await api.post('/attendance/sessions/'+session.id+'/close');await loadSessions(session.id);setSessionReload(x=>x+1)}catch(e){setError(err(e))}finally{setSaving(false)}};
+ const closeSession=async()=>{if(!session||session.status!=='OPEN'||saving||loadingRecords||error)return;const requestedBatchId=batchId,requestedDate=date;setSaving(true);setError('');try{await api.post('/attendance/sessions/'+session.id+'/close');if(selectionRef.current.batchId===requestedBatchId&&selectionRef.current.date===requestedDate){await loadSessions(session.id);setSessionReload(x=>x+1)}}catch(e){setError(err(e))}finally{setSaving(false)}};
  const setAll=(status:string)=>setRecords(x=>x.map(r=>({...r,status})));
  const present=Number(summary.present||0),absent=Number(summary.absent||0),late=Number(summary.late||0),leave=Number(summary.leave||0),unmarked=Number(summary.unmarked||0),total=Number(summary.total||records.length);
  const percentage=total?Math.round(((present+late)/total)*100):0;
