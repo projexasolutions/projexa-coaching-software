@@ -87,10 +87,41 @@ class AttendanceControllerTest {
         assertEquals(SESSION, args.getValue()[2]);
         assertEquals(STUDENT, args.getValue()[3]);
         assertEquals("PRESENT", args.getValue()[4]);
+        assertTrue(sql.getValue().contains("attendance_records.status in ('UNMARKED','PRESENT')"));
     }
 
     @Test
-    void createSessionLocksBatchToSerializeSessionSlotCreation() {
+    void sessionSummaryExcludesInactiveStudents() {
+        when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
+        when(db.queryForMap(anyString(), any(Object[].class))).thenReturn(Map.of("total", 0));
+
+        controller.summary(SESSION);
+
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(db).queryForMap(sql.capture(), any(Object[].class));
+        assertTrue(sql.getValue().contains("st.status='ACTIVE'"));
+        assertTrue(sql.getValue().contains("e.status='ACTIVE'"));
+    }
+
+    @Test
+    void batchSummaryUsesActiveStudentSessionOpportunitiesAndReturnsAggregateForEmptyBatch() {
+        when(db.queryForObject(eq("select count(*) from batches where id=? and tenant_id=? and status='ACTIVE'"), eq(Integer.class), eq(BATCH), eq(TENANT))).thenReturn(1);
+        when(db.queryForMap(anyString(), any(Object[].class))).thenReturn(Map.of("sessions", 0, "students", 0, "total", 0, "marked", 0, "attendance_percentage", 0));
+
+        controller.batchSummary(BATCH, 500);
+
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(db).queryForMap(sql.capture(), args.capture());
+        assertFalse(sql.getValue().toLowerCase(Locale.ROOT).contains("group by"));
+        assertTrue(sql.getValue().contains("st.status='ACTIVE'"));
+        assertTrue(sql.getValue().contains("count(st.id) total"));
+        assertTrue(sql.getValue().contains("nullif(count(st.id),0)"));
+        assertEquals(366, args.getValue()[2]);
+    }
+
+    @Test
+    void createSessionLocksBatchToSerializeSessionSlotCreation {
         when(db.query(anyString(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT))).thenReturn(BATCH);
         when(db.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
         when(db.update(anyString(), any(Object[].class))).thenReturn(1);
