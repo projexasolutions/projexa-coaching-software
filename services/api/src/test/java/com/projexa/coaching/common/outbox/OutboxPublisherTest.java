@@ -1,0 +1,83 @@
+package com.projexa.coaching.common.outbox;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.projexa.coaching.common.config.RabbitConfig;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class OutboxPublisherTest {
+  @Test
+  void recoversExpiredClaimsBeforePolling() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    RabbitTemplate rabbit = mock(RabbitTemplate.class);
+    when(db.queryForList(anyString())).thenReturn(List.of());
+    when(db.update(anyString(), any())).thenReturn(0);
+
+    new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
+
+    var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(db).update(sql.capture(), eq(300000L));
+    assertTrue(sql.getValue().contains("status='PUBLISHING'"));
+    assertTrue(sql.getValue().contains("claimed_at <"));
+    assertTrue(sql.getValue().contains("attempts>=5"));
+  }
+
+  @Test
+  void sendsClaimedEventAndMarksItPublished() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    RabbitTemplate rabbit = mock(RabbitTemplate.class);
+    UUID id = UUID.randomUUID();
+    Map<String,Object> event = new HashMap<>();
+    event.put("id", id);
+    event.put("tenant_id", UUID.randomUUID());
+    event.put("aggregate_type", "STUDENT");
+    event.put("aggregate_id", UUID.randomUUID());
+    event.put("event_type", "student.created");
+    event.put("payload", Map.of("name", "Student"));
+    when(db.queryForList(anyString())).thenReturn(List.of(event));
+    when(db.update(anyString(), any())).thenReturn(0, 1, 1);
+
+    new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
+
+    verify(rabbit).convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"), any());
+    var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(db, times(3)).update(sql.capture(), any());
+    assertTrue(sql.getAllValues().get(1).contains("claimed_at=now()"));
+    assertTrue(sql.getAllValues().get(2).contains("status='PUBLISHED'"));
+  }
+
+  @Test
+  void providerPublishFailureSchedulesBoundedRetryAndClearsClaim() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    RabbitTemplate rabbit = mock(RabbitTemplate.class);
+    UUID id = UUID.randomUUID();
+    Map<String,Object> event = new HashMap<>();
+    event.put("id", id);
+    event.put("tenant_id", UUID.randomUUID());
+    event.put("aggregate_type", "STUDENT");
+    event.put("aggregate_id", UUID.randomUUID());
+    event.put("event_type", "student.created");
+    event.put("payload", Map.of("name", "Student"));
+    when(db.queryForList(anyString())).thenReturn(List.of(event));
+    when(db.update(anyString(), any())).thenReturn(0, 1);
+    doThrow(new IllegalStateException("provider unavailable")).when(rabbit)
+      .convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"), any());
+
+    new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
+
+    var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(db).update(sql.capture(), anyString(), eq(id));
+    assertTrue(sql.getValue().contains("power(2"));
+    assertTrue(sql.getValue().contains("attempts>=5"));
+    assertTrue(sql.getValue().contains("claimed_at=null"));
+    assertTrue(sql.getValue().contains("last_error"));
+  }
+}
