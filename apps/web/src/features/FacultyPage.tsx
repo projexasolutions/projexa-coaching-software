@@ -16,7 +16,8 @@ export default function FacultyPage(){
  const [editingTeacher,setEditingTeacher]=useState<Teacher|null>(null),[editingClassroom,setEditingClassroom]=useState<Classroom|null>(null),[assignTeacher,setAssignTeacher]=useState<Teacher|null>(null);
  const [teacherForm,setTeacherForm]=useState<any>({employeeCode:'',firstName:'',lastName:'',email:'',phone:'',status:'ACTIVE'});
  const [classroomForm,setClassroomForm]=useState<any>({name:'',roomCode:'',capacity:'',active:true});
- const [batchIds,setBatchIds]=useState<string[]>([]),[subjectIds,setSubjectIds]=useState<string[]>([]);\n const [savingTeacher,setSavingTeacher]=useState(false),[savingClassroom,setSavingClassroom]=useState(false),[savingAssignments,setSavingAssignments]=useState(false);\n const loadSequence=useRef(0);
+ const [batchIds,setBatchIds]=useState<string[]>([]),[subjectIds,setSubjectIds]=useState<string[]>([]);
+ const [savingTeacher,setSavingTeacher]=useState(false),[savingClassroom,setSavingClassroom]=useState(false),[savingAssignments,setSavingAssignments]=useState(false);\n const loadSequence=useRef(0);
 
  async function load(){
    const sequence=++loadSequence.current;setLoading(true);setError('');
