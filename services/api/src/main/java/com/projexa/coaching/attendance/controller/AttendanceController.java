@@ -49,7 +49,7 @@ public class AttendanceController {
   public List<Map<String,Object>> records(@PathVariable UUID sessionId){
     UUID t=TenantContextHolder.getRequired();
     UUID batchId=batchId(sessionId,t);
-    return db.queryForList("select st.id student_id,st.admission_number,st.first_name,st.last_name,coalesce(ar.status,'UNMARKED') status,ar.marked_at from students st join enrollments e on e.student_id=st.id and e.tenant_id=st.tenant_id and e.status='ACTIVE' left join attendance_records ar on ar.student_id=st.id and ar.session_id=? and ar.tenant_id=st.tenant_id where st.tenant_id=? and e.batch_id=? order by st.first_name,st.last_name",sessionId,t,batchId);
+    return db.queryForList("select st.id student_id,st.admission_number,st.first_name,st.last_name,coalesce(ar.status,'UNMARKED') status,ar.marked_at from students st join enrollments e on e.student_id=st.id and e.tenant_id=st.tenant_id and e.status='ACTIVE' left join attendance_records ar on ar.student_id=st.id and ar.session_id=? and ar.tenant_id=st.tenant_id where st.tenant_id=? and st.status='ACTIVE' and e.batch_id=? order by st.first_name,st.last_name",sessionId,t,batchId);
   }
 
   @GetMapping("/sessions/{sessionId}/summary")
@@ -92,7 +92,7 @@ public class AttendanceController {
         throw new IllegalArgumentException("Duplicate student in attendance payload: "+item.studentId());
       if(item==null || item.studentId()==null) throw new IllegalArgumentException("Student id is required");
       String status=normalizeStatus(item.status());
-      if(count("select count(*) from enrollments where tenant_id=? and student_id=? and batch_id=? and status='ACTIVE'",t,item.studentId(),batchId)==0)
+      if(count("select count(*) from enrollments e join students s on s.id=e.student_id and s.tenant_id=e.tenant_id and s.status='ACTIVE' where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'",t,item.studentId(),batchId)==0)
         throw new IllegalArgumentException("Student is not actively enrolled in this batch: "+item.studentId());
       int written=db.update("insert into attendance_records(id,tenant_id,session_id,student_id,status,marked_at) values(?,?,?,?,?,now()) on conflict(session_id,student_id) do update set status=excluded.status,marked_at=now() where attendance_records.tenant_id=excluded.tenant_id",UUID.randomUUID(),t,sessionId,item.studentId(),status);
       if(written==0) throw new IllegalArgumentException("Attendance record is not in this institute: "+item.studentId());
@@ -107,7 +107,7 @@ public class AttendanceController {
     UUID t=TenantContextHolder.getRequired(); UUID batchId=batchId(sessionId,t); ensureOpen(sessionId,t);
     if(req==null || req.studentId()==null) throw new IllegalArgumentException("Student id is required");
     access.requireOwnStudent(t,req.studentId(),auth);
-    if(count("select count(*) from enrollments where tenant_id=? and student_id=? and batch_id=? and status='ACTIVE'",t,req.studentId(),batchId)==0) throw new IllegalArgumentException("Student is not enrolled in this batch");
+    if(count("select count(*) from enrollments e join students s on s.id=e.student_id and s.tenant_id=e.tenant_id and s.status='ACTIVE' where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'",t,req.studentId(),batchId)==0) throw new IllegalArgumentException("Student is not enrolled in this batch");
     if(isRestricted(req.studentId(),t)) return Map.of("allowed",false,"code","FEE_OVERDUE","message","Attendance self check-in is restricted until outstanding fees are cleared");
     int written=db.update("insert into attendance_records(id,tenant_id,session_id,student_id,status,marked_at) values(?,?,?,?,?,now()) on conflict(session_id,student_id) do update set status=excluded.status,marked_at=now() where attendance_records.tenant_id=excluded.tenant_id",UUID.randomUUID(),t,sessionId,req.studentId(),"PRESENT");
     if(written==0) throw new IllegalArgumentException("Attendance record is not in this institute");
@@ -121,8 +121,16 @@ public class AttendanceController {
   private String normalizeStatus(String s){if(s==null)throw new IllegalArgumentException("Invalid attendance status");String normalized=s.trim().toUpperCase(Locale.ROOT);if(!STATUSES.contains(normalized))throw new IllegalArgumentException("Invalid attendance status");return normalized;}
   private void requireBatch(UUID t,UUID batchId){if(batchId==null || count("select count(*) from batches where id=? and tenant_id=? and status='ACTIVE'",batchId,t)==0) throw new IllegalArgumentException("Batch is invalid for this institute");}
   private void requireBatchLocked(UUID t,UUID batchId){
-    UUID locked=db.query("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update",rs->rs.next()?rs.getObject(1,UUID.class):null,batchId,t);
-    if(locked==null)throw new IllegalArgumentException("Batch is invalid for this institute");
+    UUID locked=db.query("""
+      select b.id from batches b
+      join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id
+      join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id
+      left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id
+      where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true
+        and (b.stream_id is null or st.active=true)
+      for update of b, ay, c
+      """,rs->rs.next()?rs.getObject(1,UUID.class):null,batchId,t);
+    if(locked==null)throw new IllegalArgumentException("Batch or academic resources are inactive");
   }
   private int count(String sql,Object... args){Integer n=db.queryForObject(sql,Integer.class,args);return n==null?0:n;}
   private UUID batchId(UUID sessionId,UUID t){try{return db.queryForObject("select batch_id from attendance_sessions where id=? and tenant_id=?",UUID.class,sessionId,t);}catch(Exception e){throw new IllegalArgumentException("Attendance session not found");}}
