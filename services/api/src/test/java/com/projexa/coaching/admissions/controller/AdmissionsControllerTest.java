@@ -94,8 +94,8 @@ class AdmissionsControllerTest {
     verify(db,times(4)).update(sql.capture(),args.capture());
     verify(db).update(contains("insert into enrollments"),any(Object[].class));
     verify(db).queryForMap(contains("from batches b"),any(Object[].class));
-    assertTrue(sql.getValue().contains("insert into students"));
-    assertEquals("ADM-1",args.getValue()[2]);
+    assertTrue(sql.getAllValues().get(0).contains("insert into students"));
+    assertEquals("ADM-1",args.getAllValues().get(0)[2]);
   }
 
   @Test void writeLifecycleMethodsAreTransactional() throws Exception{
