@@ -1,0 +1,103 @@
+package com.projexa.coaching.attendance.controller;
+
+import com.projexa.coaching.common.security.ResourceAccess;
+import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class AttendanceControllerTest {
+    private static final UUID TENANT = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID SESSION = UUID.fromString("10000000-0000-0000-0000-000000000001");
+    private static final UUID BATCH = UUID.fromString("20000000-0000-0000-0000-000000000001");
+    private static final UUID STUDENT = UUID.fromString("30000000-0000-0000-0000-000000000001");
+    private JdbcTemplate db;
+    private ResourceAccess access;
+    private AttendanceController controller;
+
+    @BeforeEach
+    void setUp() {
+        TenantContextHolder.set(TENANT);
+        db = mock(JdbcTemplate.class);
+        access = mock(ResourceAccess.class);
+        controller = new AttendanceController(db, access);
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContextHolder.clear();
+    }
+
+    @Test
+    void bulkNormalizesStatusAndUsesTenantGuardedUpsert() {
+        when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
+        when(db.queryForObject(eq("select status from attendance_sessions where id=? and tenant_id=? for update"), eq(String.class), eq(SESSION), eq(TENANT))).thenReturn("OPEN");
+        when(db.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        when(db.update(anyString(), any(Object[].class))).thenReturn(1);
+
+        controller.bulk(SESSION, new AttendanceController.BulkRequest(List.of(new AttendanceController.RecordItem(STUDENT, " present "))));
+        
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(db).update(sql.capture(), args.capture());
+        assertTrue(sql.getValue().contains("where attendance_records.tenant_id=excluded.tenant_id"));
+        assertEquals("PRESENT", args.getValue()[4]);
+        verify(db).queryForObject(eq("select status from attendance_sessions where id=? and tenant_id=? for update"), eq(String.class), eq(SESSION), eq(TENANT));
+    }
+
+    @Test
+    void checkInIncludesSessionIdAndUsesTenantGuardedUpsert() {
+        when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
+        when(db.queryForObject(eq("select status from attendance_sessions where id=? and tenant_id=? for update"), eq(String.class), eq(SESSION), eq(TENANT))).thenReturn("OPEN");
+        when(access.requireOwnStudent(TENANT, STUDENT, any(Authentication.class))).thenReturn(STUDENT);
+        when(db.queryForObject(eq("select count(*) from enrollments where tenant_id=? and student_id=? and batch_id=? and status='ACTIVE'"), eq(Integer.class), eq(TENANT), eq(STUDENT), eq(BATCH))).thenReturn(1);
+        when(db.query(eq("select coalesce((settings->'feeAttendanceRestriction'->>'enabled')::boolean,false) from tenant_settings where tenant_id=?"), any(ResultSetExtractor.class), eq(TENANT))).thenReturn(false);
+        when(db.queryForObject(eq("select count(*) from student_attendance_restrictions where tenant_id=? and student_id=? and active=true"), eq(Integer.class), eq(TENANT), eq(STUDENT))).thenReturn(0);
+        when(db.queryForObject(eq("select count(*) from invoices where tenant_id=? and student_id=? and status in ('UNPAID','PARTIALLY_PAID') and due_date<current_date"), eq(Integer.class), eq(TENANT), eq(STUDENT))).thenReturn(0);
+        when(db.update(anyString(), any(Object[].class))).thenReturn(1);
+        Authentication auth = new UsernamePasswordAuthenticationToken(STUDENT, null, List.of(new SimpleGrantedAuthority("ROLE_STUDENT")));
+
+        Map<String,Object> result = controller.checkIn(SESSION, new AttendanceController.CheckIn(STUDENT), auth);
+
+        assertEquals(true, result.get("allowed"));
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(db).update(sql.capture(), args.capture());
+        assertTrue(sql.getValue().contains("where attendance_records.tenant_id=excluded.tenant_id"));
+        assertEquals(SESSION, args.getValue()[2]);
+        assertEquals(STUDENT, args.getValue()[3]);
+        assertEquals("PRESENT", args.getValue()[4]);
+    }
+
+    @Test
+    void createSessionLocksBatchToSerializeSessionSlotCreation() {
+        when(db.query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
+        when(db.update(anyString(), any(Object[].class))).thenReturn(1);
+        Map<String,Object> saved = new HashMap<>();
+        saved.put("id", SESSION); saved.put("batch_id", BATCH); saved.put("subject_id", null);
+        saved.put("teacher_id", null); saved.put("session_date", LocalDate.now());
+        saved.put("start_time", LocalTime.of(9,0)); saved.put("end_time", LocalTime.of(10,0)); saved.put("status", "OPEN");
+        when(db.queryForMap(anyString(), any(Object[].class))).thenReturn(saved);
+
+        controller.createSession(new AttendanceController.SessionRequest(BATCH, null, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0)));
+
+        verify(db).query(eq("select id from batches where id=? and tenant_id=? and status='ACTIVE' for update"), any(ResultSetExtractor.class), any(Object[].class));
+    }
+}
