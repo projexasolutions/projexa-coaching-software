@@ -177,15 +177,16 @@ function StudentDialog({open,initial,onClose,onSaved}:{open:boolean;initial:any;
 }
 
 function EnrollmentDialog({open,student,onClose,onSaved}:{open:boolean;student:any;onClose:()=>void;onSaved:()=>void}){
- const {rows:years,loading:yearsLoading,error:yearsError}=useList('/academic-years');
- const {rows:classes,loading:classesLoading,error:classesError}=useList('/classes');
- const {rows:streams,loading:streamsLoading,error:streamsError}=useList('/streams');
- const {rows:batches,loading:batchesLoading,error:batchesError}=useList('/batches');
- const {rows:programs,loading:programsLoading,error:programsError}=useList('/programs');
+ const {rows:years,loading:yearsLoading,error:yearsError,load:loadYears}=useList('/academic-years',open);
+ const {rows:classes,loading:classesLoading,error:classesError,load:loadClasses}=useList('/classes',open);
+ const {rows:streams,loading:streamsLoading,error:streamsError,load:loadStreams}=useList('/streams',open);
+ const {rows:batches,loading:batchesLoading,error:batchesError,load:loadBatches}=useList('/batches',open);
+ const {rows:programs,loading:programsLoading,error:programsError,load:loadPrograms}=useList('/programs',open);
  const [f,setF]=useState<any>({academicYearId:'',classId:'',streamId:'',batchId:'',programId:''});
  const [error,setError]=useState(''),[saving,setSaving]=useState(false);
  const resourceLoading=yearsLoading||classesLoading||streamsLoading||batchesLoading||programsLoading;
  const resourceError=yearsError||classesError||streamsError||batchesError||programsError;
+ const reloadOptions=()=>{loadYears();loadClasses();loadStreams();loadBatches();loadPrograms();};
  const activeYears=years.filter((x:any)=>x.status==='ACTIVE');
  const activeClasses=classes.filter((x:any)=>x.active);
  const activeStreams=streams.filter((x:any)=>x.active);
@@ -214,7 +215,7 @@ function EnrollmentDialog({open,student,onClose,onSaved}:{open:boolean;student:a
  };
  return <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>Assign academic enrollment</DialogTitle><DialogContent><Stack spacing={2} mt={1}>
    {error&&<Alert severity="error">{error}</Alert>}
-   {resourceError&&<Alert severity="warning">Some academic options could not be loaded: {resourceError}</Alert>}
+   {resourceError&&<Alert severity="warning" action={<Button size="small" onClick={reloadOptions}>Retry</Button>}>Some academic options could not be loaded: {resourceError}</Alert>}
    <Select value={f.academicYearId} displayEmpty onChange={e=>setF((x:any)=>({...x,academicYearId:e.target.value,batchId:''}))}><MenuItem value="" disabled>Select academic year</MenuItem>{activeYears.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}{x.isCurrent?' • Current':''}</MenuItem>)}</Select>
    <Select value={f.classId} displayEmpty onChange={e=>setF((x:any)=>({...x,classId:e.target.value,streamId:'',batchId:''}))}><MenuItem value="" disabled>Select class</MenuItem>{activeClasses.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
    <Select value={f.streamId} displayEmpty onChange={e=>setF((x:any)=>({...x,streamId:e.target.value,batchId:''}))}><MenuItem value="">No stream</MenuItem>{activeStreams.map((x:any)=><MenuItem key={x.id} value={x.id}>{x.name}</MenuItem>)}</Select>
