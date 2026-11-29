@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.transaction.annotation.Transactional;
+import org.mockito.ArgumentCaptor;
 
 import java.util.*;
 import java.lang.reflect.Method;
@@ -52,7 +53,7 @@ class FacultyControllerTest {
       if(sql.contains("batches where tenant_id")) return 0;
       return 1;
     });
-    assertThrows(IllegalArgumentException,()->controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of())));
+    assertThrows(IllegalArgumentException.class,()->controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of())));
     verify(db,never()).update(contains("delete from teacher_batch_assignments"),any(Object[].class));
     verify(db,never()).update(contains("delete from teacher_subjects"),any(Object[].class));
   }
