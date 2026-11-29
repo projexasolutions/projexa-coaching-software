@@ -456,23 +456,68 @@ export function LiveAttendancePage(){
 
 export function LiveFinancePage(){
  const {rows:invoices,loading,error,load}=useList('/finance/invoices');
- const {rows:students}=useList('/students');
+ const {rows:students,loading:studentsLoading,error:studentsError,load:loadStudents}=useList('/students');
  const [summary,setSummary]=useState<any>({});
- const [pendingPayments,setPendingPayments]=useState<any[]>([]);
+ const [summaryLoading,setSummaryLoading]=useState(true),[summaryError,setSummaryError]=useState('');
+ const [pendingPayments,setPendingPayments]=useState<any[]>([]),[pendingError,setPendingError]=useState('');
+ const [verifyingId,setVerifyingId]=useState('');
  const [open,setOpen]=useState(false),[pay,setPay]=useState<any>(null);
- const refresh=async()=>{load();try{const [s,p]=await Promise.all([api.get('/finance/summary'),api.get('/finance/payments/pending')]);setSummary(unwrap(s)||{});setPendingPayments(unwrap(p)||[])}catch{}};
+ const refresh=async()=>{
+  await load();
+  setSummaryLoading(true);setSummaryError('');setPendingError('');
+  const results=await Promise.allSettled([api.get('/finance/summary'),api.get('/finance/payments/pending')]);
+  if(results[0].status==='fulfilled')setSummary(unwrap(results[0].value)||{});else setSummaryError(err(results[0].reason));
+  if(results[1].status==='fulfilled')setPendingPayments(unwrap(results[1].value)||[]);else setPendingError(err(results[1].reason));
+  setSummaryLoading(false);
+ };
  useEffect(()=>{refresh()},[]);
- const verify=async(id:string)=>{try{await api.post('/finance/payments/'+id+'/verify');await refresh()}catch(e){alert(err(e))}};
+ const verify=async(id:string)=>{
+  if(verifyingId)return;
+  setVerifyingId(id);
+  try{const result=unwrap(await api.post('/finance/payments/'+id+'/verify'));if(result?.receiptNumber)alert('Payment verified. Receipt number: '+result.receiptNumber);await refresh()}
+  catch(e){alert(err(e))}finally{setVerifyingId('')}
+ };
  return <Stack spacing={2.5}>
+  {summaryError&&<Alert severity="error" action={<Button color="inherit" size="small" onClick={refresh}>Retry</Button>}>Finance summary failed to load: {summaryError}</Alert>}
   <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr 1fr',md:'repeat(4,1fr)'},gap:2}}>
-   <Stat label="Invoices" value={summary.invoices??0} icon={PaymentsRounded}/><Stat label="Billed" value={money(summary.billed)} icon={PaymentsRounded}/><Stat label="Collected" value={money(summary.collected)} icon={PaymentsRounded}/><Stat label="Outstanding" value={money(summary.outstanding)} icon={PaymentsRounded}/>
+   <Stat label="Invoices" value={summaryLoading?'—':summary.invoices??0} icon={PaymentsRounded}/><Stat label="Billed" value={summaryLoading?'—':money(summary.billed)} icon={PaymentsRounded}/><Stat label="Collected" value={summaryLoading?'—':money(summary.collected)} icon={PaymentsRounded}/><Stat label="Outstanding" value={summaryLoading?'—':money(summary.outstanding)} icon={PaymentsRounded}/>
   </Box>
-  <Stack direction="row" justifyContent="flex-end"><Button variant="contained" startIcon={<AddRounded/>} onClick={()=>setOpen(true)}>Create invoice</Button></Stack>
-  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent sx={{p:0,overflow:'auto'}}><Busy loading={loading} error={error}/>{!loading&&!error&&<Table><TableHead><TableRow>{['Invoice','Student','Amount','Paid','Due','Status',''].map(x=><TableCell key={x} sx={{fontWeight:900,fontSize:11}}>{x}</TableCell>)}</TableRow></TableHead><TableBody>{invoices.map(i=><TableRow key={i.id}><TableCell>{i.invoice_number}</TableCell><TableCell>{i.first_name?i.first_name+' '+(i.last_name||''):i.student_id}</TableCell><TableCell>{money(i.amount)}</TableCell><TableCell>{money(i.paid_amount)}</TableCell><TableCell>{i.due_date}</TableCell><TableCell><Chip size="small" label={i.status} color={i.status==='PAID'?'success':i.status==='PARTIALLY_PAID'?'warning':'default'} variant="outlined"/></TableCell><TableCell align="right">{i.status!=='PAID'&&<Button size="small" onClick={()=>setPay(i)}>Record payment</Button>}</TableCell></TableRow>)}</TableBody></Table>}</CardContent></Card>
-  {pendingPayments.length>0&&<Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontWeight:900,mb:1.5}}>Pending payment verification</Typography><Table size="small"><TableHead><TableRow><TableCell>Student</TableCell><TableCell>Invoice</TableCell><TableCell>Amount</TableCell><TableCell>Gateway</TableCell><TableCell align="right">Action</TableCell></TableRow></TableHead><TableBody>{pendingPayments.map(p=><TableRow key={p.id}><TableCell>{p.first_name} {p.last_name||''}<Typography sx={{fontSize:10,color:'text.secondary'}}>{p.admission_number}</Typography></TableCell><TableCell>{p.invoice_number}</TableCell><TableCell>{money(p.amount)}</TableCell><TableCell>{p.gateway}</TableCell><TableCell align="right"><Button size="small" variant="contained" onClick={()=>verify(p.id)}>Verify</Button></TableCell></TableRow>)}</TableBody></Table></CardContent></Card>}
-  <InvoiceDialog open={open} students={students} onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);refresh()}}/>
+  <Stack direction="row" justifyContent="flex-end"><Button variant="contained" startIcon={<AddRounded/>} onClick={()=>setOpen(true)} disabled={studentsLoading&&!!studentsError}>Create invoice</Button></Stack>
+  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent sx={{p:0,overflow:'auto'}}>
+   <Busy loading={loading} error={error}/>
+   {error&&<Stack alignItems="center" pb={2}><Button startIcon={<RefreshRounded/>} onClick={load}>Retry invoices</Button></Stack>}
+   {!loading&&!error&&<Table><TableHead><TableRow>{['Invoice','Student','Amount','Paid','Due','Status',''].map(x=><TableCell key={x} sx={{fontWeight:900,fontSize:11}}>{x}</TableCell>)}</TableRow></TableHead><TableBody>
+    {invoices.map(i=><TableRow key={i.id}><TableCell>{i.invoice_number}</TableCell><TableCell>{i.first_name?i.first_name+' '+(i.last_name||''):i.student_id}</TableCell><TableCell>{money(i.amount)}</TableCell><TableCell>{money(i.paid_amount)}</TableCell><TableCell>{i.due_date}</TableCell><TableCell><Chip size="small" label={i.status} color={i.status==='PAID'?'success':i.status==='PARTIALLY_PAID'?'warning':'default'} variant="outlined"/></TableCell><TableCell align="right">{i.status!=='PAID'&&<Button size="small" onClick={()=>setPay(i)}>Record payment</Button>}</TableCell></TableRow>)}
+    {!invoices.length&&<TableRow><TableCell colSpan={7} align="center"><Typography color="text.secondary" py={3}>No invoices have been created yet.</Typography></TableCell></TableRow>}
+   </TableBody></Table>}
+  </CardContent></Card>
+  {pendingError&&<Alert severity="error" action={<Button color="inherit" size="small" onClick={refresh}>Retry</Button>}>Pending-payment verification list failed to load: {pendingError}</Alert>}
+  {!pendingError&&!pendingPayments.length&&!summaryLoading&&<Alert severity="info">No pending payments require verification.</Alert>}
+  {pendingPayments.length>0&&<Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontWeight:900,mb:1.5}}>Pending payment verification</Typography><Table size="small"><TableHead><TableRow><TableCell>Student</TableCell><TableCell>Invoice</TableCell><TableCell>Amount</TableCell><TableCell>Gateway</TableCell><TableCell align="right">Action</TableCell></TableRow></TableHead><TableBody>{pendingPayments.map(p=><TableRow key={p.id}><TableCell>{p.first_name} {p.last_name||''}<Typography sx={{fontSize:10,color:'text.secondary'}}>{p.admission_number}</Typography></TableCell><TableCell>{p.invoice_number}</TableCell><TableCell>{money(p.amount)}</TableCell><TableCell>{p.gateway}</TableCell><TableCell align="right"><Button size="small" variant="contained" onClick={()=>verify(p.id)} disabled={!!verifyingId}>{verifyingId===p.id?'Verifying…':'Verify'}</Button></TableCell></TableRow>)}</TableBody></Table></CardContent></Card>}
+  <InvoiceDialog open={open} students={students} studentsLoading={studentsLoading} studentsError={studentsError} onRetryStudents={loadStudents} onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);refresh()}}/>
   <PaymentDialog invoice={pay} onClose={()=>setPay(null)} onSaved={()=>{setPay(null);refresh()}}/>
  </Stack>
 }
-function InvoiceDialog({open,students,onClose,onSaved}:{open:boolean;students:any[];onClose:()=>void;onSaved:()=>void}){const [f,setF]=useState<any>({studentId:'',amount:'',dueDate:new Date().toISOString().slice(0,10),invoiceNumber:''});const [error,setError]=useState('');const save=async()=>{try{await api.post('/finance/invoices',{...f,amount:Number(f.amount),invoiceNumber:f.invoiceNumber||null,installmentId:null});onSaved()}catch(e){setError(err(e))}};return <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm"><DialogTitle>Create invoice</DialogTitle><DialogContent><Stack spacing={2} mt={1}>{error&&<Alert severity="error">{error}</Alert>}<Select value={f.studentId} displayEmpty onChange={e=>setF((x:any)=>({...x,studentId:e.target.value}))}><MenuItem value="" disabled>Select student</MenuItem>{students.map(s=><MenuItem key={s.id} value={s.id}>{s.admissionNumber} • {s.firstName} {s.lastName||''}</MenuItem>)}</Select><TextField label="Amount" type="number" value={f.amount} onChange={e=>setF((x:any)=>({...x,amount:e.target.value}))}/><TextField label="Due date" type="date" value={f.dueDate} onChange={e=>setF((x:any)=>({...x,dueDate:e.target.value}))} slotProps={{inputLabel:{shrink:true}}}/><TextField label="Invoice number (optional)" value={f.invoiceNumber} onChange={e=>setF((x:any)=>({...x,invoiceNumber:e.target.value}))}/></Stack></DialogContent><DialogActions><Button onClick={onClose}>Cancel</Button><Button variant="contained" onClick={save}>Create</Button></DialogActions></Dialog>}
-function PaymentDialog({invoice,onClose,onSaved}:{invoice:any;onClose:()=>void;onSaved:()=>void}){const [amount,setAmount]=useState('');const [error,setError]=useState('');const [pending,setPending]=useState(false);useEffect(()=>{if(invoice){setAmount(String(Number(invoice.amount)-Number(invoice.paid_amount||0)));setPending(false);setError('')}},[invoice]);const save=async()=>{try{setError('');setPending(false);await api.post('/finance/payments',{invoiceId:invoice.id,amount:Number(amount),gateway:'MANUAL',idempotencyKey:crypto.randomUUID()});setPending(true)}catch(e){setError(err(e))}};return <Dialog open={!!invoice} onClose={onClose}><DialogTitle>Record payment</DialogTitle><DialogContent><Stack spacing={2} mt={1}>{error&&<Alert severity="error">{error}</Alert>}{pending&&<Alert severity="info">Payment recorded as pending. An authorized institute user must verify it before the invoice balance is updated.</Alert>}<Typography>Balance: <b>{money(Number(invoice?.amount||0)-Number(invoice?.paid_amount||0))}</b></Typography><TextField label="Payment amount" type="number" value={amount} onChange={e=>setAmount(e.target.value)} disabled={pending}/></Stack></DialogContent><DialogActions><Button onClick={onClose}>{pending?'Close':'Cancel'}</Button>{!pending&&<Button variant="contained" onClick={save}>Submit payment</Button>}</DialogActions></Dialog>}
+function InvoiceDialog({open,students,studentsLoading,studentsError,onRetryStudents,onClose,onSaved}:{open:boolean;students:any[];studentsLoading:boolean;studentsError:string;onRetryStudents:()=>void;onClose:()=>void;onSaved:()=>void}){
+ const [f,setF]=useState<any>({studentId:'',amount:'',dueDate:new Date().toISOString().slice(0,10),invoiceNumber:''}),[error,setError]=useState(''),[saving,setSaving]=useState(false);
+ const save=async()=>{if(saving||!f.studentId||!Number(f.amount)||Number(f.amount)<=0)return;setSaving(true);setError('');try{await api.post('/finance/invoices',{...f,amount:Number(f.amount),invoiceNumber:f.invoiceNumber||null,installmentId:null});onSaved()}catch(e){setError(err(e))}finally{setSaving(false)}};
+ return <Dialog open={open} onClose={()=>!saving&&onClose()} fullWidth maxWidth="sm"><DialogTitle>Create invoice</DialogTitle><DialogContent><Stack spacing={2} mt={1}>
+  {error&&<Alert severity="error">{error}</Alert>}
+  {studentsError&&<Alert severity="error" action={<Button color="inherit" size="small" onClick={onRetryStudents}>Retry students</Button>}>Student list failed to load: {studentsError}</Alert>}
+  <Select disabled={studentsLoading||!!studentsError} value={f.studentId} displayEmpty onChange={e=>setF((x:any)=>({...x,studentId:e.target.value}))}><MenuItem value="" disabled>Select student</MenuItem>{students.map(s=><MenuItem key={s.id} value={s.id}>{s.admissionNumber} • {s.firstName} {s.lastName||''}</MenuItem>)}</Select>
+  <TextField label="Amount" type="number" inputProps={{min:0.01,step:0.01}} value={f.amount} onChange={e=>setF((x:any)=>({...x,amount:e.target.value}))}/>
+  <TextField label="Due date" type="date" value={f.dueDate} onChange={e=>setF((x:any)=>({...x,dueDate:e.target.value}))} slotProps={{inputLabel:{shrink:true}}}/>
+  <TextField label="Invoice number (optional)" value={f.invoiceNumber} inputProps={{maxLength:100}} onChange={e=>setF((x:any)=>({...x,invoiceNumber:e.target.value}))}/>
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={saving}>Cancel</Button><Button variant="contained" onClick={save} disabled={saving||studentsLoading||!!studentsError||!f.studentId||!Number(f.amount)||Number(f.amount)<=0}>{saving?'Creating…':'Create'}</Button></DialogActions></Dialog>
+}
+function PaymentDialog({invoice,onClose,onSaved}:{invoice:any;onClose:()=>void;onSaved:()=>void}){
+ const [amount,setAmount]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false),[busy,setBusy]=useState(false),[idempotencyKey,setIdempotencyKey]=useState('');
+ useEffect(()=>{if(invoice){setAmount(String(Number(invoice.amount)-Number(invoice.paid_amount||0)));setPending(false);setBusy(false);setIdempotencyKey('');setError('')}},[invoice]);
+ const save=async()=>{if(busy||pending||!Number(amount)||Number(amount)<=0)return;const requestKey=idempotencyKey||crypto.randomUUID();if(!idempotencyKey)setIdempotencyKey(requestKey);setBusy(true);setError('');try{await api.post('/finance/payments',{invoiceId:invoice.id,amount:Number(amount),gateway:'MANUAL',idempotencyKey:requestKey});setPending(true)}catch(e){setError(err(e))}finally{setBusy(false)}};
+ return <Dialog open={!!invoice} onClose={()=>!busy&&onClose()}><DialogTitle>Record payment</DialogTitle><DialogContent><Stack spacing={2} mt={1}>
+  {error&&<Alert severity="error">{error}</Alert>}
+  {pending&&<Alert severity="info">Payment recorded as pending. An authorized institute user must verify it before the invoice balance is updated.</Alert>}
+  <Typography>Balance: <b>{money(Number(invoice?.amount||0)-Number(invoice?.paid_amount||0))}</b></Typography>
+  <TextField label="Payment amount" type="number" inputProps={{min:0.01,step:0.01}} value={amount} onChange={e=>setAmount(e.target.value)} disabled={pending||busy}/>
+ </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={busy}>{pending?'Close':'Cancel'}</Button>{!pending&&<Button variant="contained" onClick={save} disabled={busy||!Number(amount)||Number(amount)<=0}>{busy?'Submitting…':'Submit payment'}</Button>}</DialogActions></Dialog>
+}
