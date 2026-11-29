@@ -57,6 +57,28 @@ class StudentImportControllerTest {
     }
 
     @Test
+    void previewRejectsRowsWithExtraColumnsInsteadOfSilentlyDroppingData() {
+        MockMultipartFile file = csv("admissionNumber,firstName\nA1,Jane,unexpected\n");
+
+        Map<String, Object> result = controller.preview(file, null, null);
+
+        assertEquals(0, result.get("validRows"));
+        assertEquals(1, result.get("failedRows"));
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) result.get("errors");
+        assertTrue(((List<String>) errors.get(0).get("errors")).contains("Row has 3 columns; expected 2"));
+    }
+
+    @Test
+    void previewRejectsPhoneLongerThanDatabaseColumn() {
+        MockMultipartFile file = csv("admissionNumber,firstName,phone\nA1,Jane," + "1".repeat(31) + "\n");
+
+        Map<String, Object> result = controller.preview(file, null, null);
+
+        assertEquals(0, result.get("validRows"));
+        assertEquals(1, result.get("failedRows"));
+    }
+
+    @Test
     void previewRejectsUnterminatedQuotedField() {
         MockMultipartFile file = csv("admissionNumber,firstName\nA1,\"Jane");
 
