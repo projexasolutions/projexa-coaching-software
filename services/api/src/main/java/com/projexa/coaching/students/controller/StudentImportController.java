@@ -140,10 +140,15 @@ public class StudentImportController {
             errors.add("Admission number already exists");
         String dob = nullable(s.get("dateOfBirth"));
         if (dob != null) {
-            try { LocalDate.parse(dob); } catch (Exception e) { errors.add("dateOfBirth must use YYYY-MM-DD"); }
+            try {
+                LocalDate date = LocalDate.parse(dob);
+                if (date.isAfter(LocalDate.now())) errors.add("dateOfBirth cannot be in the future");
+            } catch (Exception e) {
+                if (!"dateOfBirth cannot be in the future".equals(e.getMessage())) errors.add("dateOfBirth must use YYYY-MM-DD");
+            }
         }
         String status = nullable(s.get("status"));
-        if (status != null && !Set.of("ACTIVE","INACTIVE","WITHDRAWN","TRANSFERRED","ALUMNI").contains(status.toUpperCase()))
+        if (status != null && !Set.of("ACTIVE","INACTIVE","WITHDRAWN","TRANSFERRED","ALUMNI").contains(status.toUpperCase(Locale.ROOT)))
             errors.add("Unsupported student status");
         return errors;
     }
@@ -153,7 +158,9 @@ public class StudentImportController {
         Set<String> fields = Set.of("admissionNumber","firstName","lastName","email","phone","dateOfBirth","gender","status","address");
         for (String field : fields) {
             String source = mapping.getOrDefault(field, field);
-            out.put(field, data.getOrDefault(normalizeHeader(source), ""));
+            String value = data.getOrDefault(normalizeHeader(source), "");
+            if ("status".equals(field) && !value.isBlank()) value = value.trim().toUpperCase(Locale.ROOT);
+            out.put(field, value);
         }
         return out;
     }
@@ -185,6 +192,7 @@ public class StudentImportController {
                 row = new ArrayList<>();
             } else cell.append(ch);
         }
+        if (quoted) throw new ApiException("VALIDATION_ERROR", "CSV contains an unterminated quoted field");
         if (cell.length() > 0 || !row.isEmpty()) { row.add(cell.toString()); rows.add(row); }
         return rows;
     }
