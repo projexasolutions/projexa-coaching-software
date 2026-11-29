@@ -57,7 +57,7 @@ public class AttendanceController {
   public Map<String,Object> summary(@PathVariable UUID sessionId){
     UUID t=TenantContextHolder.getRequired();
     UUID batchId=batchId(sessionId,t);
-    Map<String,Object> r=db.queryForMap("select count(*) total,count(*) filter(where coalesce(ar.status,'UNMARKED')='PRESENT') present,count(*) filter(where coalesce(ar.status,'UNMARKED')='ABSENT') absent,count(*) filter(where coalesce(ar.status,'UNMARKED')='LATE') late,count(*) filter(where coalesce(ar.status,'UNMARKED')='LEAVE') leave,count(*) filter(where coalesce(ar.status,'UNMARKED')='UNMARKED') unmarked from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id left join attendance_records ar on ar.session_id=? and ar.student_id=st.id and ar.tenant_id=? where e.tenant_id=? and e.batch_id=? and e.status='ACTIVE'",sessionId,t,t,batchId);
+    Map<String,Object> r=db.queryForMap("select count(*) total,count(*) filter(where coalesce(ar.status,'UNMARKED')='PRESENT') present,count(*) filter(where coalesce(ar.status,'UNMARKED')='ABSENT') absent,count(*) filter(where coalesce(ar.status,'UNMARKED')='LATE') late,count(*) filter(where coalesce(ar.status,'UNMARKED')='LEAVE') leave,count(*) filter(where coalesce(ar.status,'UNMARKED')='UNMARKED') unmarked from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id left join attendance_records ar on ar.session_id=? and ar.student_id=st.id and ar.tenant_id=? where e.tenant_id=? and e.batch_id=? and e.status='ACTIVE' and st.status='ACTIVE'",sessionId,t,t,batchId);
     return r;
   }
 
@@ -66,7 +66,7 @@ public class AttendanceController {
   public Map<String,Object> batchSummary(@PathVariable UUID batchId,@RequestParam(defaultValue="30") int days){
     UUID t=TenantContextHolder.getRequired(); requireBatch(t,batchId);
     int safeDays=Math.max(1,Math.min(days,366));
-    return db.queryForMap("select count(distinct s.id) sessions,count(distinct e.student_id) students,count(ar.id) marked,count(ar.id) filter(where ar.status='PRESENT') present,count(ar.id) filter(where ar.status='ABSENT') absent,count(ar.id) filter(where ar.status='LATE') late,count(ar.id) filter(where ar.status='LEAVE') leave,coalesce(round(100.0*count(ar.id) filter(where ar.status in ('PRESENT','LATE'))/nullif(count(ar.id),0),2),0) attendance_percentage from attendance_sessions s join enrollments e on e.tenant_id=s.tenant_id and e.batch_id=s.batch_id and e.status='ACTIVE' left join attendance_records ar on ar.tenant_id=s.tenant_id and ar.session_id=s.id and ar.student_id=e.student_id where s.tenant_id=? and s.batch_id=? and s.session_date>=current_date-?::int group by s.batch_id",t,batchId,safeDays);
+    return db.queryForMap("select count(distinct s.id) sessions,count(distinct st.id) students,count(st.id) total,count(ar.id) marked,count(ar.id) filter(where ar.status='PRESENT') present,count(ar.id) filter(where ar.status='ABSENT') absent,count(ar.id) filter(where ar.status='LATE') late,count(ar.id) filter(where ar.status='LEAVE') leave,coalesce(round(100.0*count(ar.id) filter(where ar.status in ('PRESENT','LATE'))/nullif(count(st.id),0),2),0) attendance_percentage from attendance_sessions s left join enrollments e on e.tenant_id=s.tenant_id and e.batch_id=s.batch_id and e.status='ACTIVE' left join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE' left join attendance_records ar on ar.tenant_id=s.tenant_id and ar.session_id=s.id and ar.student_id=st.id where s.tenant_id=? and s.batch_id=? and s.session_date>=current_date-?::int",t,batchId,safeDays);
   }
 
   @PostMapping("/sessions/{sessionId}/close")
@@ -109,8 +109,8 @@ public class AttendanceController {
     access.requireOwnStudent(t,req.studentId(),auth);
     if(count("select count(*) from enrollments e join students s on s.id=e.student_id and s.tenant_id=e.tenant_id and s.status='ACTIVE' where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'",t,req.studentId(),batchId)==0) throw new IllegalArgumentException("Student is not enrolled in this batch");
     if(isRestricted(req.studentId(),t)) return Map.of("allowed",false,"code","FEE_OVERDUE","message","Attendance self check-in is restricted until outstanding fees are cleared");
-    int written=db.update("insert into attendance_records(id,tenant_id,session_id,student_id,status,marked_at) values(?,?,?,?,?,now()) on conflict(session_id,student_id) do update set status=excluded.status,marked_at=now() where attendance_records.tenant_id=excluded.tenant_id",UUID.randomUUID(),t,sessionId,req.studentId(),"PRESENT");
-    if(written==0) throw new IllegalArgumentException("Attendance record is not in this institute");
+    int written=db.update("insert into attendance_records(id,tenant_id,session_id,student_id,status,marked_at) values(?,?,?,?,?,now()) on conflict(session_id,student_id) do update set status=excluded.status,marked_at=now() where attendance_records.tenant_id=excluded.tenant_id and attendance_records.status in ('UNMARKED','PRESENT')",UUID.randomUUID(),t,sessionId,req.studentId(),"PRESENT");
+    if(written==0) throw new IllegalArgumentException("Attendance check-in was not accepted for this record");
     return Map.of("allowed",true,"status","PRESENT");
   }
 
