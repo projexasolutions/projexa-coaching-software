@@ -194,3 +194,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** source changes and tests were committed on the dedicated audit branch. CI is the available validation; no local Maven/browser session was available in this run. Frontend has no test runner configured, so its changes are build-verified only. The tests use mocked JDBC and do not replace a live PostgreSQL concurrency test.
 - **Limitations / follow-up:** the owner Homework page currently displays submission status/score but does not expose a grading editor for score and feedback; this remains a UI gap. File attachments and submission text are not part of the current submission API. Deadline policy now records late rather than rejecting late submissions. No live tenant/user data was read or modified.
 - **Next module plan — Exams & Attempts:** audit exam CRUD and schedule/status lifecycle, exam-subject marks/eligibility, question bank and option ownership, attempt start/answer/submit/resume/expiry, grading/result publication, tenant/role permissions, V14/V24/V26 concurrency schema, student portal integration, frontend ExamsPage/QuestionBank/PortalPage states, idempotency and regression tests. Map dependencies on active students, enrollments, academic years, subjects, question bank and results before fixing.
+
+
+### Homework audit — CI final verification
+
+- CI #444 initially failed on two test assertions: the grading test checked the eligibility SQL in the wrong captured statement, and the fresh-migration test expected version 35 after V36 was added. Both were corrected.
+- CI #445 confirmed the new Homework and Portal tests compiled and ran; its remaining failure was the stale migration-version expectation. The migration test now expects version 36 and explicitly checks the `homework.manage` permission.
+- **CI #446 passed all three jobs** (static/migration checks, Maven API tests against the PostgreSQL service, and frontend build) on commit `2f664990`. The newly added Homework/Portal regression tests and V36 migration passed.
+- Source recheck confirms the auth store still persists session-only state and resets transient loading during hydration, and the dashboard refresh action remains available after the error state. CI #443 also passed for the preceding audit-report revision.
+- No local Maven run or live browser session was performed; CI is the verification evidence for this pass.
