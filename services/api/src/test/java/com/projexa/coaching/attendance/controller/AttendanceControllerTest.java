@@ -91,7 +91,7 @@ class AttendanceControllerTest {
 
     @Test
     void createSessionLocksBatchToSerializeSessionSlotCreation() {
-        when(db.query(eq("select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.query(anyString(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT))).thenReturn(BATCH);
         when(db.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
         when(db.update(anyString(), any(Object[].class))).thenReturn(1);
         Map<String,Object> saved = new HashMap<>();
@@ -103,7 +103,7 @@ class AttendanceControllerTest {
         controller.createSession(new AttendanceController.SessionRequest(BATCH, null, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0)));
 
         var lockSql = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(db).query(lockSql.capture(), any(ResultSetExtractor.class), any(Object[].class));
+        verify(db).query(lockSql.capture(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT));
         assertTrue(lockSql.getValue().contains("ay.status='ACTIVE'"));
         assertTrue(lockSql.getValue().contains("c.active=true"));
         assertTrue(lockSql.getValue().contains("st.active=true"));
@@ -111,7 +111,7 @@ class AttendanceControllerTest {
     }
     @Test
     void rejectsSubjectNotMappedToBatchClassAndAcademicYear() {
-        when(db.query(eq("select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.query(anyString(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT))).thenReturn(BATCH);
         when(db.queryForObject(eq("select count(*) from subjects where id=? and tenant_id=? and active=true"), eq(Integer.class), eq(SUBJECT), eq(TENANT))).thenReturn(1);
         when(db.queryForObject(eq("select count(*) from batches b join class_subjects cs on cs.tenant_id=b.tenant_id and cs.academic_year_id=b.academic_year_id and cs.class_id=b.class_id and cs.subject_id=? where b.id=? and b.tenant_id=? and b.status='ACTIVE'"), eq(Integer.class), eq(SUBJECT), eq(BATCH), eq(TENANT))).thenReturn(0);
 
@@ -121,7 +121,7 @@ class AttendanceControllerTest {
 
     @Test
     void rejectsTeacherNotAssignedToBatch() {
-        when(db.query(eq("select b.id from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id left join streams st on st.id=b.stream_id and st.tenant_id=b.tenant_id where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true and (b.stream_id is null or st.active=true) for update of b, ay, c"), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(BATCH);
+        when(db.query(anyString(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT))).thenReturn(BATCH);
         when(db.queryForObject(eq("select count(*) from teacher_batch_assignments tba join teachers te on te.id=tba.teacher_id and te.tenant_id=? join batches b on b.id=tba.batch_id and b.tenant_id=? where tba.teacher_id=? and tba.batch_id=? and te.status='ACTIVE' and b.status='ACTIVE'"), eq(Integer.class), eq(TENANT), eq(TENANT), eq(TEACHER), eq(BATCH))).thenReturn(0);
 
         assertThrows(IllegalArgumentException.class, () -> controller.createSession(new AttendanceController.SessionRequest(BATCH, null, TEACHER, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0))));
@@ -130,7 +130,7 @@ class AttendanceControllerTest {
 
     @Test
     void rejectsBatchWithInactiveAcademicResources() {
-        when(db.query(anyString(), any(ResultSetExtractor.class), any(Object[].class))).thenReturn(null);
+        when(db.query(anyString(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT))).thenReturn(null);
         assertThrows(IllegalArgumentException.class, () -> controller.createSession(new AttendanceController.SessionRequest(BATCH, null, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0))));
         verify(db, never()).update(anyString(), any(Object[].class));
     }
