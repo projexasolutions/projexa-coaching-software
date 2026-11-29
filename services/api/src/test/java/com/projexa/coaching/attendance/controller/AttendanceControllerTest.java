@@ -121,7 +121,7 @@ class AttendanceControllerTest {
     }
 
     @Test
-    void createSessionLocksBatchToSerializeSessionSlotCreation {
+    void createSessionLocksBatchToSerializeSessionSlotCreation() {
         when(db.query(anyString(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT))).thenReturn(BATCH);
         when(db.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
         when(db.update(anyString(), any(Object[].class))).thenReturn(1);
