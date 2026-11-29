@@ -91,7 +91,7 @@ class AdmissionsControllerTest {
     Map<String,Object> result=controller.convert(LEAD,new AdmissionsController.ConvertRequest("ADM-1",BATCH));
     assertEquals(LEAD,result.get("leadId"));assertEquals(BATCH,result.get("batchId"));
     ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
-    verify(db).update(sql.capture(),args.capture());
+    verify(db,times(4)).update(sql.capture(),args.capture());
     verify(db).update(contains("insert into enrollments"),any(Object[].class));
     verify(db).queryForMap(contains("from batches b"),any(Object[].class));
     assertTrue(sql.getValue().contains("insert into students"));
