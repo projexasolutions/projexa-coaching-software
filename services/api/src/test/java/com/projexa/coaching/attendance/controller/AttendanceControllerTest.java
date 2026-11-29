@@ -113,7 +113,7 @@ class AttendanceControllerTest {
         var sql = org.mockito.ArgumentCaptor.forClass(String.class);
         var args = org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(db).queryForMap(sql.capture(), args.capture());
-        assertFalse(sql.getValue().toLowerCase(Locale.ROOT).contains("group by"));
+        assertFalse(sql.getValue().toLowerCase().contains("group by"));
         assertTrue(sql.getValue().contains("st.status='ACTIVE'"));
         assertTrue(sql.getValue().contains("count(st.id) total"));
         assertTrue(sql.getValue().contains("nullif(count(st.id),0)"));
