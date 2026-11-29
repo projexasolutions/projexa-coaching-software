@@ -29,6 +29,7 @@ class AdmissionsControllerTest {
   @Test void rejectsDirectAdmittedStageAndLostWithoutReasonOnCreate(){
     assertThrows(IllegalArgumentException.class,()->controller.create(new AdmissionsController.Lead("Lead",null,null,null,"ADMITTED",null,null)));
     assertThrows(IllegalArgumentException.class,()->controller.create(new AdmissionsController.Lead("Lead",null,null,null,"LOST",null,null)));
+    assertThrows(IllegalArgumentException.class,()->controller.create(new AdmissionsController.Lead("Lead",null,null,null,"LOST",null,"   ")));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
 
