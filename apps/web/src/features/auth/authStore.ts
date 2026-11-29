@@ -37,4 +37,14 @@ export const useAuth = create<AuthState>()(persist((set, get) => ({
       set({ session: null });
     }
   },
-}), { name: 'projexa-auth' }));
+}), {
+  name: 'projexa-auth',
+  version: 2,
+  partialize: state => ({ session: state.session }),
+  merge: (persistedState, currentState) => ({
+    ...currentState,
+    ...(persistedState as Partial<AuthState>),
+    // Never restore an in-flight UI state across a page reload.
+    loading: false,
+  }),
+}));
