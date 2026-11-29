@@ -101,6 +101,7 @@ public class FacultyController {
   public Map<String,Object> saveAssignments(@PathVariable UUID id,@RequestBody AssignmentRequest r){
     UUID t=TenantContextHolder.getRequired();
     requireTeacher(t,id);
+    lockUniqueResource(t,"TEACHER_ASSIGNMENTS",id.toString());
     List<UUID> batches=r==null||r.batchIds()==null?List.of():r.batchIds();
     List<UUID> subjects=r==null||r.subjectIds()==null?List.of():r.subjectIds();
     validateIds(t,batches,"batches");
