@@ -1,0 +1,76 @@
+package com.projexa.coaching.homework.controller;
+
+import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
+import org.mockito.ArgumentCaptor;
+
+import java.lang.reflect.Method;
+import java.util.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class HomeworkControllerTest {
+  private static final UUID TENANT=UUID.fromString("00000000-0000-0000-0000-000000000001");
+  private static final UUID ASSIGNMENT=UUID.fromString("70000000-0000-0000-0000-000000000001");
+  private static final UUID BATCH=UUID.fromString("50000000-0000-0000-0000-000000000001");
+  private static final UUID OTHER_BATCH=UUID.fromString("50000000-0000-0000-0000-000000000002");
+  private static final UUID STUDENT=UUID.fromString("60000000-0000-0000-0000-000000000001");
+  private JdbcTemplate db;
+  private HomeworkController controller;
+
+  @BeforeEach void setUp(){TenantContextHolder.set(TENANT);db=mock(JdbcTemplate.class);controller=new HomeworkController(db);}
+  @AfterEach void tearDown(){TenantContextHolder.clear();}
+
+  @Test void gradeUsesEightInsertParametersAndTenantGuardedUpsert(){
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(assignmentRow(BATCH)).thenReturn(Map.of("assignment_id",ASSIGNMENT,"student_id",STUDENT,"status","GRADED"));
+    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
+    when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+
+    controller.grade(ASSIGNMENT,STUDENT,new HomeworkController.SubmissionRequest(null,"graded",50d,"review"));
+
+    ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+    verify(db).update(sql.capture(),args.capture());
+    assertEquals(8,sql.getValue().chars().filter(c->c=='?').count());
+    assertEquals(8,args.getValue().length);
+    assertTrue(sql.getValue().contains("where assignment_submissions.tenant_id=excluded.tenant_id"));
+    assertEquals("GRADED",args.getValue()[5]);
+    assertTrue(sql.getValue().contains("join students st"));
+  }
+
+  @Test void rejectsInactiveStudentBeforeGradingWrite(){
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(assignmentRow(BATCH));
+    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
+    assertThrows(IllegalArgumentException.class,()->controller.grade(ASSIGNMENT,STUDENT,new HomeworkController.SubmissionRequest(null,"GRADED",10d,null)));
+    verify(db,never()).update(anyString(),any(Object[].class));
+  }
+
+  @Test void preventsMovingHomeworkAfterSubmissionsExist() {
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(assignmentRow(BATCH));
+    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
+    assertThrows(IllegalArgumentException.class,()->controller.update(ASSIGNMENT,new HomeworkController.HomeworkRequest(OTHER_BATCH,null,"Changed",null,null)));
+    verify(db,never()).update(contains("update assignments"),any(Object[].class));
+  }
+
+  @Test void updateIsTransactional() throws Exception {
+    assertTrue(HomeworkController.class.getMethod("update",UUID.class,HomeworkController.HomeworkRequest.class).isAnnotationPresent(Transactional.class));
+  }
+
+  @Test void writeEndpointsRequireHomeworkManage() throws Exception {
+    for(String name:List.of("create","update","delete","grade")){
+      Method method=Arrays.stream(HomeworkController.class.getMethods()).filter(m->m.getName().equals(name)).findFirst().orElseThrow();
+      assertTrue(method.getAnnotation(PreAuthorize.class).value().contains("homework.manage"),name);
+    }
+  }
+
+  private Map<String,Object> assignmentRow(UUID batch){
+    Map<String,Object> row=new HashMap<>();row.put("id",ASSIGNMENT);row.put("batch_id",batch);row.put("teacher_id",null);row.put("title","Homework");row.put("description",null);row.put("due_at",null);row.put("created_at",null);return row;
+  }
+}

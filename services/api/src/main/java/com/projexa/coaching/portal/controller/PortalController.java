@@ -76,9 +76,9 @@ public class PortalController {
             t.first_name teacher_first_name,t.last_name teacher_last_name,
             coalesce(su.status,'PENDING') submission_status,su.submitted_at,su.score,su.feedback
      from assignments a
-     left join teachers t on t.id=a.teacher_id
-     left join assignment_submissions su on su.assignment_id=a.id and su.student_id=?
-     where a.tenant_id=? and a.batch_id=(select batch_id from enrollments where student_id=? and tenant_id=? and status='ACTIVE' order by enrolled_at desc limit 1)
+     left join teachers t on t.id=a.teacher_id and t.tenant_id=a.tenant_id
+     left join assignment_submissions su on su.assignment_id=a.id and su.student_id=? and su.tenant_id=a.tenant_id
+     where a.tenant_id=? and a.batch_id=(select e.batch_id from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE' where e.student_id=? and e.tenant_id=? and e.status='ACTIVE' order by e.enrolled_at desc limit 1)
      order by a.due_at desc nulls last limit 50
      """,studentId,t,studentId,t);
    List<Map<String,Object>> timetable=List.of();
@@ -112,18 +112,20 @@ public class PortalController {
  @PreAuthorize("hasRole('STUDENT')")
  public Map<String,Object> submitHomework(@PathVariable UUID studentId,@PathVariable UUID assignmentId,Authentication auth){
    UUID t=TenantContextHolder.getRequired(); access.requireOwnStudent(t,studentId,auth);
-   Map<String,Object> assignment;
    try {
-     assignment=db.queryForMap("""
+     db.queryForMap("""
        select a.id,a.batch_id,a.due_at from assignments a where a.id=? and a.tenant_id=?
-         and a.batch_id=(select batch_id from enrollments where student_id=? and tenant_id=? and status='ACTIVE' order by enrolled_at desc limit 1)
+         and a.batch_id=(select e.batch_id from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE' where e.student_id=? and e.tenant_id=? and e.status='ACTIVE' order by e.enrolled_at desc limit 1)
+       for update of a
        """,assignmentId,t,studentId,t);
-   } catch(Exception e){throw new IllegalArgumentException("Homework is not assigned to this student");}
-   db.update("""
+   } catch(Exception e){throw new IllegalArgumentException("Homework is not assigned to this active student");}
+   int changed=db.update("""
      insert into assignment_submissions(id,tenant_id,assignment_id,student_id,submitted_at,status)
-     values(?,?,?,?,CURRENT_TIMESTAMP,'SUBMITTED')
-     on conflict(assignment_id,student_id) do update set submitted_at=excluded.submitted_at,status='SUBMITTED'
-     """,UUID.randomUUID(),t,assignmentId,studentId);
+     values(?,?,?,?,CURRENT_TIMESTAMP,(select case when due_at is not null and due_at<CURRENT_TIMESTAMP then 'LATE' else 'SUBMITTED' end from assignments where id=? and tenant_id=?))
+     on conflict(assignment_id,student_id) do update set submitted_at=excluded.submitted_at,status=excluded.status
+     where assignment_submissions.tenant_id=excluded.tenant_id and assignment_submissions.status='PENDING'
+     """,UUID.randomUUID(),t,assignmentId,studentId,assignmentId,t);
+   if(changed==0) throw new IllegalArgumentException("Homework has already been submitted");
    return Map.of("submitted",true,"assignmentId",assignmentId);
  }
 
