@@ -230,7 +230,7 @@ function StudentImportDialog({open,onClose,onImported}:{open:boolean;onClose:()=
     <Typography sx={{fontSize:12,color:'#64748b'}}>{file?.name||'Required columns: admissionNumber, firstName. Optional: lastName, email, phone, dateOfBirth, gender, status, address.'}</Typography>
    </Stack></Card>
    {result&&<><Box sx={{display:'grid',gridTemplateColumns:{xs:'repeat(2,1fr)',sm:'repeat(4,1fr)'},gap:1}}>{[['Rows',result.totalRows],['Valid',result.validRows],['Errors',result.failedRows],['Imported',result.importedRows]].map(([k,v])=><Card key={k as string} variant="outlined"><CardContent sx={{p:1.5}}><Typography sx={{fontSize:10,color:'#64748b'}}>{k as string}</Typography><Typography sx={{fontSize:22,fontWeight:900}}>{v as any}</Typography></CardContent></Card>)}</Box>
-    {(result.errors||[]).length>0&&<Alert severity="warning">Fix the listed rows and preview again before importing.</Alert>}
+    {(result.errors||[]).length>0&&<Box><Alert severity="warning">Fix the listed rows and preview again before importing.</Alert><Box sx={{mt:1,maxHeight:240,overflowY:'auto',border:'1px solid #e5e7eb',borderRadius:1,p:1}}>{result.errors.slice(0,50).map((row:any,i:number)=><Typography key={i} sx={{fontSize:12,py:.5}}>Row {row.row}: {(row.errors||[]).join('; ')}</Typography>)}{result.errors.length>50&&<Typography sx={{fontSize:12,color:'text.secondary'}}>Showing the first 50 error rows.</Typography>}</Box></Box>}
     {(result.preview||[]).length>0&&<Box sx={{overflowX:'auto'}}><Table size="small"><TableHead><TableRow>{['Admission','First name','Last name','Phone','Email'].map(x=><TableCell key={x} sx={{fontWeight:900,fontSize:11}}>{x}</TableCell>)}</TableRow></TableHead><TableBody>{result.preview.slice(0,8).map((r:any,i:number)=><TableRow key={i}><TableCell>{r.admissionNumber}</TableCell><TableCell>{r.firstName}</TableCell><TableCell>{r.lastName||'—'}</TableCell><TableCell>{r.phone||'—'}</TableCell><TableCell>{r.email||'—'}</TableCell></TableRow>)}</TableBody></Table></Box>}
    </>}
   </Stack></DialogContent>
@@ -239,16 +239,30 @@ function StudentImportDialog({open,onClose,onImported}:{open:boolean;onClose:()=
 }
 
 export function LiveStudentProfile({id}:{id:string}){
- const [student,setStudent]=useState<any>(null),[invoices,setInvoices]=useState<any[]>([]);
- const [loading,setLoading]=useState(true),[invoiceLoading,setInvoiceLoading]=useState(true);
- const [error,setError]=useState(''),[invoiceError,setInvoiceError]=useState('');
- const loadStudent=async()=>{setLoading(true);setError('');try{const s=await api.get(`/students/${id}`);setStudent(unwrap(s));}catch(e){setStudent(null);setError(err(e));}finally{setLoading(false)}};
- const loadInvoices=async()=>{setInvoiceLoading(true);setInvoiceError('');try{const f=await api.get('/finance/invoices',{params:{studentId:id}});setInvoices(unwrap(f)||[]);}catch(e){setInvoices([]);setInvoiceError(err(e));}finally{setInvoiceLoading(false)}};
- useEffect(()=>{loadStudent();loadInvoices()},[id]);
+ const [student,setStudent]=useState<any>(null),[invoices,setInvoices]=useState<any[]>([]),[loading,setLoading]=useState(true);
+ const [profileError,setProfileError]=useState(''),[invoiceError,setInvoiceError]=useState('');
+ useEffect(()=>{
+  let cancelled=false;
+  (async()=>{
+   setLoading(true);setProfileError('');setInvoiceError('');
+   try{const s=await api.get(`/students/${id}`);if(!cancelled)setStudent(unwrap(s))}
+   catch(e){if(!cancelled){setStudent(null);setProfileError(err(e))}}
+   try{const f=await api.get('/finance/invoices',{params:{studentId:id}});if(!cancelled)setInvoices(unwrap(f)||[])}
+   catch(e){if(!cancelled){setInvoices([]);setInvoiceError(err(e))}}
+   finally{if(!cancelled)setLoading(false)}
+  })();
+  return ()=>{cancelled=true};
+ },[id]);
  if(loading)return <Typography>Loading student…</Typography>;
- if(error||!student)return <Alert severity="error">{error||'Student not found.'} <Button size="small" onClick={loadStudent}>Retry</Button></Alert>;
- return <Stack spacing={2.5}><Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontSize:12,color:'text.secondary'}}>Student record</Typography><Typography variant="h5" sx={{fontWeight:900}}>{student.firstName} {student.lastName||''}</Typography><Typography color="text.secondary">{student.admissionNumber} • {student.phone||'No phone'} • {student.email||'No email'}</Typography></CardContent></Card><Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr 1fr',md:'repeat(3,1fr)'},gap:2}}><Stat label="Status" value={student.status} icon={PeopleRounded}/><Stat label="Phone" value={student.phone||'—'} icon={PeopleRounded}/><Stat label="Invoices" value={invoiceLoading?'Loading…':invoices.length} icon={PaymentsRounded}/></Box><Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontWeight:900,mb:1.5}}>Fee ledger</Typography>{invoiceError&&<Alert severity="error" sx={{mb:1.5}}>{invoiceError} <Button size="small" onClick={loadInvoices}>Retry</Button></Alert>}{invoiceLoading?<Typography color="text.secondary">Loading fee ledger…</Typography>:!invoiceError&&<Table size="small"><TableHead><TableRow><TableCell>Invoice</TableCell><TableCell>Due</TableCell><TableCell>Amount</TableCell><TableCell>Paid</TableCell><TableCell>Status</TableCell></TableRow></TableHead><TableBody>{invoices.map(i=><TableRow key={i.id}><TableCell>{i.invoice_number}</TableCell><TableCell>{i.due_date}</TableCell><TableCell>{money(i.amount)}</TableCell><TableCell>{money(i.paid_amount)}</TableCell><TableCell><Chip size="small" label={i.status} variant="outlined"/></TableCell></TableRow>)}</TableBody></Table>}</CardContent></Card></Stack>
+ if(profileError)return <Alert severity="error">{profileError}</Alert>;
+ if(!student)return <Alert severity="error">Student record could not be loaded.</Alert>;
+ return <Stack spacing={2.5}>
+  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontSize:12,color:'text.secondary'}}>Student record</Typography><Typography variant="h5" sx={{fontWeight:900}}>{student.firstName} {student.lastName||''}</Typography><Typography color="text.secondary">{student.admissionNumber} • {student.phone||'No phone'} • {student.email||'No email'}</Typography></CardContent></Card>
+  <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr 1fr',md:'repeat(3,1fr)'},gap:2}}><Stat label="Status" value={student.status} icon={PeopleRounded}/><Stat label="Phone" value={student.phone||'—'} icon={PeopleRounded}/><Stat label="Invoices" value={invoices.length} icon={PaymentsRounded}/></Box>
+  <Card elevation={0} sx={{border:'1px solid #e5e7eb'}}><CardContent><Typography sx={{fontWeight:900,mb:1.5}}>Fee ledger</Typography>{invoiceError&&<Alert severity="warning" sx={{mb:1.5}}>Student profile loaded, but invoices could not be loaded: {invoiceError}</Alert>}<Table size="small"><TableHead><TableRow><TableCell>Invoice</TableCell><TableCell>Due</TableCell><TableCell>Amount</TableCell><TableCell>Paid</TableCell><TableCell>Status</TableCell></TableRow></TableHead><TableBody>{invoices.map(i=><TableRow key={i.id}><TableCell>{i.invoice_number}</TableCell><TableCell>{i.due_date}</TableCell><TableCell>{money(i.amount)}</TableCell><TableCell>{money(i.paid_amount)}</TableCell><TableCell><Chip size="small" label={i.status} variant="outlined"/></TableCell></TableRow>)}{!invoiceError&&!invoices.length&&<TableRow><TableCell colSpan={5}><Typography color="text.secondary">No invoices for this student.</Typography></TableCell>}</TableBody></Table></CardContent></Card>
+ </Stack>
 }
+
 export function LiveAcademicsPage(){
  const resources=[['Academic years','/academic-years',['name','startDate','endDate','current','status']],['Classes','/classes',['name','displayOrder','active']],['Streams','/streams',['name','code','active']],['Subjects','/subjects',['name','code','active']],['Batches','/batches',['name','code','capacity','status']]] as const;
  const [tab,setTab]=useState(0); const [refresh,setRefresh]=useState(0);
