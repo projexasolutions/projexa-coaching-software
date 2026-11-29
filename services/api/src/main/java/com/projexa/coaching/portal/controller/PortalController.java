@@ -26,7 +26,7 @@ public class PortalController {
             c.name class_name,b.name batch_name,ay.name academic_year_name
      from students s
      left join student_parents sp on sp.student_id=s.id
-     left join parents p on p.id=sp.parent_id
+     left join parents p on p.id=sp.parent_id and p.tenant_id=s.tenant_id
      left join enrollments e on e.student_id=s.id and e.tenant_id=s.tenant_id and e.status='ACTIVE'
      left join classes c on c.id=e.class_id
      left join batches b on b.id=e.batch_id
