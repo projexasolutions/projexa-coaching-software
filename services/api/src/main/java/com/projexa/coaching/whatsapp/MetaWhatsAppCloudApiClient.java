@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 @Component
 public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
     private static final int PAGE_LIMIT = 100, MAX_PAGES = 5, MAX_COMPONENTS = 10, MAX_BUTTONS = 10, MAX_COMPONENT_JSON = 16_384;
-    private static final Pattern VARIABLE = Pattern.compile("\\{\\{([1-9][0-9]{0,1})\\}\\}");
+    private static final Pattern VARIABLE = Pattern.compile("\\{\\{([0-9]+)\\}\\}");
     private final HttpClient http; private final ObjectMapper mapper; private final String graphBaseUrl;
     public MetaWhatsAppCloudApiClient(@Value("$"+"{app.whatsapp.graph-base-url:https://graph.facebook.com}") String base) {
         this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(), new ObjectMapper(), base);
@@ -110,6 +110,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
             } else if("BUTTONS".equals(type)&&component.path("buttons").isArray()){
                 int index=0;
                 for(JsonNode button:component.path("buttons")){
+                    if(button.path("text").asText("").contains("{{"))throw new IllegalArgumentException("Dynamic button text is unsupported.");
                     if("URL".equalsIgnoreCase(button.path("type").asText())&&button.path("url").isTextual()){
                         Matcher matcher=VARIABLE.matcher(button.path("url").asText());
                         while(matcher.find()){
@@ -121,6 +122,10 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
                     index++;
                 }
             }
+        }
+        for(JsonNode component:components){
+            String type=component.path("type").asText("").toUpperCase();
+            if(!"BODY".equals(type)&&!"HEADER".equals(type)&&!"BUTTONS".equals(type)&&component.path("text").asText("").contains("{{"))throw new IllegalArgumentException("Dynamic variables in unsupported template components are rejected.");
         }
         if(slots.size()>20)throw new IllegalArgumentException("Meta template has too many variable slots.");
         return slots.size();
