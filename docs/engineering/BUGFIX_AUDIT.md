@@ -759,3 +759,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Commit:** 449eee8e18a5c9182a26eb08907183e5fdd054d8.
 - **Verification:** this correction is pushed; API CI for the commit is pending. CI #635 web/static jobs passed, but its API suite did not. V47 fresh PostgreSQL migration was previously verified in #631; full M3d verification remains pending until the corrected API suite passes.
 - **Next:** verify CI for this correction, then continue the dispatch-worker module audit only after M3d's green API/static/web evidence. Outbound sending remains disabled.
+
+
+## M3d test-stub follow-up — CI #639 (2026-12-01)
+
+- CI #639 failed the API job: the shared test helper matched the query but treated Mockito's expanded varargs invocation as a single Object[]; the second invocation argument was the tenant UUID, causing ClassCastException and three assertion-type failures. Static checks and web unit/build passed.
+- **Correction:** the helper now reads the full invocation argument list and asserts the three expanded arguments (SQL, tenant UUID, template UUID), rather than casting the tenant UUID to Object[]. This still verifies the exact tenant/template query and keeps validation/not-found tests on the intended branch.
+- **Commit:** 77e8c16321657e177d550718c39866649035f675. CI verification is pending. No product code changed in this test-only correction.
+- **Next:** green API tests plus fresh PostgreSQL/static/web verification are required before M3d is marked verified or M2b worker work begins.
