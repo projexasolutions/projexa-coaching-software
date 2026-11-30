@@ -45,3 +45,11 @@ class WhatsAppDispatchPolicyServiceTest {
         var decision=service.evaluate(tenant,"not-a-number","fee_reminder","en",Map.of());assertEquals("INVALID_RECIPIENT",decision.reasonCode());verify(db,never()).queryForList(anyString(),any(Object[].class));
     }
 }
+
+## M3a verification — CI #597 (2026-11-30)
+
+- **Passed:** [GitHub Actions #597](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46452532978), static source/migration checks, API Maven/PostgreSQL 17 tests and frontend build.
+- **API:** 180 tests, 0 failures, 0 errors. Consent service (3), template service (2), dispatch-policy gate (5), cipher (3) and queue (5) passed.
+- **Migration:** V45 applied on fresh PostgreSQL; migration test now asserts version 45, template/consent/event tables and separate template/consent permissions.
+- **CI corrections:** intermediate runs exposed a timestamp accessor typo, test assertion/index mistakes, a missing captor import and a migration test hard-coded at V44. Each was corrected; only #597 is counted as the final passing verification.
+- **Limitations:** no live Meta template sync, approved-template data, dispatch worker, inbound webhook, self-service identity matching or outbound delivery. Policy evaluation remains a scaffold and is not called by any sender.
