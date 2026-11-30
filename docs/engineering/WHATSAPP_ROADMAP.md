@@ -19,7 +19,7 @@
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
 | M1 tenant WhatsApp settings + Meta provider foundation | **Verified in CI #572/#574; live Meta verification external** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
 | M2 outbound queue/dispatch | **In progress (M2a persistence + M3 policy scaffold verified; M2b worker not started)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
-| M3 templates + consent | **M3a verified in CI #597; provider sync/UI/dispatch not started** | Tenant templates, approved status/language/category, variable validation/preview, opt-in timestamp/source, opt-out and dispatch-time consent recheck |
+| M3 templates + consent | **M3a, M3b and M3c verified; M3d mapping persistence not started** | Tenant templates, provider sync, component-aware variable mapping/preview, consent/revocation and dispatch-time revalidation |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
 | M5 automation action | **Blocked** | Add `SEND_WHATSAPP_TEMPLATE` only after run/action ledger and retry recovery are verified; explicitly dispatch before generic `SEND_*` handling |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts; fee reminders require due/overdue scheduler and live balance revalidation; payment-confirmation integration |
@@ -223,3 +223,20 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Template UI previews stored component text with sample values and lists slot keys. This is a preview scaffold only: variable mapping is not persisted, and no sender is available.
 - API-client tests and fresh-schema migration assertions were added. CI verification is pending.
 - **Next:** implement component-mapping persistence and then M2b worker only with dispatch-time policy revalidation, claim-token fencing, bounded retry/backoff, rate-limit handling, cancellation and dead-letter safety. Sending must remain disabled until the policy gate and supported component mapping are connected.
+
+
+## M3c component metadata and preview — verified (2026-11-30)
+
+- GitHub Actions [#609](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46469877196) passed static checks, API/PostgreSQL 17 tests and web build. The API suite reported **189 tests, 0 failures/errors**.
+- V46 adds nullable component JSONB with a 10-component and 16-KB bound; fresh-schema migration assertions passed. Existing rows remain nullable and are not backfilled.
+- Meta template sync stores a sanitized component allowlist and omits provider example data. Variable slots are component-specific and repeated placeholders are deduplicated within a component. Unsupported/out-of-range slots fail the sync closed.
+- UI previews and slot labels are sample-only. No mapping is persisted and no send path is available.
+- Intermediate CI #604–#608 failures were corrected; only #609 is final passing evidence.
+- **Next milestone M3d:** persist validated component mapping/schema and exact slot contracts, then integrate those contracts into dispatch-time policy. Do not start sending until M2b worker tests verify consent revocation, template approval, idempotency, rate limits, cancellation, retries and dead-letter safety.
+
+## Automation module audit checkpoint — 2026-11-30
+
+- Controller, execution service, condition engine, V39/V40 retry/ledger/claim-fencing migrations, frontend workspace and regression tests were reviewed together.
+- Rule list, activate and preview endpoints are tenant-scoped. The execution service checks tenant membership of referenced resources before side effects; this is source-review evidence, not a live cross-tenant test.
+- The UI currently creates drafts with empty conditions/actions and supports activation/listing; the full visual condition/action builder and WhatsApp recipient/variable mapping remain absent.
+- Existing SEND_WHATSAPP remains fail-closed; SEND_WHATSAPP_TEMPLATE is not implemented. No live RabbitMQ/event or multi-worker race test was performed.

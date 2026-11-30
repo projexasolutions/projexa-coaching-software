@@ -687,3 +687,23 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Meta template sync now stores a sanitized allowlist of component type, format, text and button fields. Provider example payloads are deliberately excluded. Component slot keys are distinct per component: HEADER_1, BODY_1 and BUTTON_0_URL_1; repeated placeholders within the same component are counted once.
 - The template-manager panel now renders local text-only previews and variable-slot labels. It clearly marks previews as non-dispatchable and does not persist mapping values or enable sending.
 - Added API-client component-sanitization/slot tests and migration assertions for V46. CI verification is pending; live Meta sync is not exercised.
+
+
+## WhatsApp M3c — component metadata and preview verified (2026-11-30)
+
+- **CI #609 passed:** static source/migration checks, API tests against PostgreSQL 17, and frontend build. API suite: **189 tests, 0 failures/errors**.
+- **V46:** adds nullable bounded JSONB component metadata for provider-synced templates; the constraint limits components to 10 and serialized metadata to 16 KB. Fresh-schema migration assertions verified V46 and the component column/constraint. Existing templates are not backfilled or deleted.
+- **Provider data:** synchronization stores a sanitized allowlist of component type, format, text and button fields; provider example payloads are excluded. Slot keys are component-specific (HEADER_1, BODY_1, BUTTON_0_URL_1), repeated placeholders within a component are deduplicated, and variable indices outside 1–20 are rejected.
+- **UI:** the template manager displays local text-only previews and slot labels with sample values. It explicitly marks mapping as non-persisted and preview as non-dispatchable.
+- **Regression tests:** component-slot counting and repeated-placeholder deduplication, dynamic URL-button slots, example-data omission, invalid variable index and unsupported footer variable rejection, cursor pagination and provider failure behavior.
+- **CI corrections:** #604–#608 were intermediate failures during TypeScript typing/parenthesis correction, DTO test-fixture updates, Java import/test-fixture fixes and the static script's raw-brace check. They are not counted as successful verification; #609 is the final passing run.
+- **Limitations:** no live Meta sync, approved template data, variable-mapping persistence, dispatcher, dispatch-time policy enforcement or delivery. Local/manual templates without provider component metadata remain non-dispatchable.
+
+## Automation module — source audit checkpoint (2026-11-30)
+
+- **Reviewed together:** automation controller CRUD/list/activate/test routes; rule/condition/action persistence; execution service and shared condition engine; immutable event/action snapshots, action ledger, retry/stale-claim recovery and claim-token fencing (V39–V40); tenant authorization and action-resource checks; automation workspace UI; and controller/execution regression tests.
+- **Tenant/security review:** rule list, activate and dry-run preview are tenant-scoped. Execution validates tenant membership for referenced users, students, leads and tickets before side effects. Conditions/actions are linked to tenant-owned rules. Source review only; no live RabbitMQ or cross-tenant runtime test was performed in this checkpoint.
+- **Finding/feature gap:** the current UI supports rule listing, creating a draft with empty conditions/actions and activation. It does not yet provide the requested visual condition/action builder, recipient/variable mapping, preview/activate workflow for WhatsApp, or message-history integration.
+- **WhatsApp action:** the existing SEND_WHATSAPP placeholder remains explicitly fail-closed. SEND_WHATSAPP_TEMPLATE has not been added and must not be introduced until the outbound dispatch foundation is verified.
+- **Verification:** the automation regression tests ran in CI #609's API suite. No live event replay, multi-worker race test or browser session was exercised.
+- **Next:** finish WhatsApp template mapping persistence (M3d) before dispatch; then audit and implement the dispatch worker and event integration without blocking domain transactions.
