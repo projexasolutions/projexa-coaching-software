@@ -258,3 +258,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Re-ran the four dependency-free Node tests against the fetched helper/test source in an isolated verification directory: **4/4 passed**. This is not a full repository checkout.
 - The GitHub connector did not resolve workflow-run jobs for runs #609/#610 in this session. M3d API/Maven, fresh PostgreSQL migration, and full web-build CI remain **unverified here**; no CI pass is claimed.
 - M3d remains implemented with verification pending; outbound delivery remains disabled. M2b dispatch-worker work is not started.
+
+
+## M3d CI defect and migration correction — 2026-12-01
+
+- CI run #630 surfaced a PostgreSQL 17 fresh-schema migration error: V47 used `jsonb_object_length(jsonb)`, which is not available in this environment. The API job failed before the mapping persistence regression could execute; web and static jobs passed.
+- V47 was corrected in commit `53980621d0c610624836423ad7a822bb62f03b88` to use `jsonb_array_length(jsonb_path_query_array(variable_mapping_json, '$.*'))` for top-level object-entry counting, retaining the 20-slot and 8-KB bounds and object-shape constraint. This corrects the failed fresh-schema migration before application; no data was changed or removed.
+- CI #631 is pending. M3d remains **implemented, verification pending** until fresh PostgreSQL migration, API tests and web/static jobs pass. Dispatch-worker work remains gated; no outbound send is enabled.
