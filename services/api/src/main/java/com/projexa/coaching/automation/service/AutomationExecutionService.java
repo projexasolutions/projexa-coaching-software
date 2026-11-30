@@ -41,7 +41,7 @@ public class AutomationExecutionService {
     }
 
     public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine) {
-        this(db, mapper, conditionEngine, null);
+        this(db, mapper, conditionEngine, (TransactionTemplate) null);
     }
 
     private AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,

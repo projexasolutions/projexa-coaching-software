@@ -463,3 +463,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **CI run #524:** static and API jobs failed; web build passed. API compilation reported two missing closing parentheses in the ticket/task action guards. Static verification also found the service source's parenthesis imbalance. These were corrected.
 - **Review corrections:** reordered the PostgreSQL retry-claim subquery to place \`LIMIT\` before \`FOR UPDATE SKIP LOCKED\`; added tenant validation for follow-up assignees (invalid cross-tenant/inactive assignees become unassigned); adjusted regression assertions to avoid relying on JSON map key order and the wrong JDBC overload.
 - **Next verification:** CI for the correction commit is pending.
+
+## Retry foundation — constructor and tenant-assignee regression correction (2026-11-30)
+
+- **CI run #525:** static checks passed; API compilation failed because the test convenience constructor's null argument was ambiguous between the transaction manager and template overload. This was corrected with an explicit \`TransactionTemplate\` cast.
+- **Additional regression test:** a follow-up action with an assignee from another tenant (or inactive user) now persists the follow-up without that assignee; the tenant-scoped validation is tested.
+- **Verification:** CI for this correction remains pending.

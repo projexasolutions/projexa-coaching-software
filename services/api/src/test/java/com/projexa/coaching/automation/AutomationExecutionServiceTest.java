@@ -128,6 +128,26 @@ class AutomationExecutionServiceTest {
     }
 
     @Test
+    void createFollowUpDropsCrossTenantAssignee() {
+        JdbcTemplate db=mock(JdbcTemplate.class); UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID(),leadId=UUID.randomUUID(),assigneeId=UUID.randomUUID();
+        when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("followup.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));
+        when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
+        String config="{\"leadId\":\""+leadId+"\",\"assignedUserId\":\""+assigneeId+"\",\"body\":\"follow up\"}";
+        when(db.queryForList(eq(ACTIONS_SQL),eq(ruleId))).thenReturn(List.of(Map.of("action_type","CREATE_FOLLOW_UP","action_config",config)));
+        when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),eq(tenant))).thenReturn(true);
+        when(db.queryForObject(eq(ACTION_LEDGER_SQL),eq(Integer.class),any(UUID.class),eq(0))).thenReturn(0);
+        when(db.queryForObject(contains("leads where id=? and tenant_id=?"),eq(Integer.class),eq(leadId),eq(tenant))).thenReturn(1);
+        when(db.queryForObject(contains("users where id=? and tenant_id=? and status='ACTIVE'"),eq(Integer.class),eq(assigneeId),eq(tenant))).thenReturn(0);
+
+        service(db).executeEvent(tenant,"followup.trigger","evt-followup",Map.of("_automationDepth",0));
+
+        org.mockito.ArgumentCaptor<Object[]> args=org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(db).update(startsWith("insert into follow_ups"),args.capture());
+        assertNull(args.getValue()[3],"Cross-tenant/inactive assignee must not be persisted");
+    }
+
+    @Test
     void staleClaimsAreRecoveredAndRetryClaimIsBounded() {
         JdbcTemplate db=mock(JdbcTemplate.class);
         when(db.queryForList(eq(CLAIM_SQL))).thenReturn(List.of());
