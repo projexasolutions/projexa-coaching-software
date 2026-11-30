@@ -8,8 +8,8 @@ import java.time.*; import java.util.*;
 
 @Service
 public class AutomationExecutionService {
- private final JdbcTemplate db; private final ObjectMapper mapper;
- public AutomationExecutionService(JdbcTemplate db,ObjectMapper mapper){this.db=db;this.mapper=mapper;}
+ private final JdbcTemplate db; private final ObjectMapper mapper; private final AutomationEngine conditionEngine;
+ public AutomationExecutionService(JdbcTemplate db,ObjectMapper mapper,AutomationEngine conditionEngine){this.db=db;this.mapper=mapper;this.conditionEngine=conditionEngine;}
 
  @RabbitListener(queues="projexa.automation")
  public void consume(Map<String,Object> event){
@@ -25,7 +25,7 @@ public class AutomationExecutionService {
      UUID ruleId=(UUID)rule.get("id");
      int maxDepth=rule.get("max_depth")==null?0:((Number)rule.get("max_depth")).intValue();
      if(maxDepth>0 && depth>=maxDepth) continue;
-     if(cooldownActive(ruleId))continue;
+     if(cooldownActive(tenant,ruleId))continue;
      List<Map<String,Object>> conditions=db.queryForList("select field_name,operator,comparison_value from automation_conditions where rule_id=? order by group_no",ruleId);
      if(!matches(conditions,payload))continue;
      Integer duplicateCount=db.queryForObject("select count(*) from automation_runs where tenant_id=? and rule_id=? and event_id=?",Integer.class,tenant,ruleId,eventId); if(duplicateCount!=null&&duplicateCount>0)continue;
@@ -42,12 +42,22 @@ public class AutomationExecutionService {
  }
 
  private int eventDepth(Object payload){
-  if(payload instanceof Map<?,?> m){Object d=m.get("_automationDepth");try{return d==null?0:Math.max(0,Math.min(100,Integer.parseInt(String.valueOf(d))));}catch(Exception ignored){return 0;}}
+  if(payload instanceof Map<?,?> m){Object d=m.get("_automationDepth");try{return d==null?0:Math.max(0,Math.min(100,Integer.parseInt(String.valueOf(d))));}catch(Exception ignored){return 100;}}
   return 0;
  }
- private boolean cooldownActive(UUID rule){Integer seconds=db.queryForObject("select coalesce(cooldown_seconds,0) from automation_rules where id=?",Integer.class,rule);if(seconds==null||seconds<=0)return false;Integer count=db.queryForObject("select count(*) from automation_runs where rule_id=? and status='SUCCESS' and started_at>?",Integer.class,rule,LocalDateTime.now().minusSeconds(seconds));return count!=null&&count>0;}
- private boolean matches(List<Map<String,Object>> cs,Object payload){if(cs.isEmpty())return true;Map<?,?> map=payload instanceof Map<?,?> m?m:Map.of("value",String.valueOf(payload));for(Map<String,Object> c:cs){Object actual=map.get(String.valueOf(c.get("field_name")));String op=String.valueOf(c.get("operator"));String expected=String.valueOf(c.get("comparison_value"));boolean ok=switch(op){case "EQUALS"->Objects.equals(String.valueOf(actual),expected);case "NOT_EQUALS"->!Objects.equals(String.valueOf(actual),expected);case "CONTAINS"->actual!=null&&String.valueOf(actual).contains(expected);case "NOT_CONTAINS"->actual==null||!String.valueOf(actual).contains(expected);case "IS_EMPTY"->actual==null||String.valueOf(actual).isBlank();case "IS_NOT_EMPTY"->actual!=null&&!String.valueOf(actual).isBlank();case "GREATER_THAN"->num(actual)>Double.parseDouble(expected);case "LESS_THAN"->num(actual)<Double.parseDouble(expected);case "GREATER_THAN_OR_EQUAL"->num(actual)>=Double.parseDouble(expected);case "LESS_THAN_OR_EQUAL"->num(actual)<=Double.parseDouble(expected);case "IN"->Arrays.asList(expected.split(",")).contains(String.valueOf(actual));case "NOT_IN"->!Arrays.asList(expected.split(",")).contains(String.valueOf(actual));case "BETWEEN"->{String[] x=expected.split(",",2);double n=num(actual);yield x.length==2&&n>=Double.parseDouble(x[0])&&n<=Double.parseDouble(x[1]);}default->false;};if(!ok)return false;}return true;}
- private double num(Object o){try{return Double.parseDouble(String.valueOf(o));}catch(Exception e){return Double.NaN;}}
+ private boolean cooldownActive(UUID tenant,UUID rule){Integer seconds=db.queryForObject("select coalesce(cooldown_seconds,0) from automation_rules where tenant_id=? and id=?",Integer.class,tenant,rule);if(seconds==null||seconds<=0)return false;Integer count=db.queryForObject("select count(*) from automation_runs where tenant_id=? and rule_id=? and status='SUCCESS' and started_at>?",Integer.class,tenant,rule,LocalDateTime.now().minusSeconds(seconds));return count!=null&&count>0;}
+ private boolean matches(List<Map<String,Object>> cs,Object payload){
+  if(cs.isEmpty())return true;
+  Map<?,?> map=payload instanceof Map<?,?> m?m:Map.of("value",String.valueOf(payload));
+  for(Map<String,Object> condition:cs){
+    Object actual=map.get(String.valueOf(condition.get("field_name")));
+    AutomationEnums.Operator operator;
+    try{operator=AutomationEnums.Operator.valueOf(String.valueOf(condition.get("operator")));}
+    catch(IllegalArgumentException invalidOperator){return false;}
+    if(!conditionEngine.evaluate(operator,actual,condition.get("comparison_value")))return false;
+  }
+  return true;
+ }
  private void perform(UUID tenant,String type,Object raw,Object payload){
    Map<String,Object> cfg=new HashMap<>();try{if(raw!=null)cfg=mapper.readValue(String.valueOf(raw),Map.class);}catch(Exception ignored){}
    UUID user=uuid(cfg.get("userId")); UUID student=uuid(cfg.get("studentId")); UUID lead=uuid(cfg.get("leadId")); UUID ticket=uuid(cfg.get("ticketId")); UUID assignee=uuid(cfg.get("assignedUserId"));
