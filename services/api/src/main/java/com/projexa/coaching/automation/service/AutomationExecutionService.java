@@ -290,6 +290,11 @@ public class AutomationExecutionService {
     }
 
     private void perform(UUID tenant, String type, Object raw, Object payload) {
+        try {
+            AutomationEnums.Action.valueOf(type);
+        } catch (IllegalArgumentException unknownAction) {
+            throw new UnsupportedOperationException("Automation action is not implemented: " + type);
+        }
         Map<String,Object> config = readMap(raw);
         UUID user = uuid(config.get("userId"));
         UUID student = uuid(config.get("studentId"));
