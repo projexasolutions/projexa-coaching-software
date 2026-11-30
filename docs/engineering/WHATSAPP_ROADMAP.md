@@ -19,7 +19,7 @@
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
 | M1 tenant WhatsApp settings + Meta provider foundation | **Verified in CI #572/#574; live Meta verification external** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
 | M2 outbound queue/dispatch | **In progress (M2a persistence verified; dispatcher not started)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
-| M3 templates + consent | **In progress (M3a API/policy scaffold; CI pending; provider sync not started)** | Tenant templates, approved status/language/category, variable validation/preview, opt-in timestamp/source, opt-out and dispatch-time consent recheck |
+| M3 templates + consent | **M3a verified in CI #597; provider sync/UI/dispatch not started** | Tenant templates, approved status/language/category, variable validation/preview, opt-in timestamp/source, opt-out and dispatch-time consent recheck |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
 | M5 automation action | **Blocked** | Add `SEND_WHATSAPP_TEMPLATE` only after run/action ledger and retry recovery are verified; explicitly dispatch before generic `SEND_*` handling |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts; fee reminders require due/overdue scheduler and live balance revalidation; payment-confirmation integration |
@@ -183,3 +183,12 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Added read-only policy evaluation for settings connection, template approval/variable count and consent/revocation. It is not yet called by a dispatcher.
 - **Not verified:** Meta template sync, live approval, self-service recipient identity, outbound delivery or UI. Sending remains unavailable.
 - **Next:** CI verification of V45 and M3a; provider template sync and policy revalidation when the durable dispatch worker is implemented.
+
+
+## M3a CI verification — 2026-11-30
+
+- **CI #597 passed:** static checks, API/PostgreSQL 17 tests and frontend build. API suite: 180 tests, 0 failures/errors.
+- **Fresh PostgreSQL:** V45 migration applied; the migration test asserts version 45, tenant-scoped template/consent/event tables and permission catalog entries.
+- Consent service, template registry and policy-evaluation tests passed. Recipient fingerprint is tenant-scoped; stored recipient is encrypted; API responses mask it.
+- Earlier test/compile/migration-version corrections are recorded in the engineering audit; the final passing run #597 is the verification evidence.
+- **M3 remains in progress:** provider template sync, UI manager, dispatch integration and live Meta approval are not verified. No message-sending worker is available.
