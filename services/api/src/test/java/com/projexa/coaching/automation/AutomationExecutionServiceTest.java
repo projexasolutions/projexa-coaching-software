@@ -77,7 +77,6 @@ class AutomationExecutionServiceTest {
         verify(db, never()).update(anyString(), any(Object[].class));
         verify(db, never()).queryForObject(eq(DUPLICATE_SQL), eq(Integer.class), eq(tenant), eq(ruleId), eq(eventId));
     }
-}
  
     @Test
     void previewRuleIsTenantScopedAndNeverPerformsActions() {
@@ -116,3 +115,4 @@ class AutomationExecutionServiceTest {
         verify(db, never()).update(anyString(), any(Object[].class));
         verify(db, never()).queryForList(eq(CONDITIONS_SQL), eq(ruleId));
     }
+}
