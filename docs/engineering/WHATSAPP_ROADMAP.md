@@ -302,3 +302,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Static checks and frontend unit/build passed in #645; the API suite reported 193 tests with 3 failures and 1 error, all in the mapping tests, caused by the shared Mockito helper casting the expanded varargs tenant UUID to `Object[]`.
 - The helper was corrected to direct stubbing using `anyString(), eq(tenant), eq(template)`, avoiding an answer callback and array cast. Commit `d74c5fbc2d166d2f3e078b6a5a409dafda1a2e23`.
 - CI verification of this test-fixture correction is pending. Fresh V47 migration application had already passed in CI #631. M3d is not fully verified; M2b dispatch worker and outbound sending remain gated/disabled.
+
+
+## M3d CI #649 query-overload follow-up (2026-12-01)
+
+- CI #649 static and frontend jobs passed; API suite had one error in the mapping persistence test. The explicit-array service query did not match the direct tenant/template test stub shape.
+- Restored the natural JdbcTemplate varargs call with `tenantId, templateId` in the mapping lookup; the tenant-scoped query and update predicates are unchanged.
+- **Commit:** `ff461903bb8a1e6a06b3e7ee95fbc96b3b888590` (service); audit report revision follows.
+- The corrected commit's CI is pending. M3d is not verified; M2b worker and live sending remain gated/disabled.
