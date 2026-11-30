@@ -181,9 +181,9 @@ class AutomationExecutionServiceTest {
 
         service(db).executeEvent(tenant,"unknown.send.trigger","evt-unknown-send",Map.of("_automationDepth",0));
 
-        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("UnsupportedOperationException"),any(UUID.class));
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("UnsupportedOperationException"),any(UUID.class),any(UUID.class));
         verify(db,never()).update(startsWith("insert into notifications"),any(Object[].class));
-        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(UUID.class));
+        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(Object[].class));
         verify(db,never()).update(startsWith("insert into automation_run_actions"),any(Object[].class));
     }
 
@@ -200,8 +200,8 @@ class AutomationExecutionServiceTest {
 
         service(db).executeEvent(tenant,"receipt.trigger","evt-receipt",Map.of("_automationDepth",0));
 
-        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("UnsupportedOperationException"),any(UUID.class));
-        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(UUID.class));
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("UnsupportedOperationException"),any(UUID.class),any(UUID.class));
+        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(Object[].class));
         verify(db,never()).update(startsWith("insert into automation_run_actions"),any(Object[].class));
     }
 
