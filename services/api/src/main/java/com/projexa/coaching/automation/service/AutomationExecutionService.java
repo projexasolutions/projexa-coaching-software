@@ -356,5 +356,5 @@ public class AutomationExecutionService {
     private boolean ticketBelongsToTenant(UUID tenant, UUID ticket) { return count("select count(*) from tickets where id=? and tenant_id=?", ticket, tenant) > 0; }
     private int count(String sql, Object... args) { Integer n = db.queryForObject(sql, Integer.class, args); return n == null ? 0 : n; }
     private UUID uuid(Object value) { try { return value == null ? null : UUID.fromString(String.valueOf(value)); } catch (Exception invalid) { return null; } }
-    private UUID studentUser(UUID tenant, UUID student) { if (student == null) return null; try { return db.queryForObject("select user_id from students where id=? and tenant_id=?", UUID.class, student, tenant); } catch (Exception notFound) { return null; } }
+    private UUID studentUser(UUID tenant, UUID student) { if (student == null) return null; try { return db.queryForObject("select user_id from students where id=? and tenant_id=?", UUID.class, student, tenant); } catch (EmptyResultDataAccessException notFound) { return null; } }
 }
