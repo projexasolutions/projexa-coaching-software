@@ -502,3 +502,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression test:** simulates a transient data-access exception during the active-rule lookup and asserts the run schedules retry (30 seconds at attempt 1) instead of being cancelled or marked successful.
 - **Verification:** snapshot hardening CI #528 passed. The fail-closed unsupported-action fix and this transient-state fix/tests are committed on the audit branch; their separate CI runs are pending.
 - **Next:** recheck lease recovery and action transaction boundaries before M1 provider settings. No migration or secret change was made.
+
+
+## Automation execution — follow-up hardening verified (2026-11-30)
+
+- **Verified CI:** runs #533–#535 passed all three jobs (static checks, API Maven/PostgreSQL tests, and frontend build) for fail-closed handling of unimplemented action types. `GENERATE_RECEIPT` previously fell through without a handler; unsupported dispatch now throws terminally, and the regression test verifies the run is not marked SUCCESS or ledger-completed.
+- **Verified CI:** runs #536–#538 passed all three jobs for transient rule-state lookup handling. Only a missing rule maps to inactive/cancelled; other data-access failures propagate into bounded retry. The regression test verifies a transient lookup failure schedules retry rather than cancellation.
+- **Lease/transaction audit:** V39 stale claims are recovered after 10 minutes; completed database action side effects and ledger rows are atomic under the production transaction manager. Current actions are database/in-app-notification operations. No network provider action is enabled. The lease has no heartbeat; provider calls must remain outside synchronous rule execution and be dispatched asynchronously via a durable outbox with provider idempotency before any WhatsApp action is enabled.
+- **Limitations:** CI is verified, but no live multi-worker concurrency test or browser run was performed. The Automation Center UI remains a basic list/create/activate flow; condition/action editing and run-history UI are not yet built.
+- **Next:** begin WhatsApp M1 tenant-scoped configuration/credential encryption/provider connection-check scaffolding after this retry foundation; M2 dispatch remains gated on durable queue/outbox and consent/recipient/template revalidation.
