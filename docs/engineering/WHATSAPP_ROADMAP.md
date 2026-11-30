@@ -287,3 +287,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #639 web unit/build and static checks passed; API tests failed in the shared Mockito helper because it cast an expanded varargs UUID argument to Object[] (ClassCastException).
 - The helper now checks the full invocation argument list (SQL, tenant UUID, template UUID) and asserts the tenant/template pair directly. This is test-only and does not alter production mapping logic.
 - Commit: 77e8c16321657e177d550718c39866649035f675. CI verification pending; M3d remains gated. M2b worker and outbound sending remain disabled.
+
+
+## M2b source audit checkpoint — 2026-12-01
+
+- Reviewed the queue/service/schema (V42–V44), policy scaffold, consent/controller, settings/controller, template sync/mapping/controller and UI as one connected unit. Enqueue validates recipient/template/language/parameters and enabled/CONNECTED tenant settings, encrypts parameter JSON with a tenant-bound cipher, hashes it, and rejects idempotency payload collisions. Queue rows remain PENDING_POLICY.
+- No promotion/worker/claim loop exists; policy is not wired to dispatch and does not verify the persisted component mapping; consent is not serialized with a provider send; opt-out does not cancel queued records; E.164 recipient remains plaintext; there is no status-history/dead-letter worker/rate-limit/provider-send interface. Legacy rows without ciphertext/digest must fail closed.
+- Source event readiness: Attendance session-closed and attendance.absent/attendance.late and Finance invoice-created/payment-confirmed are published via the transactional outbox. A due/overdue scheduler is not verified.
+- M2b remains blocked until M3d CI is green. Planned gates: recipient encryption migration with legacy rows retained/non-dispatchable, fenced claims, dispatch-time tenant/settings/template/mapping/consent checks, cancellation, bounded retries/rate limits, ambiguous-timeout duplicate protection, failure/dead-letter handling and regression tests. Sending is still disabled.
