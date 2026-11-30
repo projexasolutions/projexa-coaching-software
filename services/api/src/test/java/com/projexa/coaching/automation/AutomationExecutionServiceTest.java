@@ -42,7 +42,7 @@ class AutomationExecutionServiceTest {
 
         service(db).executeEvent(tenant,"numeric.trigger",eventId,Map.of("amount","100","_automationDepth",0));
 
-        verify(db).update(contains("event_payload,action_snapshot"), any(UUID.class), eq(tenant), eq(ruleId), eq(eventId), eq("RUNNING"), eq("{\"amount\":\"100\",\"_automationDepth\":0}"), eq("[]"));
+        verify(db).update(contains("event_payload,action_snapshot"), any(UUID.class), eq(tenant), eq(ruleId), eq(eventId), eq("RUNNING"), anyString(), eq("[]"));
         verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,error_message=null where id=? and status='RUNNING'"), any(UUID.class));
     }
 
@@ -132,7 +132,7 @@ class AutomationExecutionServiceTest {
         JdbcTemplate db=mock(JdbcTemplate.class);
         when(db.queryForList(eq(CLAIM_SQL))).thenReturn(List.of());
         service(db).retryPendingRuns();
-        verify(db).update(contains("where status='RUNNING' and claimed_at < now()-interval '10 minutes'"),any(Object[].class));
+        verify(db).update(contains("where status='RUNNING' and claimed_at < now()-interval '10 minutes'"));
         verify(db).queryForList(eq(CLAIM_SQL));
     }
 

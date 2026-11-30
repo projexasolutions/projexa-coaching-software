@@ -457,3 +457,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Additional finding/fix:** action user validation queried a nonexistent \`users.active\` column; the foundation schema uses \`users.status\`. The lookup now requires \`status='ACTIVE'\` and tenant ID.
 - **Regression tests:** completed-action skipping, retry scheduling/backoff, stale claim recovery/claim query, legacy WhatsApp terminal handling, and schema-aligned active-user lookup. Tests are committed but CI is pending; no local Maven/browser execution.
 - **Next:** verify CI and inspect retry recovery under PostgreSQL. WhatsApp M1 settings/provider and M2 dispatch remain blocked until the retry foundation passes CI.
+
+## Retry foundation CI correction (2026-11-30)
+
+- **CI run #524:** static and API jobs failed; web build passed. API compilation reported two missing closing parentheses in the ticket/task action guards. Static verification also found the service source's parenthesis imbalance. These were corrected.
+- **Review corrections:** reordered the PostgreSQL retry-claim subquery to place \`LIMIT\` before \`FOR UPDATE SKIP LOCKED\`; added tenant validation for follow-up assignees (invalid cross-tenant/inactive assignees become unassigned); adjusted regression assertions to avoid relying on JSON map key order and the wrong JDBC overload.
+- **Next verification:** CI for the correction commit is pending.

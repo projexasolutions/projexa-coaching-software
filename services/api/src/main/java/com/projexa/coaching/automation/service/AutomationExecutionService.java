@@ -307,6 +307,7 @@ public class AutomationExecutionService {
             db.update("update student_attendance_restrictions set active=false where tenant_id=? and student_id=?", tenant, student); return;
         }
         if (type.equals("CREATE_FOLLOW_UP") && lead != null && leadBelongsToTenant(tenant, lead)) {
+            if (assignee != null && !userBelongsToTenant(tenant, assignee)) assignee = null;
             db.update("insert into follow_ups(id,tenant_id,lead_id,assigned_user_id,due_at,status,notes) values(?,?,?,?,?,'PENDING',?)", UUID.randomUUID(), tenant, lead, assignee, LocalDateTime.now().plusDays(1), body); return;
         }
         if (type.equals("ASSIGN_LEAD") && lead != null && assignee != null && leadBelongsToTenant(tenant, lead) && userBelongsToTenant(tenant, assignee)) {
@@ -315,7 +316,7 @@ public class AutomationExecutionService {
         if (type.equals("MOVE_PIPELINE_STAGE") && lead != null && leadBelongsToTenant(tenant, lead)) {
             db.update("update leads set stage=?,updated_at=now() where id=? and tenant_id=?", String.valueOf(config.getOrDefault("stage", "FOLLOW_UP")), lead, tenant); return;
         }
-        if (type.equals("CREATE_TICKET") && (user == null || userBelongsToTenant(tenant, user)) && (assignee == null || userBelongsToTenant(tenant, assignee)) {
+        if (type.equals("CREATE_TICKET") && (user == null || userBelongsToTenant(tenant, user)) && (assignee == null || userBelongsToTenant(tenant, assignee))) {
             db.update("insert into tickets(id,tenant_id,created_by,assigned_to,subject,description,priority,status) values(?,?,?,?,?,?,?,?)", UUID.randomUUID(), tenant, user, assignee, title, body, String.valueOf(config.getOrDefault("priority", "NORMAL")), "OPEN"); return;
         }
         if (type.equals("ASSIGN_TICKET") && ticket != null && assignee != null && ticketBelongsToTenant(tenant, ticket) && userBelongsToTenant(tenant, assignee)) {
@@ -324,7 +325,7 @@ public class AutomationExecutionService {
         if (type.equals("ESCALATE_TICKET") && ticket != null && ticketBelongsToTenant(tenant, ticket)) {
             db.update("update tickets set priority='HIGH',status='ESCALATED',updated_at=now() where id=? and tenant_id=?", ticket, tenant); return;
         }
-        if (type.equals("ASSIGN_TASK") && (assignee == null || userBelongsToTenant(tenant, assignee)) && (student == null || studentBelongsToTenant(tenant, student)) && (lead == null || leadBelongsToTenant(tenant, lead)) {
+        if (type.equals("ASSIGN_TASK") && (assignee == null || userBelongsToTenant(tenant, assignee)) && (student == null || studentBelongsToTenant(tenant, student)) && (lead == null || leadBelongsToTenant(tenant, lead))) {
             db.update("insert into staff_tasks(id,tenant_id,assigned_to,student_id,lead_id,title,due_at,status) values(?,?,?,?,?,?,?,'OPEN')", UUID.randomUUID(), tenant, assignee, student, lead, title, LocalDateTime.now().plusDays(1)); return;
         }
     }
