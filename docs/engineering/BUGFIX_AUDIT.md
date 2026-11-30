@@ -600,3 +600,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - The settings UI now hides WhatsApp configuration and avoids calling the endpoint for sessions without `whatsapp.settings.manage`; API method-security remains the authoritative guard.
 - The Meta Graph API base URL is rejected unless it is HTTPS with a host and no embedded user-info, preventing configured credentials from being sent to an insecure base URL.
 - Added regression assertions for custom-role credential permission delegation rejection and insecure provider base URL rejection. CI verification is pending.
+
+
+## WhatsApp M1 hardening verification — 2026-11-30
+
+- **Verified CI:** run #574 passed static checks, API/PostgreSQL tests and web build after adding permission-aware UI visibility, HTTPS-only Graph API base URL validation, and custom-role permission delegation regression coverage.
+- **Version default review:** the settings UI default was updated to Graph API `v27.0` based on the Meta Graph API changelog currently listing v27.0 as latest. The version remains editable and must be checked against the app/account support before live use.
+- **Remaining external verification:** no live Meta account/token/connection was supplied or tested. M1 code and mock/provider foundation are verified; live integration remains blocked by external setup.
