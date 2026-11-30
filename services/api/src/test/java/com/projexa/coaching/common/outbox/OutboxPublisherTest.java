@@ -19,7 +19,7 @@ class OutboxPublisherTest {
     JdbcTemplate db = mock(JdbcTemplate.class);
     RabbitTemplate rabbit = mock(RabbitTemplate.class);
     when(db.queryForList(anyString())).thenReturn(List.of());
-    when(db.update(anyString(), any(Object.class))).thenReturn(0);
+    when(db.update(anyString(), any(Object[].class))).thenReturn(0);
 
     new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
 
@@ -44,7 +44,7 @@ class OutboxPublisherTest {
     event.put("event_type", "student.created");
     event.put("payload", Map.of("name", "Student"));
     when(db.queryForList(anyString())).thenReturn(List.of(event));
-    when(db.update(anyString(), any(Object.class))).thenReturn(0, 1, 1);
+    when(db.update(anyString(), any(Object[].class))).thenReturn(0, 1, 1);
     doAnswer(invocation -> {
       CorrelationData correlation = invocation.getArgument(3);
       correlation.getFuture().complete(new CorrelationData.Confirm(true, "ack"));
@@ -58,9 +58,9 @@ class OutboxPublisherTest {
     verify(db).queryForList(pollSql.capture());
     assertTrue(pollSql.getValue().contains("limit 10"));
     var sql = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(db, times(3)).update(sql.capture(), any(Object.class));
-    assertTrue(sql.getAllValues().get(1).contains("claimed_at=now()"));
-    assertTrue(sql.getAllValues().get(2).contains("status='PUBLISHED'"));
+    verify(db, times(3)).update(sql.capture(), any(Object[].class));
+    assertTrue(sql.getAllValues().get(1).contains("claim_token=?"));\n    assertTrue(sql.getAllValues().get(1).contains("claimed_at=now()"));
+    assertTrue(sql.getAllValues().get(2).contains("status='PUBLISHED'"));\n    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
   }
 
   @Test
@@ -76,7 +76,7 @@ class OutboxPublisherTest {
     event.put("event_type", "student.created");
     event.put("payload", Map.of("name", "Student"));
     when(db.queryForList(anyString())).thenReturn(List.of(event));
-    when(db.update(anyString(), any(Object.class))).thenReturn(0, 1);
+    when(db.update(anyString(), any(Object[].class))).thenReturn(0, 1, 1);
     doAnswer(invocation -> {
       CorrelationData correlation = invocation.getArgument(3);
       correlation.getFuture().complete(new CorrelationData.Confirm(false, "nack"));
@@ -86,10 +86,10 @@ class OutboxPublisherTest {
     new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
 
     var sql = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(db).update(sql.capture(), anyString(), eq(id));
-    assertTrue(sql.getValue().contains("power(2"));
+    verify(db, times(3)).update(sql.capture(), any(Object[].class));
+    assertTrue(sql.getAllValues().get(2).contains("power(2"));
     assertTrue(sql.getValue().contains("attempts>=5"));
-    assertTrue(sql.getValue().contains("claimed_at=null"));
+    assertTrue(sql.getAllValues().get(2).contains("claimed_at=null"));\n    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
     assertTrue(sql.getValue().contains("last_error"));
   }
 
