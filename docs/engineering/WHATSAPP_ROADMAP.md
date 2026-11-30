@@ -43,3 +43,8 @@ Tenant isolation; credential masking/encryption; invalid configuration; consent/
 ## Meta setup blocker
 
 Production integration requires a Meta Business account, WhatsApp Business Account, registered phone number, Cloud API app configuration, approved message templates where required, and credentials/webhook configuration. These are not present or verified. Build and test mock/provider interfaces until user-controlled setup is available; do not fabricate live integration evidence.
+
+
+## CI verification update — 2026-11-30
+
+The fail-closed placeholder guard and its regression test passed GitHub Actions runs #518 and #519. The roadmap/tracker updates passed #520 and #521. Each run completed static checks, API Maven/PostgreSQL tests, and frontend build successfully. This verifies the placeholder guard only; it does not verify live Meta integration or WhatsApp delivery.
