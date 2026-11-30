@@ -679,3 +679,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Added template manager UI for read/retry, provider sync, local pending registration, status, provider ID and status-check timestamp. Tests cover API cursor handling, provider errors, WABA validation, variable parsing, tenant-scoped upsert, disabled settings, unknown status and duplicate/invalid template cases.
 - Limitations: live Meta credentials and provider sync/approval were not exercised. Component-specific variable mapping and preview are not stored; the count is a bounded metadata estimate, not a dispatch-ready mapping. There is no outbound worker, dispatch-time policy check, webhook or delivery evidence.
 - **Next:** M2b durable worker/claim/retry/rate-limit/cancellation and dead-letter groundwork, gated by consent/template policy at dispatch time.
+
+
+## WhatsApp M3c — provider component metadata and preview (implementation cycle, 2026-11-30)
+
+- Added additive migration V46 to store bounded provider component JSON on tenant templates; existing rows remain nullable and are not backfilled. A database constraint limits the JSON array to 10 components and 16 KB.
+- Meta template sync now stores a sanitized allowlist of component type, format, text and button fields. Provider example payloads are deliberately excluded. Component slot keys are distinct per component: HEADER_1, BODY_1 and BUTTON_0_URL_1; repeated placeholders within the same component are counted once.
+- The template-manager panel now renders local text-only previews and variable-slot labels. It clearly marks previews as non-dispatchable and does not persist mapping values or enable sending.
+- Added API-client component-sanitization/slot tests and migration assertions for V46. CI verification is pending; live Meta sync is not exercised.

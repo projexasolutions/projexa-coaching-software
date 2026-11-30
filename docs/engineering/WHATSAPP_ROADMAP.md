@@ -214,3 +214,12 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 ## Next milestone — M2b dispatch worker groundwork
 
 Build durable asynchronous claiming with claim-token fencing, bounded retry/backoff, cancellation/tenant/rule disable checks, provider rate-limit handling, failure/dead-letter state and idempotency. The worker must decrypt payloads, reject legacy plaintext/missing-digest rows, and re-evaluate connected settings, current consent/revocation, approved template/language/variables immediately before sending. Do not send until these gates and tests are wired. Provider failure must not roll back domain transactions.
+
+
+## M3c — component metadata and preview (implementation cycle, 2026-11-30)
+
+- V46 adds nullable JSONB component metadata with bounded array/size checks; no existing rows are backfilled or deleted.
+- Template synchronization stores an allowlisted component representation and omits provider example data. Variable-slot discovery uses component-specific keys and deduplicates repeated placeholders within each component.
+- Template UI previews stored component text with sample values and lists slot keys. This is a preview scaffold only: variable mapping is not persisted, and no sender is available.
+- API-client tests and fresh-schema migration assertions were added. CI verification is pending.
+- **Next:** implement component-mapping persistence and then M2b worker only with dispatch-time policy revalidation, claim-token fencing, bounded retry/backoff, rate-limit handling, cancellation and dead-letter safety. Sending must remain disabled until the policy gate and supported component mapping are connected.

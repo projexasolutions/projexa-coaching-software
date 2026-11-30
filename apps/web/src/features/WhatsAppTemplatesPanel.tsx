@@ -1,7 +1,33 @@
 import {useEffect,useState} from 'react';
-import {Alert,Button,Card,CardContent,Chip,CircularProgress,MenuItem,Stack,TextField,Typography} from '@mui/material';
+import {Accordion,AccordionDetails,AccordionSummary,Alert,Button,Card,CardContent,Chip,CircularProgress,Divider,MenuItem,Stack,TextField,Typography} from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import {api} from '../services';
 import {useAuth} from './auth/authStore';
+
+const parseComponents=(raw:any):any[]=>{
+ try{const value=typeof raw==='string'?JSON.parse(raw):raw;return Array.isArray(value)?value:[]}catch{return []}
+};
+const slotsFor=(components:any[])=>{
+ const slots:string[]=[];
+ components.forEach((component:any)=>{
+  const type=String(component?.type||'').toUpperCase();
+  if((type==='BODY'||type==='HEADER')&&typeof component?.text==='string'){
+   const matches=component.text.match(/\\{\\{([1-9][0-9]{0,1})\\}\\}/g)||[];
+   [...new Set(matches.map((x:string)=>Number(x.slice(2,-2))))].forEach((n:number)=>slots.push(type+'_'+n));
+  }
+  if(type==='BUTTONS'&&Array.isArray(component?.buttons)){
+   component.buttons.forEach((button:any,index:number)=>{
+    if(String(button?.type||'').toUpperCase()==='URL'&&typeof button?.url==='string'){
+     const matches=button.url.match(/\\{\\{([1-9][0-9]{0,1})\\}\\}/g)||[];
+     [...new Set(matches.map((x:string)=>Number(x.slice(2,-2))))].forEach((n:number)=>slots.push('BUTTON_'+index+'_URL_'+n));
+    }
+   });
+  }
+ });
+ return slots;
+};
+const previewText=(text:string,type:string)=>text.replace(/\\{\\{([1-9][0-9]{0,1})\\}\\}/g,(_match:string,n:string)=>'['+type+'_'+n+': Sample value '+n+']');
+
 export default function WhatsAppTemplatesPanel(){
  const session=useAuth(x=>x.session);const access=Boolean(session?.permissions?.includes('whatsapp.templates.manage'));
  const [rows,setRows]=useState<any[]>([]);const [loading,setLoading]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [message,setMessage]=useState('');
@@ -16,9 +42,27 @@ export default function WhatsAppTemplatesPanel(){
   <Alert severity="info">Provider synchronization is read-only. Unknown provider states and unverified local templates remain fail-closed; this panel does not send messages.</Alert>
   {error&&<Alert severity="error">{error}<Button size="small" onClick={load}>Retry</Button></Alert>}{message&&<Alert severity="success">{message}</Alert>}
   <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" disabled={busy||loading} onClick={sync}>{busy?'Syncing…':'Sync from Meta'}</Button><Button variant="outlined" disabled={busy||loading} onClick={load}>Reload</Button></Stack>
-  {loading?<CircularProgress size={24}/>:rows.length===0?<Alert severity="info">No template metadata is registered yet.</Alert>:<Stack spacing={1}>{rows.map((r:any)=><Card key={r.id||r.template_name+'-'+r.template_language} variant="outlined"><CardContent><Stack spacing={0.5}><Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap"><Typography fontWeight={800}>{r.template_name}</Typography><Chip size="small" label={r.provider_status||'PENDING_SYNC'}/></Stack><Typography variant="body2">{r.template_language} · {r.category} · {r.expected_variable_count} variables</Typography><Typography variant="caption" color="text.secondary">Provider ID: {r.provider_template_id||'not synced'} · checked: {r.provider_status_checked_at||'not checked'}</Typography>{r.provider_status_reason&&<Typography variant="caption" color="text.secondary">{r.provider_status_reason}</Typography>}</Stack></CardContent></Card>)}</Stack>}
+  {loading?<CircularProgress size={24}/>:rows.length===0?<Alert severity="info">No template metadata is registered yet.</Alert>:<Stack spacing={1}>{rows.map((r:any)=>{
+   const components=parseComponents(r.components_json);const slots=slotsFor(components);
+   return <Card key={r.id||r.template_name+'-'+r.template_language} variant="outlined"><CardContent><Stack spacing={1}>
+    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap"><Typography fontWeight={800}>{r.template_name}</Typography><Chip size="small" label={r.provider_status||'PENDING_SYNC'}/></Stack>
+    <Typography variant="body2">{r.template_language} · {r.category} · {r.expected_variable_count} variable slots</Typography>
+    <Typography variant="caption" color="text.secondary">Provider ID: {r.provider_template_id||'not synced'} · checked: {r.provider_status_checked_at||'not checked'}</Typography>{r.provider_status_reason&&<Typography variant="caption" color="text.secondary">{r.provider_status_reason}</Typography>}
+    {components.length>0&&<Accordion disableGutters><AccordionSummary expandIcon={<ExpandMoreIcon/>}><Typography fontWeight={700}>Preview and variable slots</Typography></AccordionSummary><AccordionDetails><Stack spacing={1}>
+      <Alert severity="warning">Preview only. Slot mapping is not persisted and no dispatch is available.</Alert>
+      {slots.length===0&&<Typography variant="body2">This template has no supported dynamic slots.</Typography>}
+      {slots.map((slot:string)=><Chip key={slot} size="small" variant="outlined" label={slot+' → Sample value'}/>)}
+      <Divider/>
+      {components.map((component:any,index:number)=><Stack key={index} spacing={0.5}>
+       <Typography fontWeight={700}>{String(component.type||'COMPONENT').toUpperCase()}</Typography>
+       {typeof component.text==='string'&&<Typography variant="body2">{previewText(component.text,String(component.type||'').toUpperCase())}</Typography>}
+       {Array.isArray(component.buttons)&&component.buttons.map((button:any,bindex:number)=><Stack key={bindex} spacing={0.25}><Typography variant="body2">{button.text||button.type||'Button'}</Typography>{button.url&&<Typography variant="caption" sx={{overflowWrap:'anywhere'}}>{previewText(button.url,'BUTTON_'+bindex+'_URL')}</Typography>}</Stack>)}
+      </Stack>)}
+     </Stack></AccordionDetails></Accordion>}
+   </Stack></CardContent></Card>;
+  })}</Stack>}
   <Typography fontWeight={800}>Register metadata (optional)</Typography>
-  <Stack direction={{xs:'column',md:'row'}} spacing={1}><TextField label="Template name" value={form.templateName} onChange={e=>setForm((x:any)=>({...x,templateName:e.target.value}))} fullWidth/><TextField label="Language" value={form.language} onChange={e=>setForm((x:any)=>({...x,language:e.target.value}))} fullWidth/><TextField select label="Category" value={form.category} onChange={e=>setForm((x:any)=>({...x,category:e.target.value}))} fullWidth><MenuItem value="UTILITY">UTILITY</MenuItem><MenuItem value="MARKETING">MARKETING</MenuItem><MenuItem value="AUTHENTICATION">AUTHENTICATION</MenuItem></TextField><TextField type="number" label="Variables" value={form.expectedVariableCount} onChange={e=>setForm((x:any)=>({...x,expectedVariableCount:e.target.value}))} inputProps={{min:0,max:20}} fullWidth/></Stack>
+  <Stack direction={{xs:'column',md:'row'}} spacing={1}><TextField label="Template name" value={form.templateName} onChange={e=>setForm((x:any)=>({...x,templateName:e.target.value}))} fullWidth/><TextField label="Language" value={form.language} onChange={e=>setForm((x:any)=>({...x,language:e.target.value}))} fullWidth/><TextField select label="Category" value={form.category} onChange={e=>setForm((x:any)=>({...x,category:e.target.value}))} fullWidth><MenuItem value="UTILITY">UTILITY</MenuItem><MenuItem value="MARKETING">MARKETING</MenuItem><MenuItem value="AUTHENTICATION">AUTHENTICATION</MenuItem></TextField><TextField type="number" label="Variable slots" value={form.expectedVariableCount} onChange={e=>setForm((x:any)=>({...x,expectedVariableCount:e.target.value}))} inputProps={{min:0,max:20}} fullWidth/></Stack>
   <Button variant="outlined" disabled={busy||loading} onClick={register}>Register pending template</Button>
  </Stack></CardContent></Card>;
 }
