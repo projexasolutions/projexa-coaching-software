@@ -24,8 +24,8 @@ class PhaseOnePostgresMigrationTest {
 
         var result = flyway.migrate();
         assertTrue(result.success);
-        assertTrue(flyway.info().applied().length >= 44);
-        assertEquals("44", flyway.info().current().getVersion().getVersion());
+        assertTrue(flyway.info().applied().length >= 45);
+        assertEquals("45", flyway.info().current().getVersion().getVersion());
 
         try (var connection = DriverManager.getConnection(url, username, password);
              var statement = connection.createStatement()) {
@@ -56,6 +56,11 @@ class PhaseOnePostgresMigrationTest {
             assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='whatsapp_messages' and column_name='parameters_ciphertext')"));
             assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='whatsapp_messages' and column_name='parameters_digest')"));
             assertTrue(exists(statement, "select exists(select 1 from pg_constraint where conname='chk_whatsapp_parameters_pair_strict')"));
+            assertTrue(exists(statement, "select exists(select 1 from information_schema.tables where table_schema='public' and table_name='whatsapp_templates')"));
+            assertTrue(exists(statement, "select exists(select 1 from information_schema.tables where table_schema='public' and table_name='whatsapp_consents')"));
+            assertTrue(exists(statement, "select exists(select 1 from information_schema.tables where table_schema='public' and table_name='whatsapp_consent_events')"));
+            assertTrue(exists(statement, "select exists(select 1 from permissions where code='whatsapp.templates.manage')"));
+            assertTrue(exists(statement, "select exists(select 1 from permissions where code='whatsapp.consent.manage')"));
         }
     }
 
