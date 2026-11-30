@@ -112,4 +112,3 @@ class OutboxPublisherTest {
     assertTrue(sql.getValue().contains("claimed_at=null"));
   }
 }
-}
