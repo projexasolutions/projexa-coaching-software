@@ -21,7 +21,9 @@ public class AutomationExecutionService {
 
  public void executeEvent(UUID tenant,String eventType,String eventId,Object payload){
    List<Map<String,Object>> rules=db.queryForList("select id,name,cooldown_seconds,max_depth from automation_rules where tenant_id=? and active=true and trigger_event=?",tenant,eventType);
-   int depth=eventDepth(payload);
+   OptionalInt parsedDepth=eventDepth(payload);
+   if(parsedDepth.isEmpty()||parsedDepth.getAsInt()>=100)return;
+   int depth=parsedDepth.getAsInt();
    for(Map<String,Object> rule:rules){
      UUID ruleId=(UUID)rule.get("id");
      int maxDepth=rule.get("max_depth")==null?0:((Number)rule.get("max_depth")).intValue();
@@ -42,9 +44,38 @@ public class AutomationExecutionService {
    }
  }
 
- private int eventDepth(Object payload){
-  if(payload instanceof Map<?,?> m){Object d=m.get("_automationDepth");try{return d==null?0:Math.max(0,Math.min(100,Integer.parseInt(String.valueOf(d))));}catch(Exception ignored){return 100;}}
-  return 0;
+ private OptionalInt eventDepth(Object payload){
+  if(payload instanceof Map<?,?> m){
+   Object d=m.get("_automationDepth");
+   if(d==null)return OptionalInt.of(0);
+   try{
+    int depth=Integer.parseInt(String.valueOf(d));
+    return depth>=0&&depth<100?OptionalInt.of(depth):OptionalInt.empty();
+   }catch(Exception ignored){return OptionalInt.empty();}
+  }
+  return OptionalInt.of(0);
+ }
+ public Map<String,Object> previewRule(UUID tenant,UUID ruleId,Object payload){
+  List<Map<String,Object>> ruleRows=db.queryForList("select id,name,trigger_event,active,cooldown_seconds,max_depth from automation_rules where id=? and tenant_id=?",ruleId,tenant);
+  if(ruleRows.isEmpty())throw new IllegalArgumentException("Automation rule not found");
+  Map<String,Object> rule=ruleRows.get(0);
+  boolean active=Boolean.TRUE.equals(rule.get("active"));
+  int maxDepth=rule.get("max_depth")==null?0:((Number)rule.get("max_depth")).intValue();
+  OptionalInt parsedDepth=eventDepth(payload);
+  boolean depthAllowed=parsedDepth.isPresent()&&parsedDepth.getAsInt()<100&&(maxDepth<=0||parsedDepth.getAsInt()<maxDepth);
+  List<Map<String,Object>> conditions=db.queryForList("select field_name,operator,comparison_value from automation_conditions where rule_id=? order by group_no",ruleId);
+  boolean conditionsMatched=matches(conditions,payload);
+  boolean cooling=active&&cooldownActive(tenant,ruleId);
+  List<Map<String,Object>> actions=db.queryForList("select action_type,action_config from automation_actions where rule_id=? order by action_order",ruleId);
+  List<String> actionTypes=actions.stream().map(a->String.valueOf(a.get("action_type"))).toList();
+  boolean wouldExecute=active&&depthAllowed&&!cooling&&conditionsMatched;
+  String reason=!active?"Rule is inactive":!depthAllowed?"Recursion depth is invalid or limit reached":cooling?"Rule cooldown is active":!conditionsMatched?"Conditions do not match":"Ready";
+  Map<String,Object> result=new LinkedHashMap<>();
+  result.put("ruleId",ruleId);result.put("name",rule.get("name"));result.put("triggerEvent",rule.get("trigger_event"));
+  result.put("active",active);result.put("conditionsMatched",conditionsMatched);result.put("depthAllowed",depthAllowed);
+  result.put("cooldownActive",cooling);result.put("wouldExecute",wouldExecute);result.put("reason",reason);
+  result.put("actionTypes",actionTypes);result.put("mode","DRY_RUN");
+  return result;
  }
  private boolean cooldownActive(UUID tenant,UUID rule){Integer seconds=db.queryForObject("select coalesce(cooldown_seconds,0) from automation_rules where tenant_id=? and id=?",Integer.class,tenant,rule);if(seconds==null||seconds<=0)return false;Integer count=db.queryForObject("select count(*) from automation_runs where tenant_id=? and rule_id=? and status='SUCCESS' and started_at>?",Integer.class,tenant,rule,LocalDateTime.now().minusSeconds(seconds));return count!=null&&count>0;}
  private boolean matches(List<Map<String,Object>> cs,Object payload){
