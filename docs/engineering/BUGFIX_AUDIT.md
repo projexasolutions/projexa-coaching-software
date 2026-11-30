@@ -668,3 +668,14 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Added template-manager UI for loading/retry, read-only sync, registration of local pending metadata, provider status and sync timestamps. UI build verification is pending CI.
 - Tests added for API cursor pagination, provider error handling, template status/variable parsing, tenant sync, disabled tenant and invalid/duplicate templates. CI verification pending.
 - Limitations: live Meta credentials/provider template approval were not exercised; no sending worker or dispatch-policy integration exists; template content/preview and variable-component mapping are not persisted.
+
+
+## WhatsApp M3b — provider template synchronization verified (2026-11-30)
+
+- CI [#602](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46465641310) passed static source checks, the web build and API Maven tests against PostgreSQL 17. The API suite reported **187 tests, 0 failures/errors**.
+- The read-only Meta template-list client uses the configured WABA ID, encrypted access token and Graph API version, with 10-second request timeout, cursor pagination capped at five pages/500 templates and sanitized provider failures. Exceeding the pagination bound fails before any local upsert, avoiding partial sync.
+- Tenant-scoped `POST /api/v1/whatsapp/templates/sync` requires `whatsapp.templates.manage`, enabled/CONNECTED settings, and decrypts the token only server-side. Provider metadata is upserted by tenant/name/language; no records are deleted.
+- APPROVED, REJECTED and PAUSED map to their local statuses; unknown states remain `PENDING_SYNC`. Invalid identifiers/category/language, duplicate template keys and over-20-variable templates are skipped. Placeholder counts are imported from component text/URL fields.
+- Added template manager UI for read/retry, provider sync, local pending registration, status, provider ID and status-check timestamp. Tests cover API cursor handling, provider errors, WABA validation, variable parsing, tenant-scoped upsert, disabled settings, unknown status and duplicate/invalid template cases.
+- Limitations: live Meta credentials and provider sync/approval were not exercised. Component-specific variable mapping and preview are not stored; the count is a bounded metadata estimate, not a dispatch-ready mapping. There is no outbound worker, dispatch-time policy check, webhook or delivery evidence.
+- **Next:** M2b durable worker/claim/retry/rate-limit/cancellation and dead-letter groundwork, gated by consent/template policy at dispatch time.

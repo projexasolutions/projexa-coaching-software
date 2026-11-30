@@ -18,7 +18,7 @@
 |---|---|---|
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
 | M1 tenant WhatsApp settings + Meta provider foundation | **Verified in CI #572/#574; live Meta verification external** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
-| M2 outbound queue/dispatch | **In progress (M2a persistence verified; dispatcher not started)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
+| M2 outbound queue/dispatch | **In progress (M2a persistence + M3 policy scaffold verified; M2b worker not started)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
 | M3 templates + consent | **M3a verified in CI #597; provider sync/UI/dispatch not started** | Tenant templates, approved status/language/category, variable validation/preview, opt-in timestamp/source, opt-out and dispatch-time consent recheck |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
 | M5 automation action | **Blocked** | Add `SEND_WHATSAPP_TEMPLATE` only after run/action ledger and retry recovery are verified; explicitly dispatch before generic `SEND_*` handling |
@@ -201,3 +201,16 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Template status mapping accepts APPROVED, REJECTED and PAUSED. Pending/unknown provider statuses map to PENDING_SYNC. Unsupported category, invalid identifiers/language or variable count over 20 are skipped. Variables are counted from text and URL placeholders in component fields; component-level variable mapping/preview is not persisted.
 - Added UI sync/register/list states and regression tests for pagination, invalid WABA ID, provider error, tenant sync, disabled tenant, status mapping, variable bounds and duplicate templates. CI verification pending.
 - Live Meta credentials, account approval and provider sync remain unverified. This milestone is read-only template synchronization, not message delivery. Dispatch policy revalidation, consent checks at send time, webhook verification and queue worker are still required.
+
+
+## M3b provider template synchronization — CI verified (2026-11-30)
+
+- GitHub Actions [#602](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46465641310) passed static checks, API Maven/PostgreSQL 17 tests (187 tests, 0 failures/errors) and frontend build.
+- Meta template listing is read-only, bounded to five pages of 100 templates, cursor-encoded, timeout-limited and failure-sanitized. Incomplete syncs fail without upserting partial provider data.
+- Tenant-scoped sync endpoint requires the integration enabled and CONNECTED, uses server-side decrypted credentials and `whatsapp.templates.manage`, and upserts by tenant/name/language without deletion. Provider status unknown to the mapper remains `PENDING_SYNC`; unsupported/duplicate/over-limit records are skipped.
+- The UI lists synced metadata/status, allows provider synchronization and registration of local pending metadata, and displays loading/retry/error states. Provider approval cannot be manually asserted.
+- Component-specific mapping/preview, live Meta sync, dispatch-time consent recheck, worker, webhooks and message delivery remain unverified/incomplete.
+
+## Next milestone — M2b dispatch worker groundwork
+
+Build durable asynchronous claiming with claim-token fencing, bounded retry/backoff, cancellation/tenant/rule disable checks, provider rate-limit handling, failure/dead-letter state and idempotency. The worker must decrypt payloads, reject legacy plaintext/missing-digest rows, and re-evaluate connected settings, current consent/revocation, approved template/language/variables immediately before sending. Do not send until these gates and tests are wired. Provider failure must not roll back domain transactions.
