@@ -31,6 +31,16 @@ class WhatsAppDispatchPolicyServiceTest {
         when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(settings())).thenReturn(List.of(template("APPROVED",1))).thenReturn(List.of());
         var missing=service.evaluate(tenant,"+919876543210","fee_reminder","en",Map.of("name","Asha"));assertEquals("CONSENT_NOT_FOUND",missing.reasonCode());
     }
+    @Test void consentFingerprintAndLookupRemainTenantScoped(){
+        UUID otherTenant=UUID.randomUUID();
+        when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(settings())).thenReturn(List.of(template("APPROVED",1))).thenReturn(List.of());
+        var decision=service.evaluate(otherTenant,"+919876543210","fee_reminder","en",Map.of("name","Asha"));
+        assertEquals("CONSENT_NOT_FOUND",decision.reasonCode());
+        ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+        verify(db,times(3)).queryForList(anyString(),args.capture());
+        assertEquals(otherTenant,args.getAllValues().get(2)[0]);
+        assertNotEquals(cipher.fingerprint(tenant,"+919876543210"),cipher.fingerprint(otherTenant,"+919876543210"));
+    }
     @Test void invalidRecipientFailsBeforeDatabaseAccess(){
         var decision=service.evaluate(tenant,"not-a-number","fee_reminder","en",Map.of());assertEquals("INVALID_RECIPIENT",decision.reasonCode());verify(db,never()).queryForList(anyString(),any(Object[].class));
     }
