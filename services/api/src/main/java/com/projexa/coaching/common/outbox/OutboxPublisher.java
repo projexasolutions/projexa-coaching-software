@@ -50,9 +50,10 @@ public class OutboxPublisher {
 
     for (Map<String,Object> e : events) {
       UUID id = (UUID)e.get("id");
+      UUID claimToken = UUID.randomUUID();
       int claimed = db.update(
-        "update outbox_events set status='PUBLISHING',attempts=attempts+1,claimed_at=now(),last_error=null,updated_at=now() " +
-        "where id=? and status='PENDING' and attempts<5", id);
+        "update outbox_events set status='PUBLISHING',claim_token=?,attempts=attempts+1,claimed_at=now(),last_error=null,updated_at=now() " +
+        "where id=? and status='PENDING' and attempts<5", claimToken, id);
       if (claimed != 1) continue;
 
       try {
@@ -74,16 +75,16 @@ public class OutboxPublisher {
         CorrelationData.Confirm confirm = correlation.getFuture().get(publisherConfirmTimeoutMillis, TimeUnit.MILLISECONDS);
         if (!confirm.isAck()) throw new IllegalStateException("RabbitMQ publisher confirm was negative");
         if (correlation.getReturned() != null) throw new IllegalStateException("RabbitMQ returned the event as unroutable");
-        db.update("update outbox_events set status='PUBLISHED',published_at=now(),claimed_at=null,last_error=null,updated_at=now() " +
-                 "where id=? and status='PUBLISHING'", id);
+        db.update("update outbox_events set status='PUBLISHED',published_at=now(),claimed_at=null,claim_token=null,last_error=null,updated_at=now() " +
+                 "where id=? and status='PUBLISHING' and claim_token=?", id, claimToken);
       } catch (Exception ex) {
         String errorType = ex.getClass().getSimpleName();
         try {
           db.update(
             "update outbox_events set status=case when attempts>=5 then 'FAILED' else 'PENDING' end," +
             "available_at=case when attempts>=5 then now() else now()+(LEAST(300,30*power(2,attempts-1))*interval '1 second') end," +
-            "claimed_at=null,last_error=left(?,1000),updated_at=now() where id=? and status='PUBLISHING'",
-            errorType, id);
+            "claimed_at=null,claim_token=null,last_error=left(?,1000),updated_at=now() where id=? and status='PUBLISHING' and claim_token=?",
+            errorType, id, claimToken);
         } catch (Exception updateFailure) {
           log.error("Could not persist outbox failure state for event {} ({}); claim lease will recover it", id, errorType);
         }
@@ -96,7 +97,7 @@ public class OutboxPublisher {
     db.update(
       "update outbox_events set status=case when attempts>=5 then 'FAILED' else 'PENDING' end," +
       "available_at=case when attempts>=5 then available_at else now() end," +
-      "claimed_at=null,last_error=case when attempts>=5 then 'Claim lease expired at retry limit' else 'Claim lease expired; retry scheduled' end," +
+      "claimed_at=null,claim_token=null,last_error=case when attempts>=5 then 'Claim lease expired at retry limit' else 'Claim lease expired; retry scheduled' end," +
       "updated_at=now() where status='PUBLISHING' and (claimed_at is null or claimed_at < now()-(? * interval '1 millisecond'))",
       claimLeaseMillis);
   }
