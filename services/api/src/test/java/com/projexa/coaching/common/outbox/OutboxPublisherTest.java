@@ -54,6 +54,9 @@ class OutboxPublisherTest {
     new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
 
     verify(rabbit).convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"), any(Object.class), any(CorrelationData.class));
+    var pollSql = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(db).queryForList(pollSql.capture());
+    assertTrue(pollSql.getValue().contains("limit 10"));
     var sql = org.mockito.ArgumentCaptor.forClass(String.class);
     verify(db, times(3)).update(sql.capture(), any(Object.class));
     assertTrue(sql.getAllValues().get(1).contains("claimed_at=now()"));
