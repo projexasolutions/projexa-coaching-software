@@ -111,3 +111,11 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Mock regression and PostgreSQL migration assertions were added. CI verification is pending; no live stalled multi-process test has been run.
 - Outbox duplicate publication after an external publish succeeds but state persistence loses its lease remains possible; downstream consumers must deduplicate by event ID. Rolling deployments must drain older publisher/executor instances before relying on fencing.
 - M1 tenant WhatsApp settings and Meta provider scaffolding remain not started. Provider calls must use their own durable idempotency/cancellation/consent/template checks and remain asynchronous.
+
+
+## Worker claim-token fencing — CI verified (2026-11-30)
+
+- GitHub Actions run #567 [passed](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46422141080): static/migration checks, API Maven tests against PostgreSQL 17 (156 tests), and frontend build.
+- V40 and both claim-token columns were verified by the PostgreSQL migration test. Mock regression confirms an automation action aborts before database side effects when the current claim token differs; outbox unit assertions verify token-fenced state updates.
+- No live two-process stalled-worker/barrier test has been run. Outbox duplicate delivery remains possible after a successful publish followed by loss of claim before persistence; consumer event-ID deduplication is required.
+- The claim-fencing prerequisite is verified for this code revision. WhatsApp M1 settings/provider foundation remains **not started**; M2–M7 and live Meta integration/delivery remain not started or blocked by external setup.
