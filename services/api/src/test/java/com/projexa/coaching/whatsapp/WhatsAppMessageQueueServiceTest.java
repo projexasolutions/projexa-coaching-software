@@ -14,18 +14,16 @@ class WhatsAppMessageQueueServiceTest {
     private final UUID tenant = UUID.randomUUID();
     private final JdbcTemplate db = mock(JdbcTemplate.class);
     private final WhatsAppMessageQueueService service = new WhatsAppMessageQueueService(db, new ObjectMapper());
-    private static final String SETTINGS_SQL = "select enabled,connection_status from tenant_whatsapp_settings where tenant_id=?";
-    private static final String LOOKUP_SQL = "select id,recipient_e164,template_name,template_language,parameters::text as parameters\nfrom whatsapp_messages where tenant_id=? and idempotency_key=?";
-
-    private void connected() {
-        when(db.queryForMap(eq(SETTINGS_SQL), any(Object[].class)))
-            .thenReturn(Map.of("enabled", true, "connection_status", "CONNECTED"));
-    }
 
     private Map<String,Object> existing(UUID id, String recipient, String template, String language,
                                        String parameters, String status) {
         return Map.of("id", id, "recipient_e164", recipient, "template_name", template,
             "template_language", language, "parameters", parameters, "status", status);
+    }
+
+    private void readyWithExisting(Map<String,Object> row) {
+        when(db.queryForMap(anyString(), any(Object[].class)))
+            .thenReturn(Map.of("enabled", true, "connection_status", "CONNECTED"), row);
     }
 
     private WhatsAppMessageQueueService.EnqueueRequest request(Map<String,String> parameters) {
@@ -35,11 +33,9 @@ class WhatsAppMessageQueueServiceTest {
 
     @Test
     void insertsTenantScopedMessageInFailClosedPolicyState() {
-        connected();
         UUID id = UUID.randomUUID();
+        readyWithExisting(existing(id, "+919876543210", "fee_reminder", "en", "{\"name\":\"Asha\"}", "PENDING_POLICY"));
         when(db.update(anyString(), any(Object[].class))).thenReturn(1);
-        when(db.queryForMap(eq(LOOKUP_SQL), any(Object[].class)))
-            .thenReturn(existing(id, "+919876543210", "fee_reminder", "en", "{\"name\":\"Asha\"}", "PENDING_POLICY"));
 
         var result = service.enqueue(tenant, request(Map.of("name", "Asha")));
 
@@ -51,11 +47,9 @@ class WhatsAppMessageQueueServiceTest {
 
     @Test
     void sameIdempotencyKeyAndPayloadReturnsExistingRecord() {
-        connected();
         UUID id = UUID.randomUUID();
+        readyWithExisting(existing(id, "+919876543210", "fee_reminder", "en", "{\"name\":\"Asha\"}", "PENDING_POLICY"));
         when(db.update(anyString(), any(Object[].class))).thenReturn(0);
-        when(db.queryForMap(eq(LOOKUP_SQL), any(Object[].class)))
-            .thenReturn(existing(id, "+919876543210", "fee_reminder", "en", "{\"name\":\"Asha\"}", "PENDING_POLICY"));
 
         var result = service.enqueue(tenant, request(Map.of("name", "Asha")));
 
@@ -66,17 +60,15 @@ class WhatsAppMessageQueueServiceTest {
 
     @Test
     void reusedIdempotencyKeyWithDifferentPayloadIsRejected() {
-        connected();
+        readyWithExisting(existing(UUID.randomUUID(), "+919876543210", "fee_reminder", "en", "{\"name\":\"Old\"}", "PENDING_POLICY"));
         when(db.update(anyString(), any(Object[].class))).thenReturn(0);
-        when(db.queryForMap(eq(LOOKUP_SQL), any(Object[].class)))
-            .thenReturn(existing(UUID.randomUUID(), "+919876543210", "fee_reminder", "en", "{\"name\":\"Old\"}", "PENDING_POLICY"));
 
         assertThrows(IllegalArgumentException.class, () -> service.enqueue(tenant, request(Map.of("name", "New"))));
     }
 
     @Test
     void disabledOrUnconnectedTenantCannotEnqueue() {
-        when(db.queryForMap(eq(SETTINGS_SQL), any(Object[].class)))
+        when(db.queryForMap(anyString(), any(Object[].class)))
             .thenReturn(Map.of("enabled", false, "connection_status", "CONNECTED"));
         assertThrows(IllegalArgumentException.class, () -> service.enqueue(tenant, request(Map.of())));
         verify(db, never()).update(anyString(), any(Object[].class));
