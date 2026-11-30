@@ -20,6 +20,7 @@ class JdbcDomainEventPublisherTest {
     UUID id=UUID.randomUUID(),tenant=UUID.randomUUID(),aggregate=UUID.randomUUID();
     DomainEvent event=new DomainEvent(id.toString(),tenant,"PAYMENT","finance.payment.confirmed",aggregate,Map.of("amount",125.50,"studentId","student"));
     JdbcDomainEventPublisher publisher=new JdbcDomainEventPublisher(db,mapper);
+    when(db.update(anyString(),any(Object[].class))).thenReturn(1);
 
     publisher.publish(event);
 
