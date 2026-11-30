@@ -414,3 +414,15 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 
 - **Test-source correction:** the two new regression methods were initially appended after the test class closing brace; source inspection caught this before CI. They are now placed inside the class and the final class brace restored. CI remains unconfirmed.
+
+
+## Automation Center — rule creation integrity (2026-11-30)
+
+- **Whole-module checklist recheck:** controller route/method authorization (`automation.manage`); tenant-scoped list, activation and preview; rule parent/condition/action schema; runtime trigger, cooldown and depth checks; action type/operator handling; frontend create/list/activation and loading/error/empty/retry states; verification and retry limitations.
+- **Finding — partial rule writes:** `POST /api/v1/automations` wrote the parent rule and then conditions/actions using separate JDBC calls without a transaction. If a later child insert failed (including JSONB configuration failure), earlier writes could persist as a partial rule.
+- **Finding — request validation gaps:** unknown condition operators and action types could be persisted, and action configuration was passed directly to JSONB. Blank values and null list items could also fail late during writes.
+- **Fix:** creation is now `@Transactional`; validation/normalization is completed before any insert. Names and trigger events are trimmed and bounded, condition/action counts are capped, condition operators and action types are validated against their enums, fields are bounded, and action configuration is normalized to a JSON object (blank/null config defaults to `{}`). The parent remains inactive at creation. No migration was required.
+- **Regression tests:** transaction annotation presence; rule/condition/action insert order and tenant argument; normalized parent values and ordered action config; invalid operator, action type and malformed config rejected before writes.
+- **Verification:** GitHub Actions run #516 on commit `2467c367b51c74fc6b743ed98293424cbf2b4e23` passed all three jobs (static/migration checks, API Maven tests with PostgreSQL service, and frontend production build). [Run #516](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46361459440). Unit tests verify the transaction annotation and write ordering, but a direct database rollback reproduction for a forced child-insert failure was not added in this cycle.
+- **Coverage limitations:** UI remains a basic rule list/create/activate view; it does not yet edit condition/action groups or expose execution history. Provider delivery, live browser interaction and rule-retry behavior were not verified.
+- **Next:** design persisted payload/run claim and action-level ledger with bounded retry; do not re-execute completed side effects. This is still a prerequisite before WhatsApp action dispatch.
