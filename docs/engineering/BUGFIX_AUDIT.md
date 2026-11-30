@@ -803,3 +803,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Commits:** controller `334bddd901c1b419d44a6fced5f14546790d6f07`; test `9de78734d7320103ba1c40ce3d4b0b838a0e8d26`.
 - **Verification:** source and migration review completed; API/PostgreSQL CI verification for the correction is pending. No live browser, multi-tenant runtime, outbox replay or concurrent-session test was performed. The session-slot unique index and batch/resource lock are source-reviewed; their concurrency behavior is not independently runtime-verified here.
 - **Limitations/next:** direct SQL in the controller remains the current architecture (no separate repository/service layer was found in the attendance package). Continue with CI verification and runtime/integration coverage for cross-tenant isolation, session close/replay, capacity/eligibility races and fee restriction policy before considering the module fully runtime-verified.
+
+
+## M3d test-overload correction — fixed JDBC array/types query (2026-12-01)
+
+- CI #651 again failed the API job on the mapping-save test's tenant-scoped not-found guard. The test stubs continued to mismatch the varargs query invocation shape; repeated matcher-only corrections were not reliable.
+- **Conservative correction:** the mapping lookup now uses JdbcTemplate's fixed `queryForList(String,Object[],int[])` overload with an explicit two-element UUID parameter array and `Types.OTHER` for both UUIDs. This avoids varargs ambiguity while retaining the tenant/id SQL predicate. No schema or data changes.
+- The mapping regression helper now stubs that fixed overload, and the positive test captures/asserts both exact UUID arguments and SQL types before checking the update tenant/template predicates. Negative-slot and tenant-not-found cases use the same fixed query stub.
+- **Commits:** service `1068c18b2c74fc18069c5e053d4bd0b1916566e7`; test `6a9501e3b2bfcef3547f18aff938a00506e220bb`.
+- **Verification:** pending CI on this correction. #651's static and web jobs passed, but its API suite failed on the previous varargs path. M3d remains unverified until API tests, fresh PostgreSQL V47 and static/web checks pass on the new commits; M2b and live sending remain gated.
