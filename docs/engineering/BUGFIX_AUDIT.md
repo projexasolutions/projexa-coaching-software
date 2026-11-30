@@ -380,3 +380,14 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Fix:** added loading and empty states, retry action, name/event length limits, create-in-progress guard, and activation update guard. Successful reload clears prior errors.
 - **Verification limitation:** the web package has no configured unit-test script/framework. Source-level change is committed and CI TypeScript/Vite build is the available verification; no browser interaction test was run.
 - **Next:** expand the rule builder to conditions/actions and, before adding WhatsApp actions, implement run/action idempotency and retry policy for the existing AutomationExecutionService. Failed runs currently remain terminal under the unique tenant/rule/event constraint.
+
+
+## Automation Engine — condition evaluator correctness (2026-11-30)
+
+- **Finding:** the standalone `AutomationEngine.evaluate` helper used lexicographic string comparison for numeric operators, so values such as `100` and `20` could be ordered incorrectly. The helper also did not implement the existing `IN`, `NOT_IN`, and `BETWEEN` operators present in the enum, despite the event-service evaluator supporting these operators.
+- **Fix:** numeric operators now parse finite numeric values and fail closed on malformed inputs; `BETWEEN` validates two ordered bounds and is inclusive; `IN`/`NOT_IN` compare exact trimmed comma-delimited values. Equality and text operators retain their existing semantics.
+- **Regression tests:** numeric string ordering, all four numeric comparisons, inclusive/invalid BETWEEN bounds, IN/NOT_IN exact matching, and invalid numeric inputs.
+- **Commits:** `ed869f4d` (evaluator); `53c595ea` (regression tests).
+- **Verification:** source and test committed to the audit branch. CI for the evaluator commits has not yet been retrieved/confirmed; no local Maven execution was performed.
+- **Reverification:** documentation run #499 (commit `9b03d93d`) was checked and all three jobs (static, API/PostgreSQL tests, web build) passed. This run predates the evaluator change and does not verify it.
+- **Next:** verify the evaluator commit in CI; continue the action-level execution/idempotency design. Failed automation runs remain non-retryable automatically until the payload persistence, bounded run-claim, and action ledger design is implemented and tested.
