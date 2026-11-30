@@ -63,3 +63,13 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - GitHub Actions [#527](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46375619871) verified the retry foundation revision across static checks, API/PostgreSQL tests, and frontend build.
 - Follow-up source audit found snapshot-decoding fail-open behavior. Strict snapshot shape validation and per-claimed-run error isolation are being added; this follow-up is pending CI.
 - WhatsApp M1/M2 remain unimplemented; retry verification alone does not authorize provider dispatch. Consent, provider security, idempotency for non-database side effects, and integration tests are still exit criteria.
+
+
+## Automation retry and dispatch audit update — 2026-11-30
+
+- Snapshot validation/batch isolation is verified in CI #532.
+- Fail-closed handling of unimplemented automation action types is verified in CI #533–#535.
+- Transient database failure during tenant-scoped rule-active lookup is verified in CI #536–#538; missing-rule cancellation is distinct from retryable data-access errors.
+- Retry foundation is now CI-verified through V39, bounded attempts, action ledger, stale-claim recovery, strict snapshots, per-run batch isolation, unsupported-action failure, and transient rule-state retry handling.
+- The 10-minute stale-claim lease has no heartbeat. Do not add provider/network work to synchronous rule action processing; WhatsApp dispatch must be durable asynchronous outbox/queue work and revalidate tenant/rule enablement, consent, recipient, template approval, balance/event state, and provider idempotency before sending.
+- M1 settings/provider scaffolding remains **not started**; M2 dispatch, template/consent, webhooks, UI and live Meta verification remain not started. No credential, approval or delivery evidence is fabricated.
