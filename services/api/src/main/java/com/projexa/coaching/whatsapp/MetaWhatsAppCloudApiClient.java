@@ -14,7 +14,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
  public MetaWhatsAppCloudApiClient(@Value("${app.whatsapp.graph-base-url:https://graph.facebook.com}") String base){
   this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),new ObjectMapper(),base);
  }
- MetaWhatsAppCloudApiClient(HttpClient http,ObjectMapper mapper,String base){this.http=http;this.mapper=mapper;this.graphBaseUrl=base;}
+ MetaWhatsAppCloudApiClient(HttpClient http,ObjectMapper mapper,String base){URI parsed=URI.create(base);if(!"https".equalsIgnoreCase(parsed.getScheme())||parsed.getHost()==null||parsed.getUserInfo()!=null)throw new IllegalArgumentException("Meta Graph API base URL must be HTTPS.");this.http=http;this.mapper=mapper;this.graphBaseUrl=base;}
  public ConnectionResult testConnection(String phoneId,String token,String version){
   try{URI uri=URI.create(graphBaseUrl.replaceAll("/+$","")+"/"+version+"/"+phoneId+"?fields=id,display_phone_number,verified_name");
    HttpRequest request=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).header("Accept","application/json").GET().build();

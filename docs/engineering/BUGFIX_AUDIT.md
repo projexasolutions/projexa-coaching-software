@@ -593,3 +593,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Earlier CI correction:** #570/#571 failed test compilation (missing Mockito captor imports) and web TypeScript typing. Commit `9e0224c` fixed both; #572 verifies the corrected revision.
 - **Limitations:** no live Meta credentials, account registration, API-version support confirmation, live connection, or message delivery. No outbound queue, templates, consent, webhooks, or automation action is implemented. M1 does not enable provider sending.
 - **Next:** M2 outbound dispatch requires durable message/idempotency records, queue recovery, tenant/rule disable checks, cancellation and dispatch-time consent/template/recipient/balance revalidation; M3 consent/template work must precede sending.
+
+
+## M1 access/UI hardening follow-up — 2026-11-30
+
+- The settings UI now hides WhatsApp configuration and avoids calling the endpoint for sessions without `whatsapp.settings.manage`; API method-security remains the authoritative guard.
+- The Meta Graph API base URL is rejected unless it is HTTPS with a host and no embedded user-info, preventing configured credentials from being sent to an insecure base URL.
+- Added regression assertions for custom-role credential permission delegation rejection and insecure provider base URL rejection. CI verification is pending.

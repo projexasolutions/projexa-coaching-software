@@ -1,8 +1,11 @@
 import {useEffect,useState} from 'react';
 import {Alert,Button,Card,CardContent,Stack,Switch,TextField,Typography,CircularProgress} from '@mui/material';
 import {api} from '../services';
+import {useAuth} from './auth/authStore';
 
 export default function SettingsPage(){
+ const session=useAuth(x=>x.session);
+ const wAccess=Boolean(session?.permissions?.includes('whatsapp.settings.manage'));
  const [s,setS]=useState<any>({});
  const [e,setE]=useState('');
  const [ok,setOk]=useState(false);
@@ -14,7 +17,7 @@ export default function SettingsPage(){
  const [wTestBusy,setWTestBusy]=useState(false);
  const [wDirty,setWDirty]=useState(false);
  const loadWhatsApp=async()=>{setWLoading(true);setWError('');try{const r=await api.get('/whatsapp/settings');setW(r?.data?.data??r?.data??{graphApiVersion:'v23.0'});setWDirty(false)}catch(x:any){setWError(x?.response?.data?.message||'Unable to load WhatsApp settings')}finally{setWLoading(false)}};
- useEffect(()=>{api.get('/settings').then(r=>setS(r?.data?.data??r?.data??{})).catch((x:any)=>setE(x?.response?.data?.message||'Unable to load settings'));loadWhatsApp()},[]);
+ useEffect(()=>{api.get('/settings').then(r=>setS(r?.data?.data??r?.data??{})).catch((x:any)=>setE(x?.response?.data?.message||'Unable to load settings'));if(wAccess)loadWhatsApp();else setWLoading(false)},[wAccess]);
  const set=(k:string,v:any)=>setS((x:any)=>({...x,[k]:v}));
  async function save(){try{await api.put('/settings',s);setOk(true);setTimeout(()=>setOk(false),2500)}catch(x:any){setE(x?.response?.data?.message||'Unable to save settings')}}
  const changeWhatsApp=(k:string,v:any)=>{setW((x:any)=>({...x,[k]:v}));setWDirty(true);setWError('');setWOk('')};
@@ -29,7 +32,7 @@ export default function SettingsPage(){
    <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Show student ranks</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Controls rank visibility in published results.</Typography></div><Switch checked={s.showRanks!==false} onChange={e=>set('showRanks',e.target.checked)}/></Stack>
    <Button variant="contained" onClick={save}>Save Settings</Button>
   </Stack></CardContent></Card>
-  <Card variant="outlined"><CardContent><Stack spacing={2}>
+  {wAccess&&<Card variant="outlined"><CardContent><Stack spacing={2}>
    <Typography sx={{fontWeight:900,fontSize:20}}>WhatsApp Business Cloud API</Typography>
    <Alert severity="info">M1 settings only. This screen does not send messages. Credentials are encrypted server-side and never returned. Leave secret fields blank to retain saved values.</Alert>
    {wError&&<Alert severity="error">{wError}</Alert>}{wOk&&<Alert severity="success">{wOk}</Alert>}
@@ -44,6 +47,6 @@ export default function SettingsPage(){
    </>}
    <Typography variant="body2" color="text.secondary">Status: {w.connectionStatus||'NOT_CONFIGURED'}{w.verifiedName&&' · '+w.verifiedName}{w.verifiedPhoneNumber&&' · '+w.verifiedPhoneNumber}</Typography>
    <Typography variant="caption" color="text.secondary">Production setup requires a Meta Business account, registered phone, app approval and webhook configuration. Set WHATSAPP_ENCRYPTION_KEY on the API server before saving credentials.</Typography>
-  </Stack></CardContent></Card>
+  </Stack></CardContent></Card>}
  </Stack>
 }
