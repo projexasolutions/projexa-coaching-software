@@ -48,3 +48,8 @@ Production integration requires a Meta Business account, WhatsApp Business Accou
 ## CI verification update — 2026-11-30
 
 The fail-closed placeholder guard and its regression test passed GitHub Actions runs #518 and #519. The roadmap/tracker updates passed #520 and #521. Each run completed static checks, API Maven/PostgreSQL tests, and frontend build successfully. This verifies the placeholder guard only; it does not verify live Meta integration or WhatsApp delivery.
+
+
+## Automation retry foundation — in progress (2026-11-30)
+
+The audit branch is implementing forward-only V39 support for immutable event/action snapshots, action-completion ledger rows, bounded retries, stale-claim recovery, and tenant/rule disable checks. Five total attempts and capped exponential backoff are planned; PostgreSQL transactional action+ledger commits and CI verification are pending. M1 Meta settings/provider and outbound dispatch remain not started.

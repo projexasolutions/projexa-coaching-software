@@ -445,3 +445,15 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Code/test evidence:** #518 verifies the fail-closed `SEND_WHATSAPP` guard; #519 verifies the regression test asserting no in-app notification is inserted and the automation run is recorded FAILED; #520 and #521 verify the tracker and roadmap revisions.
 - **Limitation:** this is not Meta provider verification or delivery. No credential, webhook, template approval or actual WhatsApp message was tested. Local Maven/browser execution remains unavailable in this runtime.
 - **Next:** continue the run/action retry and idempotency audit. The WhatsApp action must remain disabled until retry can safely resume without repeating completed side effects.
+
+
+## Automation Execution — bounded retry and action-ledger foundation (2026-11-30)
+
+- **Whole-module pass:** rechecked rule triggers, conditions/operators, cooldown, recursion cap, preview, tenant-scoped rule lookup, action dispatch, run idempotency, rule creation validation, and UI loading/error/empty-state limitations.
+- **Finding — failed runs were terminal:** the event/rule uniqueness guard suppressed duplicates, but failed actions could not resume and completed actions could be repeated if a retry were introduced without an action ledger.
+- **Fix in progress:** V39 adds persisted event/action snapshots, bounded retry metadata, a completed-action ledger, and stale-claim recovery. Database actions and ledger completion are executed in the same transaction in production; retries skip completed action orders and use the immutable run snapshot.
+- **Retry policy:** five total attempts, exponential backoff capped at five minutes, 10-run batch claim with PostgreSQL \`SKIP LOCKED\`, and a 10-minute stale-claim lease. Unsupported legacy WhatsApp action is terminal. Runs are tenant-scoped and cancelled if the rule is disabled before an action.
+- **Schema safety:** forward-only migration; no destructive data migration. Legacy runs without snapshots are not automatically retried.
+- **Additional finding/fix:** action user validation queried a nonexistent \`users.active\` column; the foundation schema uses \`users.status\`. The lookup now requires \`status='ACTIVE'\` and tenant ID.
+- **Regression tests:** completed-action skipping, retry scheduling/backoff, stale claim recovery/claim query, legacy WhatsApp terminal handling, and schema-aligned active-user lookup. Tests are committed but CI is pending; no local Maven/browser execution.
+- **Next:** verify CI and inspect retry recovery under PostgreSQL. WhatsApp M1 settings/provider and M2 dispatch remain blocked until the retry foundation passes CI.
