@@ -812,3 +812,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - The mapping regression helper now stubs that fixed overload, and the positive test captures/asserts both exact UUID arguments and SQL types before checking the update tenant/template predicates. Negative-slot and tenant-not-found cases use the same fixed query stub.
 - **Commits:** service `1068c18b2c74fc18069c5e053d4bd0b1916566e7`; test `6a9501e3b2bfcef3547f18aff938a00506e220bb`.
 - **Verification:** pending CI on this correction. #651's static and web jobs passed, but its API suite failed on the previous varargs path. M3d remains unverified until API tests, fresh PostgreSQL V47 and static/web checks pass on the new commits; M2b and live sending remain gated.
+
+
+## M3d fixed-overload test helper compile correction (2026-12-01)
+
+- CI #658 exposed one remaining call site using the old three-argument helper signature after the fixed array/types stub was introduced; API test compilation failed before tests ran.
+- Corrected the remaining helper call to the new one-argument row-list helper.
+- **Commit:** `f7e8f0735500cd5a50ed7f88ff1e1ab14edd77c1`. CI verification pending; no runtime test pass is claimed for the corrected mapping query yet.
