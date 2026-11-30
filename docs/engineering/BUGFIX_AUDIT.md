@@ -738,3 +738,14 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Commit:** `53980621d0c610624836423ad7a822bb62f03b88`.
 - **Verification:** CI #630 web and static jobs passed; API job failed on V47 and the mapping persistence test consequently errored. CI #631 for the corrected migration is in progress; no pass is claimed yet.
 - **Next:** confirm V47 applies on fresh PostgreSQL 17 and all mapping API tests pass, then reverify frontend/static checks. M2b worker remains unstarted and outbound delivery remains disabled.
+
+
+## M3d verification follow-up — false-positive mapping test and CI correction (2026-12-01)
+
+- **CI #631:** the corrected V47 constraint successfully applied on fresh PostgreSQL 17 and Flyway reached version 47. The API suite then reported 193 tests with one error in `WhatsAppTemplateServiceTest.persistsValidatedComponentSlotMappings`; web unit tests/build and static checks passed.
+- **Finding:** the positive mapping test's Mockito varargs stub did not match the two-UUID query call, causing the service to see an empty result and throw the tenant-scoped not-found guard. Other negative tests using the same stub pattern were false positives (they could pass through the not-found guard instead of their intended validation branch).
+- **Fix attempt:** stubs were changed to match the tenant and template UUID arguments directly. CI #634 exposed a Java overload ambiguity in the individual `any()` varargs form; web unit tests passed, static checks passed, but API test compilation failed.
+- **Correction:** stubs now use typed UUID `eq(tenant)` and `eq(template)` matchers to select the varargs overload unambiguously and exercise the actual mapping validation/update path.
+- **Commit:** `816edf7d8028856068ad10d1615f065a4ef4c567`.
+- **Verification:** CI #635 for the typed stub correction is pending. The V47 migration correction itself has already passed fresh PostgreSQL migration in #631; API mapping regression verification remains pending.
+- **Next:** require a green API suite plus static/web checks before M3d is marked verified or M2b dispatch begins. Outbound sending remains disabled.
