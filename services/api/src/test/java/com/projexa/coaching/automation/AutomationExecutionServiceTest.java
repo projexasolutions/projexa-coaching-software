@@ -147,6 +147,25 @@ class AutomationExecutionServiceTest {
     }
 
     @Test
+    void unknownSendPrefixActionFailsTerminallyInsteadOfRecordingSuccess() {
+        JdbcTemplate db=mock(JdbcTemplate.class); UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
+        when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("unknown.send.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));
+        when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
+        when(db.queryForList(eq(ACTIONS_SQL),eq(ruleId))).thenReturn(List.of(Map.of("action_type","SEND_UNKNOWN","action_config","{}")));
+        when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),eq(tenant))).thenReturn(true);
+        when(db.queryForObject(eq(ACTION_LEDGER_SQL),eq(Integer.class),any(UUID.class),eq(0))).thenReturn(0);
+        when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),any(UUID.class))).thenReturn(1);
+
+        service(db).executeEvent(tenant,"unknown.send.trigger","evt-unknown-send",Map.of("_automationDepth",0));
+
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("UnsupportedOperationException"),any(UUID.class));
+        verify(db,never()).update(startsWith("insert into notifications"),any(Object[].class));
+        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(UUID.class));
+        verify(db,never()).update(startsWith("insert into automation_run_actions"),any(Object[].class));
+    }
+
+    @Test
     void unimplementedReceiptActionFailsTerminallyInsteadOfSuccess() {
         JdbcTemplate db=mock(JdbcTemplate.class); UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("receipt.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));
