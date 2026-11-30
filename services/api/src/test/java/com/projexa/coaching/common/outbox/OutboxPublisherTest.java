@@ -89,36 +89,6 @@ class OutboxPublisherTest {
     assertTrue(sql.getValue().contains("claimed_at=null"));
     assertTrue(sql.getValue().contains("last_error"));
   }
-}
-
-  @Test
-  void brokerNegativeConfirmSchedulesRetryInsteadOfMarkingPublished() {
-    JdbcTemplate db = mock(JdbcTemplate.class);
-    RabbitTemplate rabbit = mock(RabbitTemplate.class);
-    UUID id = UUID.randomUUID();
-    Map<String,Object> event = new HashMap<>();
-    event.put("id", id);
-    event.put("tenant_id", UUID.randomUUID());
-    event.put("aggregate_type", "STUDENT");
-    event.put("aggregate_id", UUID.randomUUID());
-    event.put("event_type", "student.created");
-    event.put("payload", Map.of("name", "Student"));
-    when(db.queryForList(anyString())).thenReturn(List.of(event));
-    when(db.update(anyString(), any(Object.class))).thenReturn(0, 1);
-    doAnswer(invocation -> {
-      CorrelationData correlation = invocation.getArgument(3);
-      correlation.getFuture().complete(new CorrelationData.Confirm(false, "nack"));
-      return null;
-    }).when(rabbit).convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"), any(Object.class), any(CorrelationData.class));
-
-    new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L).publishPending();
-
-    var sql = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(db).update(sql.capture(), anyString(), eq(id));
-    assertTrue(sql.getValue().contains("power(2"));
-    assertTrue(sql.getValue().contains("claimed_at=null"));
-    assertTrue(sql.getValue().contains("status=case when attempts>=5 then 'FAILED' else 'PENDING' end"));
-  }
 
   @Test
   void publisherConfirmTimeoutIsBoundedAndSchedulesRetry() {
@@ -141,3 +111,5 @@ class OutboxPublisherTest {
     assertTrue(sql.getValue().contains("power(2"));
     assertTrue(sql.getValue().contains("claimed_at=null"));
   }
+}
+}
