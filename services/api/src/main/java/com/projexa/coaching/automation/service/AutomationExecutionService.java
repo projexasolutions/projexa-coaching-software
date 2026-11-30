@@ -94,6 +94,7 @@ public class AutomationExecutionService {
    Map<String,Object> cfg=new HashMap<>();try{if(raw!=null)cfg=mapper.readValue(String.valueOf(raw),Map.class);}catch(Exception ignored){}
    UUID user=uuid(cfg.get("userId")); UUID student=uuid(cfg.get("studentId")); UUID lead=uuid(cfg.get("leadId")); UUID ticket=uuid(cfg.get("ticketId")); UUID assignee=uuid(cfg.get("assignedUserId"));
    String title=String.valueOf(cfg.getOrDefault("title","Automation")); String body=String.valueOf(cfg.getOrDefault("body",String.valueOf(payload)));
+   if(type.equals("SEND_WHATSAPP")) throw new UnsupportedOperationException("WhatsApp delivery is not configured; action is intentionally disabled");
    if(type.startsWith("SEND_")||type.equals("CREATE_ALERT")||type.equals("GENERATE_REPORT")||type.equals("SEND_REPORT")){
      if(user!=null&&!userBelongsToTenant(tenant,user)) user=null;
      if(student!=null&&!studentBelongsToTenant(tenant,student)) student=null;
