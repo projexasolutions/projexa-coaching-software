@@ -1,6 +1,7 @@
 package com.projexa.coaching.automation.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.projexa.coaching.automation.domain.AutomationEnums;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
