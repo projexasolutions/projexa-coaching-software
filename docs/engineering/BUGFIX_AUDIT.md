@@ -521,3 +521,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** code and regression-test commits are on the audit branch; CI for these two commits is pending. No local Maven execution is available in this runtime.
 - **Scope:** this does not add email/SMS/WhatsApp provider integrations. The existing enum values continue to use their existing dispatcher behavior; WhatsApp remains fail-closed.
 - **Next:** verify CI and continue the retry lease/ownership audit. Any network/provider action must remain in durable asynchronous dispatch with revalidation and idempotency, not the synchronous action executor.
+
+
+## Automation notification recipient lookup — retry transient DB failure (2026-11-30)
+
+- **Finding:** `studentUser` caught every exception from the tenant-scoped student-to-user lookup and returned null. During a temporary database failure, a student-targeted notification action could therefore skip notification insertion, insert its action-ledger completion, and mark the run SUCCESS.
+- **Fix:** only `EmptyResultDataAccessException` is treated as a missing association; other data-access failures now propagate into bounded run retry. No notification is written or ledger-completed when lookup fails transiently.
+- **Regression test:** `transientStudentUserLookupFailureRetriesNotificationAction` simulates a transient lookup failure and asserts RETRY_WAIT, no notification, no action ledger, and no SUCCESS.
+- **Verification:** code/test commits are on the audit branch; CI pending. A Java-string fixture was source-rechecked and corrected before CI. No local Maven execution.
+- **Next:** verify both automation dispatch hardening regressions in CI, then continue lease/claim ownership review.
