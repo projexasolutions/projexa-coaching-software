@@ -103,3 +103,11 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - The outbox publisher likewise has a timestamp lease but no distinct owner token in its status updates. Default publisher-confirm timeout is shorter than the default lease; an extended process stall remains untested.
 - This is a source-review risk/coverage gap, not a reproduced defect. Next milestone is a controlled PostgreSQL concurrency test with two workers, then ownership fencing or heartbeat based on test evidence.
 - M1 settings and M2 WhatsApp dispatch remain not started. Provider delivery must be asynchronous and use its own durable idempotency key, cancellation and dispatch-time revalidation rather than relying on automation run locking alone.
+
+
+## Worker claim fencing prerequisite — implementation update (2026-11-30)
+
+- V40 introduces UUID claim tokens for automation runs and outbox publishers. Automation action transactions verify the current token while locking the RUNNING row; run-state transitions and publisher state transitions are token-fenced.
+- Mock regression and PostgreSQL migration assertions were added. CI verification is pending; no live stalled multi-process test has been run.
+- Outbox duplicate publication after an external publish succeeds but state persistence loses its lease remains possible; downstream consumers must deduplicate by event ID. Rolling deployments must drain older publisher/executor instances before relying on fencing.
+- M1 tenant WhatsApp settings and Meta provider scaffolding remain not started. Provider calls must use their own durable idempotency/cancellation/consent/template checks and remain asynchronous.
