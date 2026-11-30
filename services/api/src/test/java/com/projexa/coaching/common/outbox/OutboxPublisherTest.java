@@ -115,6 +115,7 @@ class OutboxPublisherTest {
     var sql = org.mockito.ArgumentCaptor.forClass(String.class);
     verify(db, times(3)).update(sql.capture(), any(Object[].class));
     assertTrue(sql.getAllValues().get(2).contains("power(2"));
-    assertTrue(sql.getAllValues().get(2).contains("claimed_at=null"));\n    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
+    assertTrue(sql.getAllValues().get(2).contains("claimed_at=null"));
+    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
   }
 }
