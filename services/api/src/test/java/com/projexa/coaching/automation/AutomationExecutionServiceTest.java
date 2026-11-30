@@ -10,6 +10,7 @@ import java.util.*;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 class AutomationExecutionServiceTest {
     private static final String RULES_SQL = "select id,name,cooldown_seconds,max_depth from automation_rules where tenant_id=? and active=true and trigger_event=?";
@@ -77,3 +78,41 @@ class AutomationExecutionServiceTest {
         verify(db, never()).queryForObject(eq(DUPLICATE_SQL), eq(Integer.class), eq(tenant), eq(ruleId), eq(eventId));
     }
 }
+ 
+    @Test
+    void previewRuleIsTenantScopedAndNeverPerformsActions() {
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        UUID tenant = UUID.randomUUID(), ruleId = UUID.randomUUID();
+        String previewSql = "select id,name,trigger_event,active,cooldown_seconds,max_depth from automation_rules where id=? and tenant_id=?";
+        Map<String,Object> rule = new HashMap<>();
+        rule.put("id", ruleId); rule.put("name", "Fee alert"); rule.put("trigger_event", "finance.payment.confirmed");
+        rule.put("active", true); rule.put("cooldown_seconds", 0); rule.put("max_depth", 3);
+        when(db.queryForList(eq(previewSql), eq(ruleId), eq(tenant))).thenReturn(List.of(rule));
+        when(db.queryForList(eq(CONDITIONS_SQL), eq(ruleId))).thenReturn(List.of(Map.of(
+                "field_name", "amount", "operator", "GREATER_THAN", "comparison_value", "20")));
+        when(db.queryForList(eq(ACTIONS_SQL), eq(ruleId))).thenReturn(List.of(Map.of("action_type", "SEND_NOTIFICATION", "action_config", "{}")));
+        when(db.queryForObject(eq(COOLDOWN_SQL), eq(Integer.class), eq(tenant), eq(ruleId))).thenReturn(0);
+
+        AutomationExecutionService service = new AutomationExecutionService(db, new ObjectMapper(), new AutomationEngine());
+        Map<String,Object> result = service.previewRule(tenant, ruleId, Map.of("amount", "100", "_automationDepth", 0));
+
+        assertEquals(true, result.get("wouldExecute"));
+        assertEquals("DRY_RUN", result.get("mode"));
+        assertEquals(List.of("SEND_NOTIFICATION"), result.get("actionTypes"));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void malformedDepthCannotBypassHardCapWhenRuleHasNoConfiguredLimit() {
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        UUID tenant = UUID.randomUUID(), ruleId = UUID.randomUUID();
+        Map<String,Object> rule = new HashMap<>();
+        rule.put("id", ruleId); rule.put("max_depth", 0); rule.put("cooldown_seconds", 0);
+        when(db.queryForList(eq(RULES_SQL), eq(tenant), eq("depth.unlimited"))).thenReturn(List.of(rule));
+
+        AutomationExecutionService service = new AutomationExecutionService(db, new ObjectMapper(), new AutomationEngine());
+        service.executeEvent(tenant, "depth.unlimited", "evt-depth", Map.of("_automationDepth", "-1"));
+
+        verify(db, never()).update(anyString(), any(Object[].class));
+        verify(db, never()).queryForList(eq(CONDITIONS_SQL), eq(ruleId));
+    }
