@@ -42,7 +42,7 @@ class AutomationExecutionServiceTest {
 
         service(db).executeEvent(tenant,"numeric.trigger",eventId,Map.of("amount","100","_automationDepth",0));
 
-        verify(db).update(contains("event_payload,action_snapshot,claim_token"), any(UUID.class), eq(tenant), eq(ruleId), eq(eventId), eq("RUNNING"), anyString(), eq("[]"), any(UUID.class));
+        verify(db).update(contains("insert into automation_runs"), any(UUID.class), eq(tenant), eq(ruleId), eq(eventId), eq("RUNNING"), anyString(), eq("[]"), any(UUID.class));
         verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,claim_token=null,error_message=null where id=? and status='RUNNING' and claim_token=?"), any(UUID.class), any(UUID.class));
     }
 
