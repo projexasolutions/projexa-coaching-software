@@ -318,3 +318,9 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - The mapping lookup now uses the fixed JdbcTemplate `queryForList(String,Object[],int[])` overload with tenant/template UUIDs and `Types.OTHER`. Tests stub and capture the fixed arrays, asserting both tenant/template values and types. Mapping validation and tenant update predicates remain unchanged.
 - **Commits:** service `1068c18b2c74fc18069c5e053d4bd0b1916566e7`; tests `6a9501e3b2bfcef3547f18aff938a00506e220bb`.
 - CI verification remains pending. M3d is not verified; M2b dispatch worker and outbound delivery remain gated/disabled.
+
+
+## M3d test-helper compile correction (2026-12-01)
+
+- CI #658 failed during API test compilation because one mapping test still called the old helper signature. The remaining call was corrected to the new fixed-overload stub helper.
+- **Commit:** `f7e8f0735500cd5a50ed7f88ff1e1ab14edd77c1`. Verification is pending; M3d remains unverified and outbound sending remains disabled.
