@@ -73,9 +73,9 @@ class FinanceControllerTest {
 
   @Test void verificationIssuesReceiptAndUpdatesInvoice(){
     TenantContextHolder.set(tenant);
-    UUID paymentId=UUID.randomUUID(),invoiceId=UUID.randomUUID();
+    UUID paymentId=UUID.randomUUID(),invoiceId=UUID.randomUUID(),student=UUID.randomUUID();
     Map<String,Object> payment=Map.of("id",paymentId,"invoice_id",invoiceId,"amount",new BigDecimal("125.50"),"status","PENDING");
-    Map<String,Object> invoice=Map.of("student_id",UUID.randomUUID(),"amount",new BigDecimal("500.00"),"paid_amount",BigDecimal.ZERO,"status","UNPAID");
+    Map<String,Object> invoice=Map.of("student_id",student,"amount",new BigDecimal("500.00"),"paid_amount",BigDecimal.ZERO,"status","UNPAID");
     String receipt="RCPT-"+paymentId.toString().toUpperCase(Locale.ROOT);
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(payment).thenReturn(invoice);
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
