@@ -310,3 +310,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Restored the natural JdbcTemplate varargs call with `tenantId, templateId` in the mapping lookup; the tenant-scoped query and update predicates are unchanged.
 - **Commit:** `ff461903bb8a1e6a06b3e7ee95fbc96b3b888590` (service); audit report revision follows.
 - The corrected commit's CI is pending. M3d is not verified; M2b worker and live sending remain gated/disabled.
+
+
+## M3d fixed-overload follow-up (2026-12-01)
+
+- CI #651 static and frontend jobs passed; API tests still errored on the mapping lookup's tenant-not-found path. Repeated varargs Mockito stubs did not reliably match the invocation shape.
+- The mapping lookup now uses the fixed JdbcTemplate `queryForList(String,Object[],int[])` overload with tenant/template UUIDs and `Types.OTHER`. Tests stub and capture the fixed arrays, asserting both tenant/template values and types. Mapping validation and tenant update predicates remain unchanged.
+- **Commits:** service `1068c18b2c74fc18069c5e053d4bd0b1916566e7`; tests `6a9501e3b2bfcef3547f18aff938a00506e220bb`.
+- CI verification remains pending. M3d is not verified; M2b dispatch worker and outbound delivery remain gated/disabled.
