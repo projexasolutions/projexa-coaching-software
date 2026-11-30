@@ -658,3 +658,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Migration:** V45 applied on fresh PostgreSQL; the migration test asserts version 45, template/consent/event tables and separate template/consent permissions.
 - **CI corrections:** intermediate runs exposed a timestamp accessor typo, test assertion/index mistakes, a missing captor import and a migration test hard-coded at V44. Each was corrected; only #597 is counted as final passing verification.
 - **Limitations:** no live Meta template sync, approved-template data, dispatch worker, inbound webhook, self-service identity matching or outbound delivery. Policy evaluation remains a scaffold and is not called by any sender.
+
+
+## WhatsApp M3b — provider template synchronization (implementation cycle)
+
+- Added a bounded, read-only Meta Cloud API template-list client using the configured WABA ID, encrypted access token and Graph API version. Pagination is cursor-based and capped at five 100-item pages; incomplete/oversized sync fails without applying a partial result. Requests have a 10-second timeout and provider failures are sanitized.
+- Added tenant-scoped sync service and `POST /api/v1/whatsapp/templates/sync`, guarded by `whatsapp.templates.manage`. It requires settings enabled/CONNECTED and decrypts the token only server-side.
+- Provider templates are upserted by tenant/name/language; categories are validated, component placeholders are counted, approved/rejected/paused statuses are mapped, and unknown states fail closed to `PENDING_SYNC`. Invalid/duplicate/over-20-variable templates are skipped. No records are deleted.
+- Added template-manager UI for loading/retry, read-only sync, registration of local pending metadata, provider status and sync timestamps. UI build verification is pending CI.
+- Tests added for API cursor pagination, provider error handling, template status/variable parsing, tenant sync, disabled tenant and invalid/duplicate templates. CI verification pending.
+- Limitations: live Meta credentials/provider template approval were not exercised; no sending worker or dispatch-policy integration exists; template content/preview and variable-component mapping are not persisted.

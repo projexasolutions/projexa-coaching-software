@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {Alert,Button,Card,CardContent,Stack,Switch,TextField,Typography,CircularProgress} from '@mui/material';
 import {api} from '../services';
 import {useAuth} from './auth/authStore';
+import WhatsAppTemplatesPanel from './WhatsAppTemplatesPanel';
 
 export default function SettingsPage(){
  const session=useAuth(x=>x.session);
@@ -48,5 +49,6 @@ export default function SettingsPage(){
    <Typography variant="body2" color="text.secondary">Status: {w.connectionStatus||'NOT_CONFIGURED'}{w.verifiedName&&' · '+w.verifiedName}{w.verifiedPhoneNumber&&' · '+w.verifiedPhoneNumber}</Typography>
    <Typography variant="caption" color="text.secondary">Production setup requires a Meta Business account, registered phone, app approval and webhook configuration. Set WHATSAPP_ENCRYPTION_KEY on the API server before saving credentials.</Typography>
   </Stack></CardContent></Card>}
+  <WhatsAppTemplatesPanel/>
  </Stack>
 }

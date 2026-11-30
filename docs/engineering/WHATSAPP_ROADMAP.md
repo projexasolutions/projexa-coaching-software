@@ -192,3 +192,12 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Consent service, template registry and policy-evaluation tests passed. Recipient fingerprint is tenant-scoped; stored recipient is encrypted; API responses mask it.
 - Earlier test/compile/migration-version corrections are recorded in the engineering audit; the final passing run #597 is the verification evidence.
 - **M3 remains in progress:** provider template sync, UI manager, dispatch integration and live Meta approval are not verified. No message-sending worker is available.
+
+
+## M3b provider template synchronization — implementation cycle (2026-11-30)
+
+- Implemented read-only Meta Cloud API template listing with configured WABA ID, encrypted token, version, bounded cursor pagination and sanitized timeout/provider errors. Sync is capped at five pages of 100 and fails without applying a partial result when pagination exceeds the bound.
+- Added tenant-scoped `POST /api/v1/whatsapp/templates/sync` behind `whatsapp.templates.manage`; requires the tenant integration enabled and CONNECTED. Provider metadata upserts existing rows by tenant/template/language; no deletions are performed.
+- Template status mapping accepts APPROVED, REJECTED and PAUSED. Pending/unknown provider statuses map to PENDING_SYNC. Unsupported category, invalid identifiers/language or variable count over 20 are skipped. Variables are counted from text and URL placeholders in component fields; component-level variable mapping/preview is not persisted.
+- Added UI sync/register/list states and regression tests for pagination, invalid WABA ID, provider error, tenant sync, disabled tenant, status mapping, variable bounds and duplicate templates. CI verification pending.
+- Live Meta credentials, account approval and provider sync remain unverified. This milestone is read-only template synchronization, not message delivery. Dispatch policy revalidation, consent checks at send time, webhook verification and queue worker are still required.
