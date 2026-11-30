@@ -475,3 +475,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **CI run #526:** static and frontend jobs passed. API Maven/PostgreSQL suite ran 150 tests with 1 failure: the fresh-migration test hard-coded schema version 38. Flyway successfully applied and validated V39; the expected migration version was stale.
 - **Fix:** migration assertion updated to 39, and the fresh-PostgreSQL test now explicitly verifies the retry payload/action snapshot columns, retry timestamp, action ledger table, and due-retry index.
 - **Verification:** CI for the correction is pending.
+
+## Automation retry foundation — CI verified (#527, 2026-11-30)
+
+- **Verified:** GitHub Actions run [#527](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46375619871) completed successfully for all three jobs: static checks, API Maven tests against PostgreSQL, and frontend production build. The API job's `mvn -B test` completed successfully; V39 fresh-schema assertions and retry tests are included in this revision.
+- **Source review finding:** retry snapshot decoding previously silently converted a non-list action snapshot to an empty list and ignored non-map entries. A malformed persisted snapshot could therefore be treated as an empty successful run, or a parsing exception could abort processing of the remaining claimed batch.
+- **Hardening in progress:** snapshot decoding now rejects malformed list/entry/type/config shapes. Retry-batch decoding is isolated per claimed run so one malformed snapshot is marked failed and does not abort processing later claims. Regression test covers two malformed snapshots followed by a valid empty snapshot in the same batch.
+- **Verification:** source and regression-test commits are awaiting CI for the fail-closed decoding change. No provider or external action is enabled.
+- **Next:** verify this regression in CI; then audit action-claim/stale-lease behavior and transaction boundaries before WhatsApp M1.
