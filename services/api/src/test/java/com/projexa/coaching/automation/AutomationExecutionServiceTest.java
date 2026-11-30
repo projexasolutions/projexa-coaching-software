@@ -20,7 +20,7 @@ class AutomationExecutionServiceTest {
     private static final String ACTIONS_SQL = "select action_type,action_config from automation_actions where rule_id=? order by action_order";
     private static final String ACTION_LEDGER_SQL = "select count(*) from automation_run_actions where run_id=? and action_order=?";
     private static final String RULE_ACTIVE_SQL = "select active from automation_rules where id=? and tenant_id=?";
-    private static final String CLAIM_SQL = "update automation_runs set status='RUNNING',attempt_count=attempt_count+1,started_at=now(),claimed_at=now(),error_message=null where id in (select id from automation_runs where status='RETRY_WAIT' and next_attempt_at<=now() and attempt_count<5 and event_payload is not null and action_snapshot is not null order by next_attempt_at for update skip locked limit 10) returning id,tenant_id,rule_id,event_payload,action_snapshot";
+    private static final String CLAIM_SQL = "update automation_runs set status='RUNNING',claim_token=gen_random_uuid(),attempt_count=attempt_count+1,started_at=now(),claimed_at=now(),error_message=null where id in (select id from automation_runs where status='RETRY_WAIT' and next_attempt_at<=now() and attempt_count<5 and event_payload is not null and action_snapshot is not null order by next_attempt_at for update skip locked limit 10) returning id,tenant_id,rule_id,event_payload,action_snapshot,claim_token";
 
     private AutomationExecutionService service(JdbcTemplate db) {
         return new AutomationExecutionService(db, new ObjectMapper(), new AutomationEngine());
@@ -43,7 +43,7 @@ class AutomationExecutionServiceTest {
         service(db).executeEvent(tenant,"numeric.trigger",eventId,Map.of("amount","100","_automationDepth",0));
 
         verify(db).update(contains("event_payload,action_snapshot"), any(UUID.class), eq(tenant), eq(ruleId), eq(eventId), eq("RUNNING"), anyString(), eq("[]"));
-        verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,error_message=null where id=? and status='RUNNING'"), any(UUID.class));
+        verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,claim_token=null,error_message=null where id=? and status='RUNNING' and claim_token=?"), any(UUID.class), any(UUID.class));
     }
 
     @Test
@@ -226,6 +226,34 @@ class AutomationExecutionServiceTest {
     }
 
     @Test
+    void staleClaimTokenAbortsActionInsideTransactionalFence() {
+        JdbcTemplate db=mock(JdbcTemplate.class);
+        org.springframework.transaction.PlatformTransactionManager manager=mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(manager.getTransaction(any())).thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+        UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID(),newOwner=UUID.randomUUID();
+        when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("fenced.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));
+        when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
+        when(db.queryForList(eq(ACTIONS_SQL),eq(ruleId))).thenReturn(List.of(Map.of("action_type","CREATE_TICKET","action_config","{}")));
+        when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),eq(tenant))).thenReturn(true);
+        when(db.queryForObject(eq(ACTION_LEDGER_SQL),eq(Integer.class),any(UUID.class),eq(0))).thenReturn(0);
+        when(db.queryForObject(eq("select claim_token from automation_runs where id=? and status='RUNNING' for update"),eq(UUID.class),any(UUID.class))).thenReturn(newOwner);
+
+        serviceWithTransactionManager(db,manager).executeEvent(tenant,"fenced.trigger","evt-fenced",Map.of("_automationDepth",0));
+
+        verify(db).queryForObject(eq("select claim_token from automation_runs where id=? and status='RUNNING' for update"),eq(UUID.class),any(UUID.class));
+        verify(db,never()).update(startsWith("insert into tickets"),any(Object[].class));
+        verify(db,never()).update(startsWith("insert into automation_run_actions"),any(Object[].class));
+        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(Object[].class));
+        verify(manager).rollback(any());
+    }
+
+    private AutomationExecutionService serviceWithTransactionManager(JdbcTemplate db,
+            org.springframework.transaction.PlatformTransactionManager manager) {
+        return new AutomationExecutionService(db,new ObjectMapper(),new AutomationEngine(),manager);
+    }
+
+    @Test
     void staleClaimsAreRecoveredAndRetryClaimIsBounded() {
         JdbcTemplate db=mock(JdbcTemplate.class);
         when(db.queryForList(eq(CLAIM_SQL))).thenReturn(List.of());
@@ -241,19 +269,19 @@ class AutomationExecutionServiceTest {
         UUID badEntryRun=UUID.randomUUID(), badEntryTenant=UUID.randomUUID(), badEntryRule=UUID.randomUUID();
         UUID goodRun=UUID.randomUUID(), goodTenant=UUID.randomUUID(), goodRule=UUID.randomUUID();
         Map<String,Object> badRow=Map.of("id",badRun,"tenant_id",badTenant,"rule_id",badRule,
-                "event_payload",Map.of("_automationDepth",0),"action_snapshot","{}");
+                "event_payload",Map.of("_automationDepth",0),"action_snapshot","{}","claim_token",UUID.randomUUID());
         Map<String,Object> badEntryRow=Map.of("id",badEntryRun,"tenant_id",badEntryTenant,"rule_id",badEntryRule,
-                "event_payload",Map.of("_automationDepth",0),"action_snapshot",List.of("not-an-action"));
+                "event_payload",Map.of("_automationDepth",0),"action_snapshot",List.of("not-an-action"),"claim_token",UUID.randomUUID());
         Map<String,Object> goodRow=Map.of("id",goodRun,"tenant_id",goodTenant,"rule_id",goodRule,
-                "event_payload",Map.of("_automationDepth",0),"action_snapshot",List.of());
+                "event_payload",Map.of("_automationDepth",0),"action_snapshot",List.of(),"claim_token",UUID.randomUUID());
         when(db.queryForList(eq(CLAIM_SQL))).thenReturn(List.of(badRow,badEntryRow,goodRow));
         when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),eq(badRun))).thenReturn(2);
         when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),eq(badEntryRun))).thenReturn(2);
 
         assertDoesNotThrow(() -> service(db).retryPendingRuns());
 
-        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),eq(badRun));
-        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),eq(badEntryRun));
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),eq(badRun),any(UUID.class));
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),eq(badEntryRun),any(UUID.class));
         verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,error_message=null where id=? and status='RUNNING'"),eq(goodRun));
     }
 
