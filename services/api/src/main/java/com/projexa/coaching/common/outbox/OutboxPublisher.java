@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 public class OutboxPublisher {
   private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
   private static final int MAX_ATTEMPTS = 5;
+  private static final int PUBLISH_BATCH_SIZE = 10;
   private final JdbcTemplate db;
   private final RabbitTemplate rabbit;
   private final ObjectMapper mapper;
@@ -45,7 +46,7 @@ public class OutboxPublisher {
     recoverStaleClaims();
     List<Map<String,Object>> events = db.queryForList(
       "select id,tenant_id,aggregate_type,aggregate_id,event_type,payload from outbox_events " +
-      "where status='PENDING' and available_at<=now() and attempts<5 order by created_at limit 50");
+      "where status='PENDING' and available_at<=now() and attempts<5 order by created_at limit 10");
 
     for (Map<String,Object> e : events) {
       UUID id = (UUID)e.get("id");
