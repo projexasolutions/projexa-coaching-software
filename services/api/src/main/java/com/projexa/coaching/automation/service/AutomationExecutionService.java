@@ -25,10 +25,10 @@ public class AutomationExecutionService {
     private static final String ACTION_LEDGER_COUNT_SQL = "select count(*) from automation_run_actions where run_id=? and action_order=?";
     private static final String RULE_ACTIVE_SQL = "select active from automation_rules where id=? and tenant_id=?";
     private static final String CLAIM_RETRIES_SQL =
-        "update automation_runs set status='RUNNING',attempt_count=attempt_count+1,started_at=now(),claimed_at=now(),error_message=null " +
+        "update automation_runs set status='RUNNING',claim_token=gen_random_uuid(),attempt_count=attempt_count+1,started_at=now(),claimed_at=now(),error_message=null " +
         "where id in (select id from automation_runs where status='RETRY_WAIT' and next_attempt_at<=now() " +
         "and attempt_count<5 and event_payload is not null and action_snapshot is not null order by next_attempt_at " +
-        "for update skip locked limit 10) returning id,tenant_id,rule_id,event_payload,action_snapshot";
+        "for update skip locked limit 10) returning id,tenant_id,rule_id,event_payload,action_snapshot,claim_token";
 
     private final JdbcTemplate db;
     private final ObjectMapper mapper;
@@ -77,14 +77,15 @@ public class AutomationExecutionService {
 
             List<Map<String,Object>> actionSnapshot = snapshotActions(ruleId);
             UUID runId = UUID.randomUUID();
+            UUID claimToken = UUID.randomUUID();
             try {
-                db.update("insert into automation_runs(id,tenant_id,rule_id,event_id,status,attempt_count,started_at,event_payload,action_snapshot,next_attempt_at,claimed_at) " +
-                         "values(?,?,?,?,?,1,now(),?::jsonb,?::jsonb,now(),now())",
-                         runId, tenant, ruleId, eventId, "RUNNING", json(payload), json(actionSnapshot));
+                db.update("insert into automation_runs(id,tenant_id,rule_id,event_id,status,attempt_count,started_at,event_payload,action_snapshot,next_attempt_at,claimed_at,claim_token) " +
+                         "values(?,?,?,?,?,1,now(),?::jsonb,?::jsonb,now(),now(),?)",
+                         runId, tenant, ruleId, eventId, "RUNNING", json(payload), json(actionSnapshot), claimToken);
             } catch (DuplicateKeyException duplicate) {
                 continue;
             }
-            processRun(runId, tenant, ruleId, payload, actionSnapshot);
+            processRun(runId, tenant, ruleId, payload, actionSnapshot, claimToken);
         }
     }
 
@@ -101,6 +102,7 @@ public class AutomationExecutionService {
             UUID runId = (UUID) row.get("id");
             UUID tenant = (UUID) row.get("tenant_id");
             UUID ruleId = (UUID) row.get("rule_id");
+            UUID claimToken = UUID.fromString(String.valueOf(row.get("claim_token")));
             Object payload;
             List<Map<String,Object>> actions;
             try {
@@ -108,27 +110,27 @@ public class AutomationExecutionService {
                 actions = readActionSnapshot(row.get("action_snapshot"));
             } catch (Exception invalidSnapshot) {
                 // Fail this claimed run without aborting the rest of the batch.
-                markFailure(runId, invalidSnapshot);
+                markFailure(runId, claimToken, invalidSnapshot);
                 continue;
             }
-            processRun(runId, tenant, ruleId, payload, actions);
+            processRun(runId, tenant, ruleId, payload, actions, claimToken);
         }
     }
 
     private void recoverStaleClaims() {
         db.update("update automation_runs set status=case when attempt_count>=5 then 'FAILED' else 'RETRY_WAIT' end," +
-                  "next_attempt_at=now(),claimed_at=null,completed_at=case when attempt_count>=5 then now() else null end," +
+                  "next_attempt_at=now(),claimed_at=null,claim_token=null,completed_at=case when attempt_count>=5 then now() else null end," +
                   "error_message='Execution claim expired; recovery scheduled' " +
                   "where status='RUNNING' and claimed_at < now()-interval '10 minutes' " +
                   "and event_payload is not null and action_snapshot is not null");
     }
 
     private void processRun(UUID runId, UUID tenant, UUID ruleId, Object payload,
-                            List<Map<String,Object>> actionSnapshot) {
+                            List<Map<String,Object>> actionSnapshot, UUID claimToken) {
         try {
             for (int i = 0; i < actionSnapshot.size(); i++) {
                 if (!ruleActive(tenant, ruleId)) {
-                    db.update("update automation_runs set status='CANCELLED',completed_at=now(),claimed_at=null,error_message='Rule disabled during execution' where id=? and status='RUNNING'", runId);
+                    db.update("update automation_runs set status='CANCELLED',completed_at=now(),claimed_at=null,claim_token=null,error_message='Rule disabled during execution' where id=? and status='RUNNING' and claim_token=?", runId, claimToken);
                     return;
                 }
                 final int actionOrder = i;
@@ -139,6 +141,7 @@ public class AutomationExecutionService {
                 if (completed != null && completed > 0) continue;
 
                 Runnable executeAndRecord = () -> {
+                    if (actionTransaction != null) assertClaimOwnership(runId, claimToken);
                     perform(tenant, type, config, payload);
                     db.update("insert into automation_run_actions(run_id,action_order,action_type) values(?,?,?)",
                               runId, actionOrder, type);
@@ -149,13 +152,15 @@ public class AutomationExecutionService {
                     actionTransaction.execute(status -> { executeAndRecord.run(); return null; });
                 }
             }
-            db.update("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,error_message=null where id=? and status='RUNNING'", runId);
+            db.update("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,claim_token=null,error_message=null where id=? and status='RUNNING' and claim_token=?", runId, claimToken);
+        } catch (LostClaimException lostClaim) {
+            // A reclaimed worker must not alter the newer owner's state.
         } catch (Exception failure) {
-            markFailure(runId, failure);
+            markFailure(runId, claimToken, failure);
         }
     }
 
-    private void markFailure(UUID runId, Exception failure) {
+    private void markFailure(UUID runId, UUID claimToken, Exception failure) {
         Integer attempts;
         try {
             attempts = db.queryForObject("select attempt_count from automation_runs where id=?", Integer.class, runId);
@@ -166,14 +171,30 @@ public class AutomationExecutionService {
         String message = failure.getClass().getSimpleName();
         boolean permanent = failure instanceof UnsupportedOperationException || failure instanceof IllegalArgumentException;
         if (permanent || count >= MAX_ATTEMPTS) {
-            db.update("update automation_runs set status='FAILED',error_message=?,completed_at=now(),claimed_at=null where id=? and status='RUNNING'",
-                      message, runId);
+            db.update("update automation_runs set status='FAILED',error_message=?,completed_at=now(),claimed_at=null,claim_token=null where id=? and status='RUNNING' and claim_token=?",
+                      message, runId, claimToken);
             return;
         }
         int delay = Math.min(300, 30 * (1 << Math.max(0, count - 1)));
         db.update("update automation_runs set status='RETRY_WAIT',error_message=?,next_attempt_at=now()+(? * interval '1 second')," +
-                  "completed_at=null,claimed_at=null where id=? and status='RUNNING'",
-                  message, delay, runId);
+                  "completed_at=null,claimed_at=null,claim_token=null where id=? and status='RUNNING' and claim_token=?",
+                  message, delay, runId, claimToken);
+    }
+
+    private void assertClaimOwnership(UUID runId, UUID claimToken) {
+        UUID current;
+        try {
+            current = db.queryForObject(
+                "select claim_token from automation_runs where id=? and status='RUNNING' for update",
+                UUID.class, runId);
+        } catch (EmptyResultDataAccessException noRunningClaim) {
+            throw new LostClaimException();
+        }
+        if (current == null || !current.equals(claimToken)) throw new LostClaimException();
+    }
+
+    private static final class LostClaimException extends RuntimeException {
+        private LostClaimException() { super("Automation execution claim was superseded"); }
     }
 
     private boolean ruleActive(UUID tenant, UUID ruleId) {
