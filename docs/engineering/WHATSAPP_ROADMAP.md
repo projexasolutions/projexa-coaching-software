@@ -17,7 +17,7 @@
 | Milestone | Status | Exit criteria |
 |---|---|---|
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
-| M1 tenant WhatsApp settings + Meta provider foundation | **In progress; CI pending** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
+| M1 tenant WhatsApp settings + Meta provider foundation | **Verified in CI #572; live Meta verification external** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
 | M2 outbound queue/dispatch | **Not started; retry foundation verified, M1/provider prerequisites remain** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
 | M3 templates + consent | **Not started** | Tenant templates, approved status/language/category, variable validation/preview, opt-in timestamp/source, opt-out and dispatch-time consent recheck |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
@@ -129,3 +129,11 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Provider foundation performs a bounded, read-only Meta Graph API phone-number connection check, verifies returned phone ID and sanitizes failures; no message is sent.
 - Tests and migration assertions were added; CI verification is pending. Live Meta credentials/account and supported API version are not supplied or verified.
 - M1 remains **in progress** until CI passes and operational key setup/rotation and UI access behavior are reviewed. M2 outbound dispatch is not started.
+
+
+### M1 verification — 2026-11-30
+
+- GitHub Actions run [#572](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46432364656) passed static, API/PostgreSQL and web-build jobs. The API suite reported **163 tests, 0 failures/errors**.
+- New M1 tests passed: credential cipher tenant-binding/round-trip (2), Meta client request/phone-ID checks (2), settings service validation/encrypted-storage/connection-check (3), and fresh PostgreSQL migration assertion for V41 and permission/table (1).
+- A missing test import and TypeScript implicit-any error in the first revisions were corrected; the final run #572 verifies those corrections.
+- M1 is verified as mock/testable settings and connection-check scaffolding. No live Meta credentials, connection, approved template, or message delivery were exercised. M2 outbound dispatch remains not started.

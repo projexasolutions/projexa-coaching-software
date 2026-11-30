@@ -583,3 +583,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 ## WhatsApp M1 CI correction — 2026-11-30
 
 - CI #570/#571 exposed missing Mockito `ArgumentCaptor` imports in the provider/settings regression tests and an implicit TypeScript state-update parameter in the settings screen. The source correction is committed; re-verification is pending.
+
+
+## WhatsApp M1 verification — 2026-11-30
+
+- **Verified CI:** run #572 completed successfully (static checks, API Maven/PostgreSQL tests, and web TypeScript/Vite build).
+- **Test evidence:** 163 API tests passed with 0 failures/errors; the new provider client (2), settings service (3), credential cipher (2), and V41 PostgreSQL migration assertion all passed.
+- **Scope verified:** tenant-scoped configuration read/write, encrypted secret storage with tenant-bound AES-GCM, masked response flags, owner/admin credential-management permission, custom-role delegation exclusion, validation and mock connection checks; Settings UI compiles with loading/error/reload and save/test states.
+- **Earlier CI correction:** #570/#571 failed test compilation (missing Mockito captor imports) and web TypeScript typing. Commit `9e0224c` fixed both; #572 verifies the corrected revision.
+- **Limitations:** no live Meta credentials, account registration, API-version support confirmation, live connection, or message delivery. No outbound queue, templates, consent, webhooks, or automation action is implemented. M1 does not enable provider sending.
+- **Next:** M2 outbound dispatch requires durable message/idempotency records, queue recovery, tenant/rule disable checks, cancellation and dispatch-time consent/template/recipient/balance revalidation; M3 consent/template work must precede sending.
