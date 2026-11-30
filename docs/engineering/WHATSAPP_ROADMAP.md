@@ -280,3 +280,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - The mapping tests now explicitly stub the Object[] overload and assert the tenant/template UUID arguments in a shared helper, including validation and tenant-not-found cases. This avoids false-positive test paths.
 - Commit: 449eee8e18a5c9182a26eb08907183e5fdd054d8. Verification of this correction is pending the new CI run. The V47 fresh PostgreSQL migration was verified in #631; overall M3d remains gated until the corrected API tests pass.
 - No outbound sending or M2b implementation is enabled yet.
+
+
+## M3d test helper correction — CI #639 (2026-12-01)
+
+- CI #639 web unit/build and static checks passed; API tests failed in the shared Mockito helper because it cast an expanded varargs UUID argument to Object[] (ClassCastException).
+- The helper now checks the full invocation argument list (SQL, tenant UUID, template UUID) and asserts the tenant/template pair directly. This is test-only and does not alter production mapping logic.
+- Commit: 77e8c16321657e177d550718c39866649035f675. CI verification pending; M3d remains gated. M2b worker and outbound sending remain disabled.
