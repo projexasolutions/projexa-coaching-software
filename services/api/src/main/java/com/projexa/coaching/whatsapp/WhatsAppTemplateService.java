@@ -26,7 +26,7 @@ public class WhatsAppTemplateService {
             select id,template_name,template_language,category,expected_variable_count,provider_status,
                 provider_template_id,provider_status_checked_at,provider_status_reason,
                 components_json::text as components_json,variable_mapping_json::text as variable_mapping_json
-            from whatsapp_templates where tenant_id=? and template_name=? and template_language
+            from whatsapp_templates where tenant_id=? and template_name=? and template_language=?
             """,tenantId,request.templateName(),request.language());
         if(rows.isEmpty())throw new IllegalStateException("WhatsApp template metadata was not persisted.");
         Map<String,Object> existing=rows.get(0);
