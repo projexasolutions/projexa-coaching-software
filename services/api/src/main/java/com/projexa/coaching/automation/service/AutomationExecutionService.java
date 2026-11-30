@@ -339,6 +339,7 @@ public class AutomationExecutionService {
         if (type.equals("ASSIGN_TASK") && (assignee == null || userBelongsToTenant(tenant, assignee)) && (student == null || studentBelongsToTenant(tenant, student)) && (lead == null || leadBelongsToTenant(tenant, lead))) {
             db.update("insert into staff_tasks(id,tenant_id,assigned_to,student_id,lead_id,title,due_at,status) values(?,?,?,?,?,?,?,'OPEN')", UUID.randomUUID(), tenant, assignee, student, lead, title, LocalDateTime.now().plusDays(1)); return;
         }
+        throw new UnsupportedOperationException("Automation action is not implemented: " + type);
     }
 
     private boolean userBelongsToTenant(UUID tenant, UUID user) {
