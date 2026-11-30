@@ -111,7 +111,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
             } else if("BUTTONS".equals(type)&&component.path("buttons").isArray()){
                 int index=0;
                 for(JsonNode button:component.path("buttons")){
-                    if(button.path("text").asText("").contains("{{"))throw new IllegalArgumentException("Dynamic button text is unsupported.");
+                    if(hasVariables(button.path("text").asText("")))throw new IllegalArgumentException("Dynamic button text is unsupported.");
                     if("URL".equalsIgnoreCase(button.path("type").asText())&&button.path("url").isTextual()){
                         Matcher matcher=VARIABLE.matcher(button.path("url").asText());
                         while(matcher.find()){
@@ -126,11 +126,12 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
         }
         for(JsonNode component:components){
             String type=component.path("type").asText("").toUpperCase();
-            if(!"BODY".equals(type)&&!"HEADER".equals(type)&&!"BUTTONS".equals(type)&&component.path("text").asText("").contains("{{"))throw new IllegalArgumentException("Dynamic variables in unsupported template components are rejected.");
+            if(!"BODY".equals(type)&&!"HEADER".equals(type)&&!"BUTTONS".equals(type)&&hasVariables(component.path("text").asText("")))throw new IllegalArgumentException("Dynamic variables in unsupported template components are rejected.");
         }
         if(slots.size()>20)throw new IllegalArgumentException("Meta template has too many variable slots.");
         return slots.size();
     }
+    private boolean hasVariables(String text){return text!=null&&VARIABLE.matcher(text).find();}
     private int validateVariableIndex(String raw){
         if(raw==null||raw.length()>2)throw new IllegalArgumentException("Meta template variable index is unsupported.");
         int index=Integer.parseInt(raw);
