@@ -1,0 +1,45 @@
+# Projexa Coaching OS — WhatsApp automation roadmap
+
+**Branch:** `audit/continuous-bugfix-loop-2026-11`  
+**Status date:** 2026-11-30  
+**Provider:** official Meta WhatsApp Business Platform / Cloud API only
+
+## Architecture contracts verified (M0 discovery)
+
+- Domain events are written transactionally through `JdbcDomainEventPublisher` to the existing `outbox_events` table and then published through RabbitMQ with correlated publisher confirms and mandatory routing.
+- The outbox envelope exposes `id`, `tenantId`, `eventType`, and `payload`; event ID deduplication must be maintained across consumer and action layers.
+- Verified source events available for an MVP wiring path: `attendance.session.closed`, `attendance.absent`, `attendance.late`, `finance.invoice.created`, and `finance.payment.confirmed`.
+- The Automation Engine's current generic `SEND_*` branch writes in-app notifications. The existing enum `SEND_WHATSAPP` is a placeholder, not a provider integration. A fail-closed guard now prevents that placeholder from being mistaken for delivery.
+- Automation execution is not retry-safe: failed runs are terminal under the current duplicate guard, and there is no per-action idempotency ledger. This must be resolved before a WhatsApp action is wired into the engine.
+
+## Milestones
+
+| Milestone | Status | Exit criteria |
+|---|---|---|
+| M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
+| M1 tenant WhatsApp settings + Meta provider foundation | **Not started** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
+| M2 outbound queue/dispatch | **Blocked by retry/idempotency design** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
+| M3 templates + consent | **Not started** | Tenant templates, approved status/language/category, variable validation/preview, opt-in timestamp/source, opt-out and dispatch-time consent recheck |
+| M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
+| M5 automation action | **Blocked** | Add `SEND_WHATSAPP_TEMPLATE` only after run/action ledger and retry recovery are verified; explicitly dispatch before generic `SEND_*` handling |
+| M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts; fee reminders require due/overdue scheduler and live balance revalidation; payment-confirmation integration |
+| M7 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
+| Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
+
+## Security / privacy requirements
+
+- Never use WhatsApp Web, unofficial browser automation or scraping.
+- Keep access tokens encrypted at rest using a managed key/rotation strategy; never return them in API responses or logs.
+- Separate credential-management permission from message/template management; scope every resource and query by tenant.
+- Validate normalized E.164 recipient numbers, template approval and language, variables, policy window/template rules.
+- Persist explicit opt-in source and timestamp, revocation, and suppression state; recheck consent immediately before dispatch and never send after opt-out.
+- Limit stored message payloads and PII; provide retention/erasure policy hooks and auditable access. Review India DPDP Act and applicable WhatsApp/Meta policies before production.
+- Provider failures must not roll back unrelated domain operations; use transactional outbox and asynchronous dispatch.
+
+## Planned test matrix
+
+Tenant isolation; credential masking/encryption; invalid configuration; consent/opt-out and revocation races; invalid E.164; unapproved template/language/variables; duplicate events; duplicate provider/webhook IDs; webhook verification/signature/replay; dispatch timeout/NACK/rate limit/backoff/dead-letter; disabled tenant/rule; partial payment and paid balance suppression; cancellation; status transition validation; queue recovery; UI loading/error/retry.
+
+## Meta setup blocker
+
+Production integration requires a Meta Business account, WhatsApp Business Account, registered phone number, Cloud API app configuration, approved message templates where required, and credentials/webhook configuration. These are not present or verified. Build and test mock/provider interfaces until user-controlled setup is available; do not fabricate live integration evidence.
