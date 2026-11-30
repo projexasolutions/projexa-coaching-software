@@ -1,4 +1,42 @@
-import {useEffect,useState} from 'react';import {Alert,Button,Card,CardContent,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Stack,TextField,Typography} from '@mui/material';import {api} from '../services';
+import {useEffect,useState} from 'react';
+import {Alert,Box,Button,Card,CardContent,Chip,CircularProgress,Dialog,DialogActions,DialogContent,DialogTitle,Stack,TextField,Typography} from '@mui/material';
+import {api} from '../services';
 const unwrap=(r:any)=>r?.data?.data??r?.data??[];
-export default function AutomationPage(){const[rules,setRules]=useState<any[]>([]),[open,setOpen]=useState(false),[name,setName]=useState(''),[event,setEvent]=useState('PaymentCompleted'),[error,setError]=useState('');const load=()=>api.get('/automations').then(r=>setRules(unwrap(r))).catch((e:any)=>setError(e?.response?.data?.message||'Unable to load automations'));useEffect(()=>{load()},[]);async function create(){try{await api.post('/automations',{name,triggerEvent:event,cooldownSeconds:300,maxDepth:3,conditions:[],actions:[]});setOpen(false);setName('');load()}catch(e:any){setError(e?.response?.data?.message||'Unable to create automation')}}async function toggle(x:any){try{await api.post('/automations/'+x.id+'/activate',{},{params:{active:!x.active}});load()}catch(e:any){setError(e?.response?.data?.message||'Unable to update automation')}}return <Stack spacing={2}>{error&&<Alert severity="error">{error}</Alert>}<Stack direction="row" sx={{justifyContent:'space-between',alignItems:'center'}}><Typography sx={{fontSize:20,fontWeight:900}}>Automation Center</Typography><Button variant="contained" onClick={()=>setOpen(true)}>Create Rule</Button></Stack>{rules.map(x=><Card variant="outlined" key={x.id}><CardContent><Stack direction="row" sx={{justifyContent:'space-between',alignItems:'center'}}><Box><Typography sx={{fontWeight:900}}>{x.name}</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>{x.trigger_event}</Typography></Box><Button size="small" onClick={()=>toggle(x)}><Chip size="small" label={x.active?'ACTIVE':'DRAFT'}/></Button></Stack></CardContent></Card>)}<Dialog open={open} onClose={()=>setOpen(false)} fullWidth maxWidth="sm"><DialogTitle>Create automation rule</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}><TextField label="Rule name" value={name} onChange={e=>setName(e.target.value)} fullWidth/><TextField label="Trigger event" value={event} onChange={e=>setEvent(e.target.value)} fullWidth helperText="Examples: PaymentCompleted, AttendanceRecorded, ExamResultPublished"/></Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" onClick={create} disabled={!name.trim()||!event.trim()}>Create</Button></DialogActions></Dialog></Stack>}
-function Box({children}:{children:any}){return <BoxBase>{children}</BoxBase>}function BoxBase({children}:{children:any}){return <div>{children}</div>}
+
+export default function AutomationPage(){
+ const [rules,setRules]=useState<any[]>([]);
+ const [open,setOpen]=useState(false),[name,setName]=useState(''),[event,setEvent]=useState('finance.payment.confirmed');
+ const [error,setError]=useState(''),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[updatingId,setUpdatingId]=useState<string|null>(null);
+ async function load(){
+  setLoading(true);setError('');
+  try{const r=await api.get('/automations');setRules(unwrap(r));}
+  catch(e:any){setError(e?.response?.data?.message||'Unable to load automations');}
+  finally{setLoading(false);}
+ }
+ useEffect(()=>{void load();},[]);
+ async function create(){
+  if(creating||!name.trim()||!event.trim())return;
+  setCreating(true);setError('');
+  try{await api.post('/automations',{name:name.trim(),triggerEvent:event.trim(),cooldownSeconds:300,maxDepth:3,conditions:[],actions:[]});setOpen(false);setName('');await load();}
+  catch(e:any){setError(e?.response?.data?.message||'Unable to create automation');}
+  finally{setCreating(false);}
+ }
+ async function toggle(x:any){
+  if(updatingId)return;
+  setUpdatingId(String(x.id));setError('');
+  try{await api.post('/automations/'+x.id+'/activate',{},{params:{active:!x.active}});await load();}
+  catch(e:any){setError(e?.response?.data?.message||'Unable to update automation');}
+  finally{setUpdatingId(null);}
+ }
+ return <Stack spacing={2}>
+  {error&&<Alert severity="error" action={<Button color="inherit" size="small" onClick={()=>void load()}>Retry</Button>}>{error}</Alert>}
+  <Stack direction="row" sx={{justifyContent:'space-between',alignItems:'center',gap:2}}><Typography sx={{fontSize:20,fontWeight:900}}>Automation Center</Typography><Button variant="contained" onClick={()=>setOpen(true)} disabled={loading}>Create Rule</Button></Stack>
+  {loading&&<Stack direction="row" alignItems="center" spacing={1}><CircularProgress size={20}/><Typography color="text.secondary">Loading automation rules…</Typography></Stack>}
+  {!loading&&!error&&!rules.length&&<Card variant="outlined"><CardContent><Typography color="text.secondary">No automation rules yet. Create a rule to begin configuring automated workflows.</Typography></CardContent></Card>}
+  {!loading&&!error&&rules.map(x=><Card variant="outlined" key={x.id}><CardContent><Stack direction="row" sx={{justifyContent:'space-between',alignItems:'center',gap:2}}><Box><Typography sx={{fontWeight:900}}>{x.name}</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>{x.trigger_event}</Typography></Box><Button size="small" onClick={()=>void toggle(x)} disabled={!!updatingId}><Chip size="small" label={updatingId===String(x.id)?'UPDATING':x.active?'ACTIVE':'DRAFT'}/></Button></Stack></CardContent></Card>)}
+  <Dialog open={open} onClose={()=>!creating&&setOpen(false)} fullWidth maxWidth="sm"><DialogTitle>Create automation rule</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
+   <TextField label="Rule name" value={name} onChange={e=>setName(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText={name.length+'/100'}/>
+   <TextField label="Trigger event" value={event} onChange={e=>setEvent(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText="Examples: finance.payment.confirmed, attendance.absent, attendance.late, attendance.session.closed, finance.invoice.created"/>
+  </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)} disabled={creating}>Cancel</Button><Button variant="contained" onClick={()=>void create()} disabled={creating||!name.trim()||!event.trim()}>{creating?'Creating…':'Create'}</Button></DialogActions></Dialog>
+ </Stack>;
+}
