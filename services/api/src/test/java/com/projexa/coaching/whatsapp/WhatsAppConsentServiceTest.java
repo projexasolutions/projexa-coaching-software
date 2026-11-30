@@ -23,8 +23,8 @@ class WhatsAppConsentServiceTest {
     }
     @Test void optOutWritesRevocationAndEvent(){
         service.optOut(tenant,"+919876543210","USER_REQUEST","request-123");
-        ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);verify(db,times(2)).update(anyString(),args.capture());
-        assertEquals("REVOKED",args.getAllValues().get(0)[3]);assertEquals("OPT_OUT",args.getAllValues().get(1)[2]);
+        ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);verify(db,times(2)).update(sql.capture(),args.capture());
+        assertTrue(sql.getAllValues().get(0).contains("'REVOKED'"));assertEquals("OPT_OUT",args.getAllValues().get(1)[2]);
     }
     @Test void invalidEvidenceAndSourceAreRejectedBeforeDatabaseWrite(){
         assertThrows(IllegalArgumentException.class,()->service.optIn(tenant,"+919876543210","WEB_FORM",""));
