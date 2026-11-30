@@ -729,3 +729,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Re-ran the four dependency-free Node tests against the fetched helper/test source in an isolated verification directory: **4/4 passed**. This is not a full repository checkout.
 - The GitHub connector did not resolve workflow-run jobs for runs #609/#610 in this session. M3d API/Maven, fresh PostgreSQL migration, and full web-build CI remain **unverified here**; no CI pass is claimed.
 - M3d remains implemented with verification pending; outbound delivery remains disabled. M2b dispatch-worker work is not started.
+
+
+## M3d CI correction — V47 PostgreSQL constraint failure (2026-12-01)
+
+- **Reproduced from CI log:** run #630 failed the API job during fresh-schema migration. The constraint in V47 referenced `jsonb_object_length(jsonb)`, which PostgreSQL 17 does not resolve. The migration prevented the mapping API regression test from reaching its assertions.
+- **Fix:** corrected the V47 object-size bound to count top-level object values using `jsonb_array_length(jsonb_path_query_array(variable_mapping_json, '$.*'))`, retaining the 20-entry and 8-KB bounds and the object-shape check. This is a correction to the failing fresh-schema migration before it could apply; no data or deployed schema was modified by this audit run.
+- **Commit:** `53980621d0c610624836423ad7a822bb62f03b88`.
+- **Verification:** CI #630 web and static jobs passed; API job failed on V47 and the mapping persistence test consequently errored. CI #631 for the corrected migration is in progress; no pass is claimed yet.
+- **Next:** confirm V47 applies on fresh PostgreSQL 17 and all mapping API tests pass, then reverify frontend/static checks. M2b worker remains unstarted and outbound delivery remains disabled.
