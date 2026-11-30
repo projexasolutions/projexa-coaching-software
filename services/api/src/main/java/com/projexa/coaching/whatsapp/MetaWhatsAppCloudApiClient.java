@@ -14,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -114,7 +113,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
                     if("URL".equalsIgnoreCase(button.path("type").asText())&&button.path("url").isTextual()){
                         Matcher matcher=VARIABLE.matcher(button.path("url").asText());
                         while(matcher.find()){
-                            int variableIndex=Integer.parseInt(matcher.group(1));
+                            int variableIndex=validateVariableIndex(matcher.group(1));
                             slots.add("BUTTON_"+index+"_URL_"+variableIndex);
                             if(slots.size()>20)throw new IllegalArgumentException("Meta template has too many variable slots.");
                         }
@@ -126,10 +125,16 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
         if(slots.size()>20)throw new IllegalArgumentException("Meta template has too many variable slots.");
         return slots.size();
     }
+    private int validateVariableIndex(String raw){
+        if(raw==null||raw.length()>2)throw new IllegalArgumentException("Meta template variable index is unsupported.");
+        int index=Integer.parseInt(raw);
+        if(index<1||index>20||!Integer.toString(index).equals(raw))throw new IllegalArgumentException("Meta template variable index is unsupported.");
+        return index;
+    }
     private void addSlots(Set<String> slots,String prefix,String text){
         Matcher matcher=VARIABLE.matcher(text);
         while(matcher.find()){
-            slots.add(prefix+"_"+Integer.parseInt(matcher.group(1)));
+            slots.add(prefix+"_"+validateVariableIndex(matcher.group(1)));
             if(slots.size()>20)throw new IllegalArgumentException("Meta template has too many variable slots.");
         }
     }

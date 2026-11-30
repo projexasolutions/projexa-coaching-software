@@ -13,13 +13,13 @@ const slotsFor=(components:any[])=>{
   const type=String(component?.type||'').toUpperCase();
   if((type==='BODY'||type==='HEADER')&&typeof component?.text==='string'){
    const matches=component.text.match(/\\{\\{([1-9][0-9]{0,1})\\}\\}/g)||[];
-   [...new Set(matches.map((x:string)=>Number(x.slice(2,-2))))].forEach((n:number)=>slots.push(type+'_'+n));
+   Array.from(new Set<number>(matches.map((x:string)=>Number(x.slice(2,-2))))).forEach((n:number)=>slots.push(type+'_'+n));
   }
   if(type==='BUTTONS'&&Array.isArray(component?.buttons)){
    component.buttons.forEach((button:any,index:number)=>{
     if(String(button?.type||'').toUpperCase()==='URL'&&typeof button?.url==='string'){
      const matches=button.url.match(/\\{\\{([1-9][0-9]{0,1})\\}\\}/g)||[];
-     [...new Set(matches.map((x:string)=>Number(x.slice(2,-2))))].forEach((n:number)=>slots.push('BUTTON_'+index+'_URL_'+n));
+     Array.from(new Set<number>(matches.map((x:string)=>Number(x.slice(2,-2)))).forEach((n:number)=>slots.push('BUTTON_'+index+'_URL_'+n));
     }
    });
   }
