@@ -42,7 +42,7 @@ class AutomationExecutionServiceTest {
 
         service(db).executeEvent(tenant,"numeric.trigger",eventId,Map.of("amount","100","_automationDepth",0));
 
-        verify(db).update(contains("event_payload,action_snapshot"), any(UUID.class), eq(tenant), eq(ruleId), eq(eventId), eq("RUNNING"), anyString(), eq("[]"));
+        verify(db).update(contains("event_payload,action_snapshot,claim_token"), any(UUID.class), eq(tenant), eq(ruleId), eq(eventId), eq("RUNNING"), anyString(), eq("[]"), any(UUID.class));
         verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,claim_token=null,error_message=null where id=? and status='RUNNING' and claim_token=?"), any(UUID.class), any(UUID.class));
     }
 
@@ -108,7 +108,7 @@ class AutomationExecutionServiceTest {
         when(db.update(startsWith("insert into tickets"),any(Object[].class))).thenThrow(new RuntimeException("database unavailable"));
         when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),any(UUID.class))).thenReturn(1);
         service(db).executeEvent(tenant,"retry.trigger","evt-retry",Map.of("_automationDepth",0));
-        verify(db).update(startsWith("update automation_runs set status='RETRY_WAIT'"),eq("RuntimeException"),eq(30),any(UUID.class));
+        verify(db).update(startsWith("update automation_runs set status='RETRY_WAIT'"),eq("RuntimeException"),eq(30),any(UUID.class),any(UUID.class));
         verify(db,never()).update(startsWith("insert into automation_run_actions"),any(Object[].class));
     }
 
@@ -124,7 +124,7 @@ class AutomationExecutionServiceTest {
         when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),any(UUID.class))).thenReturn(1);
         service(db).executeEvent(tenant,"whatsapp.trigger","evt-whatsapp",Map.of("_automationDepth",0));
         verify(db,never()).update(startsWith("insert into notifications"),any(Object[].class));
-        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("UnsupportedOperationException"),any(UUID.class));
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("UnsupportedOperationException"),any(UUID.class),any(UUID.class));
     }
 
     @Test
@@ -141,7 +141,7 @@ class AutomationExecutionServiceTest {
         service(db).executeEvent(tenant,"state.retry","evt-state-retry",Map.of("_automationDepth",0));
 
         verify(db).update(startsWith("update automation_runs set status='RETRY_WAIT'"),
-                eq("TransientDataAccessResourceException"),eq(30),any(UUID.class));
+                eq("TransientDataAccessResourceException"),eq(30),any(UUID.class),any(UUID.class));
         verify(db,never()).update(startsWith("update automation_runs set status='CANCELLED'"),any(Object[].class));
         verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(Object[].class));
     }
@@ -162,10 +162,10 @@ class AutomationExecutionServiceTest {
 
         service(db).executeEvent(tenant,"student.user.retry","evt-student-user-retry",Map.of("_automationDepth",0));
 
-        verify(db).update(startsWith("update automation_runs set status='RETRY_WAIT'"),eq("TransientDataAccessResourceException"),eq(30),any(UUID.class));
+        verify(db).update(startsWith("update automation_runs set status='RETRY_WAIT'"),eq("TransientDataAccessResourceException"),eq(30),any(UUID.class),any(UUID.class));
         verify(db,never()).update(startsWith("insert into notifications"),any(Object[].class));
         verify(db,never()).update(startsWith("insert into automation_run_actions"),any(Object[].class));
-        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(UUID.class));
+        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(Object[].class));
     }
 
     @Test
