@@ -401,3 +401,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Commits:** `ed869f4d` evaluator; `53c595ea` evaluator tests; `b661f6a4` shared evaluator integration and tenant-scoped cooldown; `c3ac5d1c` execution/depth tests; `65d4af78` import correction.
 - **Verification:** CI #507 (commit `65d4af78`) passed all 3 jobs (static, API Maven/PostgreSQL tests, frontend build), including shared evaluator integration and regression tests. CI #508 (tracker revision `e345d772`) also passed all 3 jobs. Runs #505 and #506 failed before test execution due a missing import; the import was corrected in #507. No local Maven run or live RabbitMQ/browser test was performed.
 - **Remaining retry/idempotency blocker:** failed runs still lack persisted event payload and per-action ledger, and automatic retry is not implemented. This remains a prerequisite for WhatsApp action integration.
+
+
+## Automation test endpoint — side-effect-free dry-run and hard recursion cap (2026-11-30)
+
+- **Finding:** the `/{id}/test` endpoint called the live execution path with a synthetic event ID. It could execute real actions, and because the execution path selects all active rules for the trigger event, testing one rule could trigger other matching rules. The test response also falsely implied execution rather than preview.
+- **Fix:** the endpoint now invokes a tenant-scoped `previewRule` method for the requested rule only. It reports conditions, recursion eligibility, cooldown, action types and `wouldExecute` without inserting automation runs or performing domain actions. Action configuration is not returned.
+- **Recursion hardening:** malformed, negative or out-of-range depth is rejected; a hard depth cap of 100 applies even when a rule has no configured max-depth. Valid missing depth remains zero. The preview uses the same fail-closed eligibility logic.
+- **Regression tests:** selected-rule preview is tenant-scoped and side-effect-free; negative depth cannot bypass the hard cap for an unlimited rule.
+- **Limitations:** no browser test was performed; the test endpoint is now a dry-run preview, not a live provider/action test. Provider-specific test actions must be implemented separately with explicit sandbox controls.
+- **Next:** audit automation rule creation transactions and action configuration validation, then design run/action idempotency and bounded retries before adding WhatsApp action dispatch.
