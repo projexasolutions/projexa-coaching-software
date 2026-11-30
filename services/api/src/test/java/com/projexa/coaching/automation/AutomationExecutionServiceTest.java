@@ -115,4 +115,26 @@ class AutomationExecutionServiceTest {
         verify(db, never()).update(anyString(), any(Object[].class));
         verify(db, never()).queryForList(eq(CONDITIONS_SQL), eq(ruleId));
     }
+
+    @Test
+    void legacySendWhatsAppActionFailsClosedInsteadOfCreatingInAppNotification() {
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        UUID tenant = UUID.randomUUID(), ruleId = UUID.randomUUID();
+        String eventId = "evt-whatsapp-placeholder";
+        Map<String,Object> rule = new HashMap<>();
+        rule.put("id", ruleId); rule.put("max_depth", 0); rule.put("cooldown_seconds", 0);
+        when(db.queryForList(eq(RULES_SQL), eq(tenant), eq("whatsapp.trigger"))).thenReturn(List.of(rule));
+        when(db.queryForObject(eq(COOLDOWN_SQL), eq(Integer.class), eq(tenant), eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL), eq(ruleId))).thenReturn(List.of());
+        when(db.queryForObject(eq(DUPLICATE_SQL), eq(Integer.class), eq(tenant), eq(ruleId), eq(eventId))).thenReturn(0);
+        when(db.queryForList(eq(ACTIONS_SQL), eq(ruleId))).thenReturn(List.of(Map.of(
+                "action_type", "SEND_WHATSAPP", "action_config", "{}")));
+
+        AutomationExecutionService service = new AutomationExecutionService(db, new ObjectMapper(), new AutomationEngine());
+        service.executeEvent(tenant, "whatsapp.trigger", eventId, Map.of("_automationDepth", 0));
+
+        verify(db, never()).update(startsWith("insert into notifications"), any(Object[].class));
+        verify(db).update(eq("update automation_runs set status='FAILED',error_message=?,completed_at=now() where id=?"),
+                contains("WhatsApp delivery is not configured; action is intentionally disabled"), any(UUID.class));
+    }
 }
