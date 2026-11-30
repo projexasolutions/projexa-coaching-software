@@ -1,7 +1,7 @@
 const VARIABLE = /\{\{([1-9][0-9]{0,1})\}\}/g;
 export function variableIndexes(text) {
   if (typeof text !== 'string') return [];
-  return Array.from(new Set(Array.from(text.matchAll(VARIABLE), match => Number(match[1]).filter ? match[1] : Number(match[1]))))
+  return Array.from(new Set(Array.from(text.matchAll(VARIABLE), match => Number(match[1]))))
     .filter(index => Number.isInteger(index) && index >= 1 && index <= 20);
 }
 export function slotsFor(components) {
