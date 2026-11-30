@@ -558,3 +558,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** implementation and tests are committed on the audit branch; GitHub CI pending. No live two-process Rabbit/PostgreSQL stall test has yet reproduced the overlap. A rolling deployment must drain older workers before relying on claim-token fencing.
 - **Limitation:** this fences database status and action transactions, not an external provider's side effects. WhatsApp dispatch remains blocked until its own durable idempotency and cancellation/revalidation protocol is implemented.
 - **Next:** verify V40 migration and all API tests in PostgreSQL CI, inspect any failures, then continue the next module audit. M1 WhatsApp settings/provider foundation remains not started.
+
+
+## Worker claim-token fencing — CI verification (2026-11-30)
+
+- **Verified:** GitHub Actions run #567 [passed](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46422141080) across static/migration checks, API Maven tests against PostgreSQL 17, and frontend build. The migration test validates V40 and both `claim_token` columns. All 156 API tests passed.
+- **Regression:** a mocked transactional stale-owner test confirms a mismatched run token aborts before the ticket side effect and action-ledger insert; outbox unit tests assert claim/completion/failure token fencing. The final matcher correction is in commit `a0734939`.
+- **Implementation commits:** V40 `9bc3078d`; automation service `85635632`; outbox publisher `93a81228`; stale-owner test `e0445cf7`; outbox tests `a0feecff`; matcher corrections `e25eb0c0`/`a0734939`.
+- **Remaining limitation:** this is source/mock plus PostgreSQL migration verification, not a live two-process stalled-worker/barrier reproduction. External publish success followed by lost lease can still cause a duplicate outbox delivery; event-ID consumer idempotency remains required. Drain older executor/publisher instances during rollout.
+- **Next:** continue whole-module review and add a real multi-worker stall test only where it can safely isolate test data. WhatsApp M1 remains not started.
