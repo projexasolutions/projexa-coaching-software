@@ -426,3 +426,14 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** GitHub Actions run #516 on commit `2467c367b51c74fc6b743ed98293424cbf2b4e23` passed all three jobs (static/migration checks, API Maven tests with PostgreSQL service, and frontend production build). [Run #516](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46361459440). Unit tests verify the transaction annotation and write ordering, but a direct database rollback reproduction for a forced child-insert failure was not added in this cycle.
 - **Coverage limitations:** UI remains a basic rule list/create/activate view; it does not yet edit condition/action groups or expose execution history. Provider delivery, live browser interaction and rule-retry behavior were not verified.
 - **Next:** design persisted payload/run claim and action-level ledger with bounded retry; do not re-execute completed side effects. This is still a prerequisite before WhatsApp action dispatch.
+
+
+## WhatsApp automation — integration contract and roadmap (2026-11-30)
+
+- **M0 source mapping:** Verified source-level event/outbox/consumer contracts and available attendance/finance events. The existing `SEND_WHATSAPP` enum is a placeholder; it was routed through the generic `SEND_*` in-app notification branch, which could misleadingly create an in-app notification rather than WhatsApp delivery.
+- **Fail-closed fix:** `AutomationExecutionService.perform` now explicitly rejects the placeholder `SEND_WHATSAPP` before the generic `SEND_*` notification branch. It records the run as failed rather than pretending delivery or creating a notification. This is not provider delivery.
+- **Regression test:** Added a test asserting the placeholder action fails and no notification insert occurs. Code/test commits are pending CI verification.
+- **Verified integration points:** transactional domain outbox, RabbitMQ event envelope, attendance absent/late/session-close and finance invoice/payment-confirmation source events. Fee due/overdue scheduling is not present/verified in this source audit.
+- **Blocked prerequisites:** safe retry and per-action idempotency are not implemented; failed automation runs remain terminal. Do not add a live WhatsApp action until these are designed/tested.
+- **Roadmap:** `docs/engineering/WHATSAPP_ROADMAP.md` tracks M0–M7 and Phase 2, security/consent requirements, tests, and Meta setup blockers. M1 settings/provider, dispatch, templates/consent, webhooks, UI and live Meta verification remain **not started**.
+- **Verification limitation:** repository contents were edited through the GitHub connector; this runtime could not clone the repository (network DNS unavailable) or execute Maven/browser tests locally. CI is pending for the code/test commit. No secrets, destructive migration, or data operation was performed.
