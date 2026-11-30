@@ -121,6 +121,8 @@ class AttendanceControllerTest {
         assertTrue(sql.getValue().contains("st.status='ACTIVE'"));
         assertTrue(sql.getValue().contains("count(st.id) total"));
         assertTrue(sql.getValue().contains("nullif(count(st.id),0)"));
+        assertTrue(sql.getValue().contains("count(ar.id) filter(where ar.status in ('PRESENT','ABSENT','LATE','LEAVE')) marked"));
+        assertFalse(sql.getValue().contains("count(ar.id) marked"));
         assertEquals(366, args.getValue()[2]);
     }
 
