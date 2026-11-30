@@ -437,3 +437,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Blocked prerequisites:** safe retry and per-action idempotency are not implemented; failed automation runs remain terminal. Do not add a live WhatsApp action until these are designed/tested.
 - **Roadmap:** `docs/engineering/WHATSAPP_ROADMAP.md` tracks M0–M7 and Phase 2, security/consent requirements, tests, and Meta setup blockers. M1 settings/provider, dispatch, templates/consent, webhooks, UI and live Meta verification remain **not started**.
 - **Verification limitation:** repository contents were edited through the GitHub connector; this runtime could not clone the repository (network DNS unavailable) or execute Maven/browser tests locally. CI is pending for the code/test commit. No secrets, destructive migration, or data operation was performed.
+
+
+### WhatsApp placeholder guard — CI verification (2026-11-30)
+
+- **Verified:** runs #518–#521 each completed successfully across all three CI jobs: static checks, API Maven/PostgreSQL tests, and frontend production build.
+- **Code/test evidence:** #518 verifies the fail-closed `SEND_WHATSAPP` guard; #519 verifies the regression test asserting no in-app notification is inserted and the automation run is recorded FAILED; #520 and #521 verify the tracker and roadmap revisions.
+- **Limitation:** this is not Meta provider verification or delivery. No credential, webhook, template approval or actual WhatsApp message was tested. Local Maven/browser execution remains unavailable in this runtime.
+- **Next:** continue the run/action retry and idempotency audit. The WhatsApp action must remain disabled until retry can safely resume without repeating completed side effects.
