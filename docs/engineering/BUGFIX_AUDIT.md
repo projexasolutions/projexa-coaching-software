@@ -363,3 +363,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Integration conflict:** `SEND_WHATSAPP_TEMPLATE` would be caught by the existing generic `type.startsWith("SEND_")` in-app notification branch unless it is explicitly dispatched before that branch or excluded. This is a verified source-level conflict and is recorded for M5.
 - **CI correction history:** #494 failed test compilation due a missing test variable; #495 then failed two test assertions/stubs (generated invoice identifier expectation and mocked outbox insert result). The test corrections were committed in `a94af0fc` and `4370c590`; CI #496/#497 are currently in progress. No successful CI claim is made for this new event-wiring milestone yet.
 - **Next:** verify #496/#497, then update the tracker with the final result. Before WhatsApp action wiring, define action/run retry policy and idempotency, and ensure the WhatsApp action bypasses the generic in-app `SEND_*` branch.
+
+
+### Transactional event wiring — CI verification update (2026-11-30)
+
+- **Verified CI:** run #497 on commit `4370c590` passed all three jobs (static, API and frontend). API Maven/PostgreSQL suite: **131 tests, 0 failures, 0 errors, 0 skipped**. This run includes the attendance/finance event-wiring code, transactional JDBC outbox publisher, regression tests and the preceding test corrections.
+- **Correction history:** #494 failed test compilation (missing `student` test variable); #495 failed two test assertions/stubs; #496 resolved the invoice-event assertion but still failed the outbox publisher test because the mock insert returned 0. The fixes were applied and #497 verified the complete code/test set.
+- **Remaining verification limitations:** no local Maven run, live production RabbitMQ test, browser test or real provider integration. CI PostgreSQL migration validation and unit tests are verified; runtime delivery and consumer behavior are not.
