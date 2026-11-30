@@ -282,7 +282,7 @@ class AutomationExecutionServiceTest {
 
         verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),eq(badRun),any(UUID.class));
         verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),eq(badEntryRun),any(UUID.class));
-        verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,error_message=null where id=? and status='RUNNING'"),eq(goodRun));
+        verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,claim_token=null,error_message=null where id=? and status='RUNNING' and claim_token=?"),eq(goodRun),any(UUID.class));
     }
 
     @Test
