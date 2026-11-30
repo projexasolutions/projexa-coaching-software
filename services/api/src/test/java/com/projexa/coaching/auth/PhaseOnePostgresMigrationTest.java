@@ -24,8 +24,8 @@ class PhaseOnePostgresMigrationTest {
 
         var result = flyway.migrate();
         assertTrue(result.success);
-        assertTrue(flyway.info().applied().length >= 42);
-        assertEquals("42", flyway.info().current().getVersion().getVersion());
+        assertTrue(flyway.info().applied().length >= 43);
+        assertEquals("43", flyway.info().current().getVersion().getVersion());
 
         try (var connection = DriverManager.getConnection(url, username, password);
              var statement = connection.createStatement()) {
@@ -52,7 +52,7 @@ class PhaseOnePostgresMigrationTest {
             assertTrue(exists(statement, "select exists(select 1 from role_permissions rp join roles r on r.id=rp.role_id join permissions p on p.id=rp.permission_id where r.code='INSTITUTE_OWNER' and p.code='whatsapp.settings.manage')"));
             assertTrue(exists(statement, "select exists(select 1 from information_schema.tables where table_schema='public' and table_name='whatsapp_messages')"));
             assertTrue(exists(statement, "select exists(select 1 from pg_indexes where schemaname='public' and indexname='idx_whatsapp_messages_due')"));
-            assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='whatsapp_messages' and column_name='claim_token')"));
+            assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='whatsapp_messages' and column_name='claim_token')"));\n            assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='whatsapp_messages' and column_name='parameters_ciphertext')"));\n            assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='whatsapp_messages' and column_name='parameters_digest')"));
         }
     }
 
