@@ -721,3 +721,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Commits:** V47 \`a96e000b\`; mapping API/service \`08dc5e71\`, \`658b9c23\`, \`707e4292\`; regression/migration test revisions \`6c1402b2\`, \`805889d8\`, \`ae8bff18\`; UI/helper/CI revisions \`d39db5a9\`, \`893e56bc\`, \`d138653c\`, \`734f1d8b\`, \`25a8a81f\`, \`5f34cdfd\`, \`b3b40bc9\`, \`636f21d1\`, \`e5cdb483\`.
 - **Limitations:** mapping keys are logical placeholders only; no rule-specific source mapping, provider send, consent recheck at dispatch, queue worker, cancellation, delivery/read status or webhook is wired. Live Meta synchronization is not exercised.
 - **Next:** obtain CI verification for this milestone; then proceed to the M2b dispatch-worker design only with claim fencing, bounded retries, cancellation/disable checks, rate limiting, terminal failure handling and dispatch-time consent/template/mapping revalidation. Sending remains fail-closed.
+
+
+## M3d implementation recheck — 2026-12-01
+
+- V47 and the mapping endpoint/UI/helper files were re-read from the audit branch. The migration adds bounded JSONB mapping; the helper derives component slots and renders preview placeholders.
+- Re-ran the four dependency-free Node tests against the fetched helper/test source in an isolated verification directory: **4/4 passed**. This is not a full repository checkout.
+- The GitHub connector did not resolve workflow-run jobs for runs #609/#610 in this session. M3d API/Maven, fresh PostgreSQL migration, and full web-build CI remain **unverified here**; no CI pass is claimed.
+- M3d remains implemented with verification pending; outbound delivery remains disabled. M2b dispatch-worker work is not started.
