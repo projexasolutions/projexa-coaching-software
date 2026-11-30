@@ -2,10 +2,12 @@ package com.projexa.coaching.whatsapp;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.Base64;
 import java.util.UUID;
 @Component
@@ -22,6 +24,12 @@ public class WhatsAppCredentialCipher {
    System.arraycopy(iv,0,payload,0,iv.length);System.arraycopy(data,0,payload,iv.length,data.length);
    return Base64.getEncoder().encodeToString(payload);
   }catch(Exception ex){if(ex instanceof IllegalStateException state)throw state;throw new IllegalStateException("Unable to encrypt WhatsApp credentials.");}
+ }
+ public String fingerprint(UUID tenantId,String value){
+  if(value==null||value.isBlank())throw new IllegalArgumentException("Recipient fingerprint input is required.");
+  try{Mac derive=Mac.getInstance("HmacSHA256");derive.init(new SecretKeySpec(key().getEncoded(),"HmacSHA256"));byte[] derived=derive.doFinal("whatsapp-recipient-fingerprint-v1".getBytes(StandardCharsets.UTF_8));
+   Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(derived,"HmacSHA256"));mac.update(aad(tenantId));mac.update((byte)0);return HexFormat.of().formatHex(mac.doFinal(value.trim().getBytes(StandardCharsets.UTF_8)));
+  }catch(Exception ex){throw new IllegalStateException("Unable to fingerprint WhatsApp recipient.");}
  }
  public String decrypt(UUID tenantId,String encrypted){
   if(encrypted==null||encrypted.isBlank())return null;
