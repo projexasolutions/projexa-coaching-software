@@ -19,7 +19,7 @@
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
 | M1 tenant WhatsApp settings + Meta provider foundation | **Verified in CI #572/#574; live Meta verification external** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
 | M2 outbound queue/dispatch | **In progress (M2a persistence + M3 policy scaffold verified; M2b worker not started)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
-| M3 templates + consent | **M3a, M3b and M3c verified; M3d mapping persistence not started** | Tenant templates, provider sync, component-aware variable mapping/preview, consent/revocation and dispatch-time revalidation |
+| M3 templates + consent | **M3a–M3c verified; M3d mapping persistence implemented, local helper tests 4/4, API/web CI pending** | Tenant templates, provider sync, component-aware variable mapping/preview, consent/revocation and dispatch-time revalidation |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
 | M5 automation action | **Blocked** | Add `SEND_WHATSAPP_TEMPLATE` only after run/action ledger and retry recovery are verified; explicitly dispatch before generic `SEND_*` handling |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts; fee reminders require due/overdue scheduler and live balance revalidation; payment-confirmation integration |
@@ -250,3 +250,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Regression finding:** the prior frontend placeholder regex was over-escaped; fixed in a pure helper module. Four Node tests cover placeholder parsing, slot generation, mapping parsing and preview substitution.
 - Local Node verification: 4/4 tests passed. API/PostgreSQL migration and frontend-build CI evidence remains pending; no live Meta sync or sending.
 - **Next:** verify CI, then build M2b worker only with dispatch-time tenant/settings/template/mapping/consent checks, claim fencing, retry/backoff, cancellation, rate limits and dead-letter safety. The send path remains disabled.
+
+
+## M3d implementation recheck — 2026-12-01
+
+- V47 and the mapping endpoint/UI/helper files were re-read from the audit branch. The migration adds bounded JSONB mapping; the helper derives component slots and renders preview placeholders.
+- Re-ran the four dependency-free Node tests against the fetched helper/test source in an isolated verification directory: **4/4 passed**. This is not a full repository checkout.
+- The GitHub connector did not resolve workflow-run jobs for runs #609/#610 in this session. M3d API/Maven, fresh PostgreSQL migration, and full web-build CI remain **unverified here**; no CI pass is claimed.
+- M3d remains implemented with verification pending; outbound delivery remains disabled. M2b dispatch-worker work is not started.
