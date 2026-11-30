@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.EmptyResultDataAccessException;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -179,7 +180,7 @@ public class AutomationExecutionService {
         try {
             Boolean active = db.queryForObject(RULE_ACTIVE_SQL, Boolean.class, ruleId, tenant);
             return Boolean.TRUE.equals(active);
-        } catch (Exception notFound) {
+        } catch (EmptyResultDataAccessException missingRule) {
             return false;
         }
     }
