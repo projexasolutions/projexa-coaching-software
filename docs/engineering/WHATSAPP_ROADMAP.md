@@ -10,7 +10,7 @@
 - The outbox envelope exposes `id`, `tenantId`, `eventType`, and `payload`; event ID deduplication must be maintained across consumer and action layers.
 - Verified source events available for an MVP wiring path: `attendance.session.closed`, `attendance.absent`, `attendance.late`, `finance.invoice.created`, and `finance.payment.confirmed`.
 - The Automation Engine's current generic `SEND_*` branch writes in-app notifications. The existing enum `SEND_WHATSAPP` is a placeholder, not a provider integration. A fail-closed guard now prevents that placeholder from being mistaken for delivery.
-- Automation execution is not retry-safe: failed runs are terminal under the current duplicate guard, and there is no per-action idempotency ledger. This must be resolved before a WhatsApp action is wired into the engine.
+- The retry foundation (persisted event/action snapshots, per-action ledger, bounded retry, and stale-claim recovery) was verified by CI run #527. Follow-up strict snapshot decoding/per-claimed-run isolation is in progress and awaiting CI. Provider dispatch still requires M1 security/settings and additional non-database idempotency/cancellation safeguards.
 
 ## Milestones
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
 | M1 tenant WhatsApp settings + Meta provider foundation | **Not started** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
-| M2 outbound queue/dispatch | **Blocked by retry/idempotency design** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
+| M2 outbound queue/dispatch | **Not started; retry foundation verified, M1/provider prerequisites remain** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
 | M3 templates + consent | **Not started** | Tenant templates, approved status/language/category, variable validation/preview, opt-in timestamp/source, opt-out and dispatch-time consent recheck |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
 | M5 automation action | **Blocked** | Add `SEND_WHATSAPP_TEMPLATE` only after run/action ledger and retry recovery are verified; explicitly dispatch before generic `SEND_*` handling |
@@ -50,13 +50,13 @@ Production integration requires a Meta Business account, WhatsApp Business Accou
 The fail-closed placeholder guard and its regression test passed GitHub Actions runs #518 and #519. The roadmap/tracker updates passed #520 and #521. Each run completed static checks, API Maven/PostgreSQL tests, and frontend build successfully. This verifies the placeholder guard only; it does not verify live Meta integration or WhatsApp delivery.
 
 
-## Automation retry foundation — in progress (2026-11-30)
+## Automation retry foundation — CI verified (2026-11-30)
 
-The audit branch is implementing forward-only V39 support for immutable event/action snapshots, action-completion ledger rows, bounded retries, stale-claim recovery, and tenant/rule disable checks. Five total attempts and capped exponential backoff are planned; PostgreSQL transactional action+ledger commits and CI verification are pending. M1 Meta settings/provider and outbound dispatch remain not started.
+V39 immutable event/action snapshots, action completion ledger, bounded retry, stale-claim recovery and tenant/rule disable checks passed CI run #527 (static checks, API/PostgreSQL tests, frontend build). Follow-up fail-closed snapshot decoding and per-claimed-run error isolation are in progress and pending CI. Meta settings/provider and outbound dispatch remain not started.
 
-## Retry foundation migration verification — pending (2026-11-30)
+## Retry foundation migration verification — complete (2026-11-30)
 
-V39 applied successfully in the PostgreSQL-backed CI run; the existing fresh-schema test's expected version was stale at 38. It is being updated to version 39 and to assert the retry/action-ledger schema explicitly. Retry code/tests remain pending a successful full API run.
+V39 applied and validated in CI run #527. Fresh-schema assertions verify the retry payload/action snapshot columns, retry timestamp, action ledger table, and due-retry index.
 
 ## Retry foundation verification and snapshot hardening (2026-11-30)
 
