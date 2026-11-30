@@ -777,3 +777,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Blockers/findings:** no queue promotion/worker/claim loop exists; dispatch policy is a scaffold and does not revalidate persisted component mapping; consent reads are not lock/revocation-serialized with send; opt-out does not cancel queued records; queue recipient E.164 is still plaintext; no message-status history/dead-letter worker/rate-limit/send interface exists. Legacy queue rows lacking ciphertext/digest must remain non-dispatchable.
 - **Event-source review:** Attendance publishes session-closed plus attendance.absent/attendance.late through the transactional outbox. Finance publishes invoice-created and payment-confirmed; there is no verified due/overdue reminder scheduler. This is source-review evidence, not live RabbitMQ replay.
 - **M2b implementation gate:** green M3d CI first; then a separate forward-only recipient-protection migration (without deleting/backfilling unverified legacy records), fenced claims, dispatch-time settings/template/component-mapping/consent revalidation, cancellation checks, bounded retries/rate limits, conservative handling of ambiguous provider timeouts to avoid duplicate sends, failure/dead-letter records and tests. Provider sending remains disabled.
+
+
+## M3d CI #645 test-fixture correction — 2026-12-01
+
+- CI #645 static checks and frontend unit/build passed. API suite executed 193 tests but the four mapping persistence tests failed/error because the test helper attempted to cast Mockito's expanded varargs invocation argument at index 1 to `Object[]`; the actual value there was the tenant UUID. The failure is in the test fixture, not evidence of a production mapping defect.
+- Replaced the varargs `thenAnswer`/cast helper with direct stubbing against the exact SQL varargs matcher tuple: `anyString(), eq(tenant), eq(template)`. This matches the invocation shape and removes the unsafe cast. 
+- **Fix commit:** `d74c5fbc2d166d2f3e078b6a5a409dafda1a2e23`. The new CI run is pending; M3d remains gated until API tests and overall CI pass. No dispatcher/live sending was implemented or enabled.
