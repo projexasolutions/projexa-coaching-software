@@ -73,3 +73,10 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Retry foundation is now CI-verified through V39, bounded attempts, action ledger, stale-claim recovery, strict snapshots, per-run batch isolation, unsupported-action failure, and transient rule-state retry handling.
 - The 10-minute stale-claim lease has no heartbeat. Do not add provider/network work to synchronous rule action processing; WhatsApp dispatch must be durable asynchronous outbox/queue work and revalidate tenant/rule enablement, consent, recipient, template approval, balance/event state, and provider idempotency before sending.
 - M1 settings/provider scaffolding remains **not started**; M2 dispatch, template/consent, webhooks, UI and live Meta verification remain not started. No credential, approval or delivery evidence is fabricated.
+
+
+## Additional automation dispatch hardening — 2026-11-30
+
+- Source audit found the generic `SEND_*` dispatch branch could accept unknown action types from persisted/retry snapshots despite creation-time enum validation.
+- The dispatcher now checks `AutomationEnums.Action` before dispatch; unknown values fail terminally and cannot create generic notifications or completion-ledger rows. Regression coverage was added.
+- CI verification for this follow-up is pending. This guard does not constitute a provider integration. M1–M7 remain unimplemented or blocked by their stated prerequisites.
