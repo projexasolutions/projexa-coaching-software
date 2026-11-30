@@ -57,3 +57,9 @@ The audit branch is implementing forward-only V39 support for immutable event/ac
 ## Retry foundation migration verification — pending (2026-11-30)
 
 V39 applied successfully in the PostgreSQL-backed CI run; the existing fresh-schema test's expected version was stale at 38. It is being updated to version 39 and to assert the retry/action-ledger schema explicitly. Retry code/tests remain pending a successful full API run.
+
+## Retry foundation verification and snapshot hardening (2026-11-30)
+
+- GitHub Actions [#527](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46375619871) verified the retry foundation revision across static checks, API/PostgreSQL tests, and frontend build.
+- Follow-up source audit found snapshot-decoding fail-open behavior. Strict snapshot shape validation and per-claimed-run error isolation are being added; this follow-up is pending CI.
+- WhatsApp M1/M2 remain unimplemented; retry verification alone does not authorize provider dispatch. Consent, provider security, idempotency for non-database side effects, and integration tests are still exit criteria.
