@@ -511,3 +511,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Lease/transaction audit:** V39 stale claims are recovered after 10 minutes; completed database action side effects and ledger rows are atomic under the production transaction manager. Current actions are database/in-app-notification operations. No network provider action is enabled. The lease has no heartbeat; provider calls must remain outside synchronous rule execution and be dispatched asynchronously via a durable outbox with provider idempotency before any WhatsApp action is enabled.
 - **Limitations:** CI is verified, but no live multi-worker concurrency test or browser run was performed. The Automation Center UI remains a basic list/create/activate flow; condition/action editing and run-history UI are not yet built.
 - **Next:** begin WhatsApp M1 tenant-scoped configuration/credential encryption/provider connection-check scaffolding after this retry foundation; M2 dispatch remains gated on durable queue/outbox and consent/recipient/template revalidation.
+
+
+## Automation action dispatch — unknown SEND-prefix fail-closed (2026-11-30)
+
+- **Finding:** the dispatcher had a generic `type.startsWith("SEND_")` notification branch. Creation-time enum validation protects new rules, but persisted/retry snapshots can still contain an unknown nonblank action type. An unknown `SEND_*` type could fall through to the generic notification path and be recorded in the action ledger instead of failing as unsupported.
+- **Fix:** `perform` now validates every action type against `AutomationEnums.Action` before dispatch. Unknown types fail terminally as unsupported, before any generic SEND handling or notification write.
+- **Regression test:** `unknownSendPrefixActionFailsTerminallyInsteadOfRecordingSuccess` asserts an unknown `SEND_UNKNOWN` snapshot becomes FAILED and produces neither a notification nor a completion-ledger entry.
+- **Verification:** code and regression-test commits are on the audit branch; CI for these two commits is pending. No local Maven execution is available in this runtime.
+- **Scope:** this does not add email/SMS/WhatsApp provider integrations. The existing enum values continue to use their existing dispatcher behavior; WhatsApp remains fail-closed.
+- **Next:** verify CI and continue the retry lease/ownership audit. Any network/provider action must remain in durable asynchronous dispatch with revalidation and idempotency, not the synchronous action executor.
