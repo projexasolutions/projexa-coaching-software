@@ -469,3 +469,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **CI run #525:** static checks passed; API compilation failed because the test convenience constructor's null argument was ambiguous between the transaction manager and template overload. This was corrected with an explicit \`TransactionTemplate\` cast.
 - **Additional regression test:** a follow-up action with an assignee from another tenant (or inactive user) now persists the follow-up without that assignee; the tenant-scoped validation is tested.
 - **Verification:** CI for this correction remains pending.
+
+## Retry foundation CI correction — migration count and schema assertions (2026-11-30)
+
+- **CI run #526:** static and frontend jobs passed. API Maven/PostgreSQL suite ran 150 tests with 1 failure: the fresh-migration test hard-coded schema version 38. Flyway successfully applied and validated V39; the expected migration version was stale.
+- **Fix:** migration assertion updated to 39, and the fresh-PostgreSQL test now explicitly verifies the retry payload/action snapshot columns, retry timestamp, action ledger table, and due-retry index.
+- **Verification:** CI for the correction is pending.

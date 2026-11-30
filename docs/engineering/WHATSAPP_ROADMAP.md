@@ -53,3 +53,7 @@ The fail-closed placeholder guard and its regression test passed GitHub Actions 
 ## Automation retry foundation — in progress (2026-11-30)
 
 The audit branch is implementing forward-only V39 support for immutable event/action snapshots, action-completion ledger rows, bounded retries, stale-claim recovery, and tenant/rule disable checks. Five total attempts and capped exponential backoff are planned; PostgreSQL transactional action+ledger commits and CI verification are pending. M1 Meta settings/provider and outbound dispatch remain not started.
+
+## Retry foundation migration verification — pending (2026-11-30)
+
+V39 applied successfully in the PostgreSQL-backed CI run; the existing fresh-schema test's expected version was stale at 38. It is being updated to version 39 and to assert the retry/action-ledger schema explicitly. Retry code/tests remain pending a successful full API run.

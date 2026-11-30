@@ -24,8 +24,8 @@ class PhaseOnePostgresMigrationTest {
 
         var result = flyway.migrate();
         assertTrue(result.success);
-        assertTrue(flyway.info().applied().length >= 38);
-        assertEquals("38", flyway.info().current().getVersion().getVersion());
+        assertTrue(flyway.info().applied().length >= 39);
+        assertEquals("39", flyway.info().current().getVersion().getVersion());
 
         try (var connection = DriverManager.getConnection(url, username, password);
              var statement = connection.createStatement()) {
@@ -40,6 +40,11 @@ class PhaseOnePostgresMigrationTest {
             assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='outbox_events' and column_name='claimed_at')"));
             assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='outbox_events' and column_name='last_error')"));
             assertTrue(exists(statement, "select exists(select 1 from pg_indexes where schemaname='public' and indexname='idx_outbox_stale_claims')"));
+            assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='automation_runs' and column_name='event_payload')"));
+            assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='automation_runs' and column_name='action_snapshot')"));
+            assertTrue(exists(statement, "select exists(select 1 from information_schema.columns where table_schema='public' and table_name='automation_runs' and column_name='next_attempt_at')"));
+            assertTrue(exists(statement, "select exists(select 1 from information_schema.tables where table_schema='public' and table_name='automation_run_actions')"));
+            assertTrue(exists(statement, "select exists(select 1 from pg_indexes where schemaname='public' and indexname='idx_automation_retry_due')"));
         }
     }
 
