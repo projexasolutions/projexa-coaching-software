@@ -391,3 +391,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** source and test committed to the audit branch. CI for the evaluator commits has not yet been retrieved/confirmed; no local Maven execution was performed.
 - **Reverification:** documentation run #499 (commit `9b03d93d`) was checked and all three jobs (static, API/PostgreSQL tests, web build) passed. This run predates the evaluator change and does not verify it.
 - **Next:** verify the evaluator commit in CI; continue the action-level execution/idempotency design. Failed automation runs remain non-retryable automatically until the payload persistence, bounded run-claim, and action ledger design is implemented and tested.
+
+
+## Automation Execution Service — evaluator integration and recursion fail-closed (2026-11-30)
+
+- **Finding:** the condition helper was duplicated inside `AutomationExecutionService`, so the standalone evaluator's operator fixes would not affect real rule execution. Malformed `_automationDepth` was also treated as depth zero, which could bypass a configured recursion limit; cooldown queries were not tenant-scoped.
+- **Fix:** the execution service now delegates condition evaluation to the shared `AutomationEngine`; invalid operator names fail closed. Malformed recursion depth now fails closed at the capped depth value (100), so configured positive depth limits skip the rule. Cooldown reads and successful-run lookups now include tenant ID.
+- **Regression tests:** matching numeric condition reaches the run path with tenant-scoped cooldown lookup; malformed depth skips rules before writes; invalid numeric condition skips the run.
+- **Commits:** `ed869f4d` evaluator; `53c595ea` evaluator tests; `b661f6a4` shared evaluator integration and tenant-scoped cooldown; `c3ac5d1c` execution/depth tests; `65d4af78` import correction.
+- **Verification:** CI run #504 (commit `bdf01ba`) includes evaluator and execution changes and is currently in progress. Static job has passed; API and frontend jobs are running. No local Maven run or live RabbitMQ/browser test was performed.
+- **Remaining retry/idempotency blocker:** failed runs still lack persisted event payload and per-action ledger, and automatic retry is not implemented. This remains a prerequisite for WhatsApp action integration.
