@@ -128,6 +128,25 @@ class AutomationExecutionServiceTest {
     }
 
     @Test
+    void transientRuleStateLookupFailureSchedulesRetryInsteadOfCancelling() {
+        JdbcTemplate db=mock(JdbcTemplate.class); UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
+        when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("state.retry"))).thenReturn(List.of(rule(ruleId,0,0)));
+        when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
+        when(db.queryForList(eq(ACTIONS_SQL),eq(ruleId))).thenReturn(List.of(Map.of("action_type","CREATE_TICKET","action_config","{}")));
+        when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),eq(tenant)))
+                .thenThrow(new org.springframework.dao.TransientDataAccessResourceException("database unavailable"));
+        when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),any(UUID.class))).thenReturn(1);
+
+        service(db).executeEvent(tenant,"state.retry","evt-state-retry",Map.of("_automationDepth",0));
+
+        verify(db).update(startsWith("update automation_runs set status='RETRY_WAIT'"),
+                eq("TransientDataAccessResourceException"),eq(30),any(UUID.class));
+        verify(db,never()).update(startsWith("update automation_runs set status='CANCELLED'"),any(Object[].class));
+        verify(db,never()).update(startsWith("update automation_runs set status='SUCCESS'"),any(Object[].class));
+    }
+
+    @Test
     void unimplementedReceiptActionFailsTerminallyInsteadOfSuccess() {
         JdbcTemplate db=mock(JdbcTemplate.class); UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("receipt.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));
