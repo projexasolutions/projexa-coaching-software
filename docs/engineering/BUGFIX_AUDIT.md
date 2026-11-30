@@ -370,3 +370,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verified CI:** run #497 on commit `4370c590` passed all three jobs (static, API and frontend). API Maven/PostgreSQL suite: **131 tests, 0 failures, 0 errors, 0 skipped**. This run includes the attendance/finance event-wiring code, transactional JDBC outbox publisher, regression tests and the preceding test corrections.
 - **Correction history:** #494 failed test compilation (missing `student` test variable); #495 failed two test assertions/stubs; #496 resolved the invoice-event assertion but still failed the outbox publisher test because the mock insert returned 0. The fixes were applied and #497 verified the complete code/test set.
 - **Remaining verification limitations:** no local Maven run, live production RabbitMQ test, browser test or real provider integration. CI PostgreSQL migration validation and unit tests are verified; runtime delivery and consumer behavior are not.
+
+
+## Automation Center — trigger contract and loading/error UX (2026-11-30)
+
+- **Finding — default trigger did not match published events:** the UI defaulted to `PaymentCompleted`, while the verified outbox event contract publishes `finance.payment.confirmed`. Example trigger names also used legacy/non-contract names such as `AttendanceRecorded`.
+- **Fix:** default rule trigger now uses `finance.payment.confirmed`; helper examples use verified dotted event types (`finance.payment.confirmed`, `finance.invoice.created`, `attendance.absent`, `attendance.late`, `attendance.session.closed`).
+- **UX gaps:** rule loading lacked an indicator, list failures lacked a retry control, the empty state was absent, and create/activation requests could be repeated while in flight.
+- **Fix:** added loading and empty states, retry action, name/event length limits, create-in-progress guard, and activation update guard. Successful reload clears prior errors.
+- **Verification limitation:** the web package has no configured unit-test script/framework. Source-level change is committed and CI TypeScript/Vite build is the available verification; no browser interaction test was run.
+- **Next:** expand the rule builder to conditions/actions and, before adding WhatsApp actions, implement run/action idempotency and retry policy for the existing AutomationExecutionService. Failed runs currently remain terminal under the unique tenant/rule/event constraint.
