@@ -295,3 +295,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - No promotion/worker/claim loop exists; policy is not wired to dispatch and does not verify the persisted component mapping; consent is not serialized with a provider send; opt-out does not cancel queued records; E.164 recipient remains plaintext; there is no status-history/dead-letter worker/rate-limit/provider-send interface. Legacy rows without ciphertext/digest must fail closed.
 - Source event readiness: Attendance session-closed and attendance.absent/attendance.late and Finance invoice-created/payment-confirmed are published via the transactional outbox. A due/overdue scheduler is not verified.
 - M2b remains blocked until M3d CI is green. Planned gates: recipient encryption migration with legacy rows retained/non-dispatchable, fenced claims, dispatch-time tenant/settings/template/mapping/consent checks, cancellation, bounded retries/rate limits, ambiguous-timeout duplicate protection, failure/dead-letter handling and regression tests. Sending is still disabled.
+
+
+## M3d CI #645 — regression test helper correction (2026-12-01)
+
+- Static checks and frontend unit/build passed in #645; the API suite reported 193 tests with 3 failures and 1 error, all in the mapping tests, caused by the shared Mockito helper casting the expanded varargs tenant UUID to `Object[]`.
+- The helper was corrected to direct stubbing using `anyString(), eq(tenant), eq(template)`, avoiding an answer callback and array cast. Commit `d74c5fbc2d166d2f3e078b6a5a409dafda1a2e23`.
+- CI verification of this test-fixture correction is pending. Fresh V47 migration application had already passed in CI #631. M3d is not fully verified; M2b dispatch worker and outbound sending remain gated/disabled.
