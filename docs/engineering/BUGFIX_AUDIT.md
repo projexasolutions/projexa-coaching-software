@@ -530,3 +530,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression test:** `transientStudentUserLookupFailureRetriesNotificationAction` simulates a transient lookup failure and asserts RETRY_WAIT, no notification, no action ledger, and no SUCCESS.
 - **Verification:** code/test commits are on the audit branch; CI pending. A Java-string fixture was source-rechecked and corrected before CI. No local Maven execution.
 - **Next:** verify both automation dispatch hardening regressions in CI, then continue lease/claim ownership review.
+
+
+## Automation dispatch hardening — CI verification update (2026-11-30)
+
+- **Verified:** CI run #545 passed all three jobs for the transient student-to-user lookup fix; run #547 passed all three jobs for the corrected unknown-action and transient lookup regression fixtures. Runs #548 and #549 passed all jobs for the tracker and roadmap updates.
+- **Fixture correction:** run #546's API job failed because the test JSON fixture was over-escaped, causing the source snapshot decoder to reject it. The fixture was corrected in commit `c6654fe9`; run #547 verified the corrected test and code.
+- **External dependency resolution:** runs #541–#543 and #544 had web install failures fetching the Rollup `4.69.1` tarball (registry 404). Subsequent runs #545 and #547 completed npm install and frontend builds successfully; no frontend dependency or source change was made to mask the transient registry issue.
+- **Next:** continue the stale-claim/worker-ownership review and keep external provider actions out of synchronous execution. No destructive migration or secret modification.
