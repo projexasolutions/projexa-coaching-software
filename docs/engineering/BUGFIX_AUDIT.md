@@ -493,3 +493,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** snapshot fail-closed decoding and batch-isolation changes passed CI run [#528](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46378901536) across static checks, API Maven/PostgreSQL tests, and frontend build. The new unsupported-action fix/test is committed next and pending its own CI.
 - **Scope limitation:** receipt generation itself remains unimplemented; it now fails visibly and terminally instead of reporting success. No migration or external side effect was introduced.
 - **Next:** audit claim/lease overlap and run/action transaction behavior; preserve fail-closed dispatch while adding a separate implementation milestone for actual receipt support or WhatsApp provider actions.
+
+
+## Automation retry — transient rule-state lookup handling (2026-11-30)
+
+- **Finding:** `ruleActive` caught every exception from the tenant-scoped database lookup and returned `false`. A temporary database outage during execution could therefore be interpreted as a disabled/missing rule and permanently cancel a run rather than schedule retry.
+- **Fix:** only `EmptyResultDataAccessException` (missing row) maps to inactive. Other database failures propagate to run failure handling and schedule bounded retry when attempts remain.
+- **Regression test:** simulates a transient data-access exception during the active-rule lookup and asserts the run schedules retry (30 seconds at attempt 1) instead of being cancelled or marked successful.
+- **Verification:** snapshot hardening CI #528 passed. The fail-closed unsupported-action fix and this transient-state fix/tests are committed on the audit branch; their separate CI runs are pending.
+- **Next:** recheck lease recovery and action transaction boundaries before M1 provider settings. No migration or secret change was made.
