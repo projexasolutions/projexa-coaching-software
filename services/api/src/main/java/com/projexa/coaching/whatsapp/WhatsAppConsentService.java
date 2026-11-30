@@ -52,7 +52,7 @@ public class WhatsAppConsentService {
             """,tenantId,hash);
         if(rows.isEmpty())return response("NOT_RECORDED",recipient,null,null,null);
         Map<String,Object> row=rows.get(0);
-        return response(String.valueOf(row.get("consent_status")),recipient,timestamp(row.get("consented_at)),value(row,"consent_source"),timestamp(row.get("revoked_at")));
+        return response(String.valueOf(row.get("consent_status")),recipient,timestamp(row.get("consented_at")),value(row,"consent_source"),timestamp(row.get("revoked_at")));
     }
 
     private Map<String,Object> response(String status,String recipient,String consentedAt,String source,String revokedAt){
