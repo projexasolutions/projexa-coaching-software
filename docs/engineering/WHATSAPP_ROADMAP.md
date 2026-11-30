@@ -265,3 +265,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI run #630 surfaced a PostgreSQL 17 fresh-schema migration error: V47 used `jsonb_object_length(jsonb)`, which is not available in this environment. The API job failed before the mapping persistence regression could execute; web and static jobs passed.
 - V47 was corrected in commit `53980621d0c610624836423ad7a822bb62f03b88` to use `jsonb_array_length(jsonb_path_query_array(variable_mapping_json, '$.*'))` for top-level object-entry counting, retaining the 20-slot and 8-KB bounds and object-shape constraint. This corrects the failed fresh-schema migration before application; no data was changed or removed.
 - CI #631 is pending. M3d remains **implemented, verification pending** until fresh PostgreSQL migration, API tests and web/static jobs pass. Dispatch-worker work remains gated; no outbound send is enabled.
+
+
+## M3d test-stub correction — 2026-12-01
+
+- CI #631 confirmed the corrected V47 migration applies on fresh PostgreSQL 17 and Flyway reaches v47, but the API suite had one error in the positive mapping test: its Mockito varargs stub did not match the two-UUID query, so the test hit the tenant not-found guard. Negative tests with the same stub pattern could also be false positives.
+- A first test-only correction using individual generic `any()` matchers caused overload ambiguity in CI #634 (API compile failure). The stubs now use typed `eq(tenant)` and `eq(template)` matchers to select the intended query varargs overload.
+- **Commit:** `816edf7d8028856068ad10d1615f065a4ef4c567`. CI #635 is pending. V47 migration success is verified in #631, but the API regression test, M3d overall CI, and dispatch-worker milestone remain unverified/blocked.
