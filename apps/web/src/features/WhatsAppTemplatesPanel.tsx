@@ -34,7 +34,7 @@ export default function WhatsAppTemplatesPanel(){
     {components.length>0&&<Accordion disableGutters><AccordionSummary expandIcon={<ExpandMoreIcon/>}><Typography fontWeight={700}>Preview and variable slots</Typography></AccordionSummary><AccordionDetails><Stack spacing={1}>
       <Alert severity="warning">Preview only. Mapping is not a dispatch configuration and sending remains disabled.</Alert>
       {slots.length===0&&<Typography variant="body2">This template has no supported dynamic slots.</Typography>}
-      {slots.map((slot:string)=><TextField key={slot} size="small" label={slot+' logical key'} value={draft[slot]||''} placeholder="student_name" onChange={e=>setMappingDrafts((state:any)=>({...state,[id]:{...state[id], [slot]:e.target.value}})}/>)}
+      {slots.map((slot:string)=><TextField key={slot} size="small" label={slot+' logical key'} value={draft[slot]||''} placeholder="student_name" onChange={e=>setMappingDrafts((state:any)=>({...state,[id]:{...state[id], [slot]:e.target.value}}))}/>)}
       {slots.length>0&&<Stack direction="row" alignItems="center" justifyContent="space-between"><Typography variant="caption">{mapped} / {slots.length} mapped</Typography><Button size="small" variant="contained" disabled={busy||loading} onClick={()=>saveMapping(id,slots)}>Save mapping</Button></Stack>}
       <Divider/>
       {components.map((component:any,index:number)=><Stack key={index} spacing={0.5}>
