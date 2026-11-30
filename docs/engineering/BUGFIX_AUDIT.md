@@ -749,3 +749,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Commit:** `816edf7d8028856068ad10d1615f065a4ef4c567`.
 - **Verification:** CI #635 for the typed stub correction is pending. The V47 migration correction itself has already passed fresh PostgreSQL migration in #631; API mapping regression verification remains pending.
 - **Next:** require a green API suite plus static/web checks before M3d is marked verified or M2b dispatch begins. Outbound sending remains disabled.
+
+
+## M3d CI follow-up — mapping query stub correction (2026-12-01)
+
+- CI #635 completed: static checks and frontend unit tests/build passed; API suite failed with one error in the mapping-save test. Fresh PostgreSQL schema was at V47 and validated.
+- **Reproduced from job log:** the mapping test stub did not intercept the actual JdbcTemplate queryForList(String,Object[]) varargs invocation; the service therefore received an empty result and threw the tenant-scoped not-found error. This was a test-stub defect, not evidence of a production mapping failure.
+- **Correction:** the mapping tests now stub the Object[] overload explicitly and assert the exact tenant/template UUID array in a shared helper. The helper is used by positive mapping, validation-rejection and tenant-not-found tests so they cannot pass by hitting the wrong query branch.
+- **Commit:** 449eee8e18a5c9182a26eb08907183e5fdd054d8.
+- **Verification:** this correction is pushed; API CI for the commit is pending. CI #635 web/static jobs passed, but its API suite did not. V47 fresh PostgreSQL migration was previously verified in #631; full M3d verification remains pending until the corrected API suite passes.
+- **Next:** verify CI for this correction, then continue the dispatch-worker module audit only after M3d's green API/static/web evidence. Outbound sending remains disabled.
