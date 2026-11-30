@@ -1,7 +1,7 @@
 CREATE TABLE whatsapp_messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    recipient_e164 VARCHAR(16) NOT NULL CHECK (recipient_e164 ~ '^\\+[1-9][0-9]{7,14}$'),
+    recipient_e164 VARCHAR(16) NOT NULL CHECK (recipient_e164 ~ '^\+[1-9][0-9]{7,14}$'),
     template_name VARCHAR(128) NOT NULL CHECK (template_name ~ '^[a-z0-9_]{1,128}$'),
     template_language VARCHAR(32) NOT NULL CHECK (template_language ~ '^[a-z]{2,3}([_-][A-Za-z]{2,8})?$'),
     parameters JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(parameters) = 'object'),
