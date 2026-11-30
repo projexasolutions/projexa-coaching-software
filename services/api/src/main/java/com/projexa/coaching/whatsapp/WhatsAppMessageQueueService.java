@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.*;
 
 @Service
@@ -14,12 +15,13 @@ public class WhatsAppMessageQueueService {
     private static final String SETTINGS_SQL =
         "select enabled,connection_status from tenant_whatsapp_settings where tenant_id=?";
     private static final String INSERT_SQL = """
-        insert into whatsapp_messages(tenant_id,recipient_e164,template_name,template_language,parameters,idempotency_key,status)
-        values(?,?,?,?,?::jsonb,?,'PENDING_POLICY')
+        insert into whatsapp_messages(tenant_id,recipient_e164,template_name,template_language,
+            parameters_ciphertext,parameters_digest,idempotency_key,status)
+        values(?,?,?,?,?,?,?,'PENDING_POLICY')
         on conflict (tenant_id,idempotency_key) do nothing
         """;
     private static final String LOOKUP_SQL = """
-        select id,recipient_e164,template_name,template_language,parameters::text as parameters,status
+        select id,recipient_e164,template_name,template_language,parameters_digest,status
         from whatsapp_messages where tenant_id=? and idempotency_key=?
         """;
     private static final int MAX_PARAMETERS = 20;
@@ -27,10 +29,12 @@ public class WhatsAppMessageQueueService {
 
     private final JdbcTemplate db;
     private final ObjectMapper mapper;
+    private final WhatsAppCredentialCipher cipher;
 
-    public WhatsAppMessageQueueService(JdbcTemplate db, ObjectMapper mapper) {
+    public WhatsAppMessageQueueService(JdbcTemplate db, ObjectMapper mapper, WhatsAppCredentialCipher cipher) {
         this.db = db;
         this.mapper = mapper;
+        this.cipher = cipher;
     }
 
     public record EnqueueRequest(String recipientE164, String templateName, String templateLanguage,
@@ -44,6 +48,8 @@ public class WhatsAppMessageQueueService {
         if (parameterJson.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("WhatsApp template parameters exceed the storage limit.");
         }
+        String payloadDigest = digest(parameterJson);
+        String payloadCiphertext = cipher.encrypt(tenantId, parameterJson);
 
         Map<String,Object> settings;
         try {
@@ -56,9 +62,9 @@ public class WhatsAppMessageQueueService {
         }
 
         int inserted = db.update(INSERT_SQL, tenantId, request.recipientE164(), request.templateName(),
-            request.templateLanguage(), parameterJson, request.idempotencyKey());
+            request.templateLanguage(), payloadCiphertext, payloadDigest, request.idempotencyKey());
         Map<String,Object> existing = db.queryForMap(LOOKUP_SQL, tenantId, request.idempotencyKey());
-        if (inserted == 0 && !matches(existing, request, parameterJson)) {
+        if (inserted == 0 && !matches(existing, request, payloadDigest)) {
             throw new IllegalArgumentException("The idempotency key is already used for a different message.");
         }
         Object id = existing.get("id");
@@ -95,26 +101,19 @@ public class WhatsAppMessageQueueService {
         return normalized;
     }
 
-    private boolean matches(Map<String,Object> row, EnqueueRequest request, String parameterJson) {
+    private boolean matches(Map<String,Object> row, EnqueueRequest request, String payloadDigest) {
         return Objects.equals(String.valueOf(row.get("recipient_e164")), request.recipientE164())
             && Objects.equals(String.valueOf(row.get("template_name")), request.templateName())
             && Objects.equals(String.valueOf(row.get("template_language")), request.templateLanguage())
-            && canonicalExisting(row.get("parameters")).equals(parameterJson);
+            && Objects.equals(String.valueOf(row.get("parameters_digest")), payloadDigest);
     }
 
-    private String canonicalExisting(Object raw) {
+    private String digest(String payload) {
         try {
-            Map<?,?> parsed = mapper.readValue(String.valueOf(raw), Map.class);
-            TreeMap<String,String> normalized = new TreeMap<>();
-            for (Map.Entry<?,?> entry : parsed.entrySet()) {
-                if (!(entry.getKey() instanceof String key) || !(entry.getValue() instanceof String value)) {
-                    throw new IllegalArgumentException("Stored WhatsApp parameters are invalid.");
-                }
-                normalized.put(key, value);
-            }
-            return serialize(normalized);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(payload.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception ex) {
-            throw new IllegalStateException("Stored WhatsApp message parameters could not be validated.");
+            throw new IllegalStateException("WhatsApp template parameters could not be fingerprinted.");
         }
     }
 
