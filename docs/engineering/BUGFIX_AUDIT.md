@@ -578,3 +578,8 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Limitations:** CI pending; no live Meta request/credentials/account approval verified; no webhook or outbound message delivery; no queue, templates, consent, automation action or recipient dispatch. This M1 scaffold is not production delivery readiness.
 - **Setup:** provision a Base64-encoded 32-byte `WHATSAPP_ENCRYPTION_KEY` in the API environment (generate locally with `openssl rand -base64 32`, keep it out of repository and logs), configure the Meta phone-number ID/WABA ID/API version and secrets in the tenant Settings UI, then test connection. The Graph API version field must be confirmed against the Meta app's supported version.
 - **Next:** confirm CI, verify encryption-key operational/rotation guidance and UI permission handling, then implement durable outbound dispatch only as the next milestone.
+
+
+## WhatsApp M1 CI correction — 2026-11-30
+
+- CI #570/#571 exposed missing Mockito `ArgumentCaptor` imports in the provider/settings regression tests and an implicit TypeScript state-update parameter in the settings screen. The source correction is committed; re-verification is pending.
