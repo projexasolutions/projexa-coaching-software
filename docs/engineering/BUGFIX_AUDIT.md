@@ -483,3 +483,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Hardening in progress:** snapshot decoding now rejects malformed list/entry/type/config shapes. Retry-batch decoding is isolated per claimed run so one malformed snapshot is marked failed and does not abort processing later claims. Regression test covers two malformed snapshots followed by a valid empty snapshot in the same batch.
 - **Verification:** source and regression-test commits are awaiting CI for the fail-closed decoding change. No provider or external action is enabled.
 - **Next:** verify this regression in CI; then audit action-claim/stale-lease behavior and transaction boundaries before WhatsApp M1.
+
+
+## Automation action dispatch fail-closed audit (2026-11-30)
+
+- **Finding:** `GENERATE_RECEIPT` is accepted by the action enum and rule-creation validator, but `AutomationExecutionService.perform` had no implementation branch for it. Unsupported action types could fall through and be recorded in the action ledger as completed, producing a false-success run.
+- **Fix:** the action dispatcher now throws a terminal `UnsupportedOperationException` for every action type that reaches the end of dispatch without a handler. This prevents unimplemented receipt generation and unknown snapshot action types from being silently marked successful.
+- **Regression test:** `unimplementedReceiptActionFailsTerminallyInsteadOfSuccess` asserts the run is FAILED and neither the run-success update nor action-ledger insert is executed.
+- **Verification:** snapshot fail-closed decoding and batch-isolation changes passed CI run [#528](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46378901536) across static checks, API Maven/PostgreSQL tests, and frontend build. The new unsupported-action fix/test is committed next and pending its own CI.
+- **Scope limitation:** receipt generation itself remains unimplemented; it now fails visibly and terminally instead of reporting success. No migration or external side effect was introduced.
+- **Next:** audit claim/lease overlap and run/action transaction behavior; preserve fail-closed dispatch while adding a separate implementation milestone for actual receipt support or WhatsApp provider actions.
