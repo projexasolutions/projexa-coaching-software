@@ -5,6 +5,7 @@ import com.projexa.coaching.common.config.RabbitConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class OutboxPublisher {
@@ -21,14 +23,21 @@ public class OutboxPublisher {
   private final RabbitTemplate rabbit;
   private final ObjectMapper mapper;
   private final long claimLeaseMillis;
+  private final long publisherConfirmTimeoutMillis;
 
   @Autowired
   public OutboxPublisher(JdbcTemplate db, RabbitTemplate rabbit, ObjectMapper mapper,
-                        @Value("${outbox.claim-lease-ms:300000}") long claimLeaseMillis) {
+                        @Value("${outbox.claim-lease-ms:300000}") long claimLeaseMillis,
+                        @Value("${outbox.publisher-confirm-timeout-ms:10000}") long publisherConfirmTimeoutMillis) {
     this.db = db;
     this.rabbit = rabbit;
     this.mapper = mapper;
     this.claimLeaseMillis = Math.max(1000L, claimLeaseMillis);
+    this.publisherConfirmTimeoutMillis = Math.max(1L, publisherConfirmTimeoutMillis);
+  }
+
+  public OutboxPublisher(JdbcTemplate db, RabbitTemplate rabbit, ObjectMapper mapper, long claimLeaseMillis) {
+    this(db, rabbit, mapper, claimLeaseMillis, 10000L);
   }
 
   @Scheduled(fixedDelayString="${outbox.poll-ms:2000}")
@@ -59,7 +68,11 @@ public class OutboxPublisher {
           message.put("payload", mapper.readValue(String.valueOf(payload), Object.class));
         }
 
-        rabbit.convertAndSend(RabbitConfig.EXCHANGE, String.valueOf(e.get("event_type")), message);
+        CorrelationData correlation = new CorrelationData(id.toString());
+        rabbit.convertAndSend(RabbitConfig.EXCHANGE, String.valueOf(e.get("event_type")), message, correlation);
+        CorrelationData.Confirm confirm = correlation.getFuture().get(publisherConfirmTimeoutMillis, TimeUnit.MILLISECONDS);
+        if (!confirm.isAck()) throw new IllegalStateException("RabbitMQ publisher confirm was negative");
+        if (correlation.getReturned() != null) throw new IllegalStateException("RabbitMQ returned the event as unroutable");
         db.update("update outbox_events set status='PUBLISHED',published_at=now(),claimed_at=null,last_error=null,updated_at=now() " +
                  "where id=? and status='PUBLISHING'", id);
       } catch (Exception ex) {
