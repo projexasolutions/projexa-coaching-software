@@ -240,3 +240,13 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Rule list, activate and preview endpoints are tenant-scoped. The execution service checks tenant membership of referenced resources before side effects; this is source-review evidence, not a live cross-tenant test.
 - The UI currently creates drafts with empty conditions/actions and supports activation/listing; the full visual condition/action builder and WhatsApp recipient/variable mapping remain absent.
 - Existing SEND_WHATSAPP remains fail-closed; SEND_WHATSAPP_TEMPLATE is not implemented. No live RabbitMQ/event or multi-worker race test was performed.
+
+
+## M3d — component variable mapping persistence (implementation cycle, 2026-11-30)
+
+- **Status:** implementation in progress; CI verification pending.
+- V47 adds bounded tenant template logical-variable mapping JSON. The API derives supported slot keys from sanitized components and validates slot/value keys and expected count before persisting. Partial mappings remain non-dispatchable.
+- The template UI persists per-slot logical identifiers, previews them, and resets saved mapping when synchronized component metadata changes.
+- **Regression finding:** the prior frontend placeholder regex was over-escaped; fixed in a pure helper module. Four Node tests cover placeholder parsing, slot generation, mapping parsing and preview substitution.
+- Local Node verification: 4/4 tests passed. API/PostgreSQL migration and frontend-build CI evidence remains pending; no live Meta sync or sending.
+- **Next:** verify CI, then build M2b worker only with dispatch-time tenant/settings/template/mapping/consent checks, claim fencing, retry/backoff, cancellation, rate limits and dead-letter safety. The send path remains disabled.
