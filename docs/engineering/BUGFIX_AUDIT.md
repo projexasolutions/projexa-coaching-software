@@ -784,3 +784,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #645 static checks and frontend unit/build passed. API suite executed 193 tests but the four mapping persistence tests failed/error because the test helper attempted to cast Mockito's expanded varargs invocation argument at index 1 to `Object[]`; the actual value there was the tenant UUID. The failure is in the test fixture, not evidence of a production mapping defect.
 - Replaced the varargs `thenAnswer`/cast helper with direct stubbing against the exact SQL varargs matcher tuple: `anyString(), eq(tenant), eq(template)`. This matches the invocation shape and removes the unsafe cast. 
 - **Fix commit:** `d74c5fbc2d166d2f3e078b6a5a409dafda1a2e23`. The new CI run is pending; M3d remains gated until API tests and overall CI pass. No dispatcher/live sending was implemented or enabled.
+
+
+## M3d follow-up — CI #649 and query overload correction (2026-12-01)
+
+- **CI #649 failure confirmed from job logs:** static source/migration checks and frontend unit/build passed; API suite ran 193 tests with 1 error in `WhatsAppTemplateServiceTest.persistsValidatedComponentSlotMappings`. The test returned the tenant-scoped not-found guard because its stub used the three-argument matcher form while the service passed an explicit `Object[]`, selecting a different JdbcTemplate invocation shape. V47 fresh-schema migration remains verified from #631.
+- **Production query correction:** restored the natural varargs invocation (`tenantId, templateId`) in `saveVariableMapping`, aligning the service call with the existing three-argument tenant/template regression stub and avoiding explicit-array overload mismatch. This is a query-call-shape correction only; tenant predicate, validation, and update predicate are unchanged.
+- **Commit:** `ff461903bb8a1e6a06b3e7ee95fbc96b3b888590`.
+- **Verification:** CI #649 failed on the prior commit `b367922`; the corrected commit's CI is pending. M3d remains not verified until API/Maven, fresh PostgreSQL, static and web jobs pass on the corrected commit. M2b dispatch remains gated and outbound sending disabled.
