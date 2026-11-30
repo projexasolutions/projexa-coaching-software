@@ -87,3 +87,11 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Unknown `SEND_*` action types now fail closed against the enum instead of entering the generic notification path; regression coverage is pending CI.
 - Student-to-user lookup for notifications now treats only a missing row as no association. Transient database errors propagate to bounded retry, avoiding false completion without a notification; regression coverage is pending CI.
 - These are dispatch/retry hardening changes, not WhatsApp integration. M1 settings, M2 dispatch, templates/consent, webhook, UI and provider delivery remain unimplemented.
+
+
+## CI verification — automation dispatch follow-up (2026-11-30)
+
+- CI #545 verified the student-user lookup retry fix across static checks, API/PostgreSQL tests and web build.
+- CI #547 verified the unknown action enum guard and the corrected transient student-user lookup regression test across all three jobs. #548/#549 verified the documentation updates.
+- #546 exposed a test-fixture escaping error corrected in `c6654fe9`; #547 is the passing verification. #541–#544 encountered a Rollup tarball 404 during npm install, while later #545/#547 installs and builds passed. This was not treated as a code/dependency change.
+- Provider settings and dispatch milestones remain not started; no live Meta integration or delivery is verified.
