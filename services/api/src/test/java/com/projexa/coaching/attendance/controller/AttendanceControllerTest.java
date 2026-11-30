@@ -1,6 +1,8 @@
 package com.projexa.coaching.attendance.controller;
 
 import com.projexa.coaching.common.security.ResourceAccess;
+import com.projexa.coaching.common.events.DomainEvent;
+import com.projexa.coaching.common.events.DomainEventPublisher;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +35,7 @@ class AttendanceControllerTest {
 
     private JdbcTemplate db;
     private ResourceAccess access;
+    private DomainEventPublisher eventPublisher;
     private AttendanceController controller;
 
     @BeforeEach
@@ -40,7 +43,8 @@ class AttendanceControllerTest {
         TenantContextHolder.set(TENANT);
         db = mock(JdbcTemplate.class);
         access = mock(ResourceAccess.class);
-        controller = new AttendanceController(db, access);
+        eventPublisher = mock(DomainEventPublisher.class);
+        controller = new AttendanceController(db, access, eventPublisher);
     }
 
     @AfterEach
@@ -194,6 +198,41 @@ class AttendanceControllerTest {
         var sql = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(db).queryForList(sql.capture(), any(Object[].class));
         assertTrue(sql.getValue().contains("st.status='ACTIVE'"));
+    }
+
+    @Test
+    void closePublishesSessionAndPerStudentAbsentLateEvents() {
+        when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
+        when(db.update(eq("update attendance_sessions set status='CLOSED' where id=? and tenant_id=? and status='OPEN'"), eq(SESSION), eq(TENANT))).thenReturn(1);
+        Map<String,Object> sessionData=new HashMap<>();
+        sessionData.put("id",SESSION);sessionData.put("batch_id",BATCH);sessionData.put("subject_id",SUBJECT);
+        sessionData.put("teacher_id",TEACHER);sessionData.put("session_date",LocalDate.of(2026,11,30));
+        sessionData.put("start_time",LocalTime.of(9,0));sessionData.put("end_time",LocalTime.of(10,0));sessionData.put("status","CLOSED");
+        Map<String,Object> counts=Map.of("total",2,"present",0,"absent",1,"late",1,"leave",0,"unmarked",0);
+        when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(sessionData,counts);
+        UUID absentRecord=UUID.randomUUID(),lateRecord=UUID.randomUUID();
+        Map<String,Object> absent=new HashMap<>();absent.put("attendance_record_id",absentRecord);absent.put("student_id",STUDENT);absent.put("status","ABSENT");
+        Map<String,Object> late=new HashMap<>();late.put("attendance_record_id",lateRecord);late.put("student_id",UUID.randomUUID());late.put("status","LATE");
+        when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(absent,late));
+
+        Map<String,Object> result=controller.close(SESSION);
+        assertEquals("CLOSED",result.get("status"));
+        var events=org.mockito.ArgumentCaptor.forClass(DomainEvent.class);
+        verify(eventPublisher,times(3)).publish(events.capture());
+        assertEquals("attendance.session.closed",events.getAllValues().get(0).eventType());
+        assertEquals("attendance.absent",events.getAllValues().get(1).eventType());
+        assertEquals(absentRecord,events.getAllValues().get(1).aggregateId());
+        assertEquals("ABSENT",events.getAllValues().get(1).payload() instanceof Map<?,?> p ? p.get("status") : null);
+        assertEquals("attendance.late",events.getAllValues().get(2).eventType());
+        assertEquals(lateRecord,events.getAllValues().get(2).aggregateId());
+    }
+
+    @Test
+    void closeDoesNotPublishWhenSessionCannotTransition() {
+        when(db.queryForObject(eq("select batch_id from attendance_sessions where id=? and tenant_id=?"), eq(UUID.class), eq(SESSION), eq(TENANT))).thenReturn(BATCH);
+        when(db.update(anyString(),any(Object[].class))).thenReturn(0);
+        assertThrows(IllegalArgumentException.class,()->controller.close(SESSION));
+        verify(eventPublisher,never()).publish(any(DomainEvent.class));
     }
 
 }

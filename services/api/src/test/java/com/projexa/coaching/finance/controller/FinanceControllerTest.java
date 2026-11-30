@@ -1,6 +1,8 @@
 package com.projexa.coaching.finance.controller;
 
 import com.projexa.coaching.common.security.ResourceAccess;
+import com.projexa.coaching.common.events.DomainEvent;
+import com.projexa.coaching.common.events.DomainEventPublisher;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +22,8 @@ class FinanceControllerTest {
   private final UUID tenant=UUID.randomUUID();
   private final JdbcTemplate db=mock(JdbcTemplate.class);
   private final ResourceAccess access=mock(ResourceAccess.class);
-  private final FinanceController controller=new FinanceController(db,access);
+  private final DomainEventPublisher eventPublisher=mock(DomainEventPublisher.class);
+  private final FinanceController controller=new FinanceController(db,access,eventPublisher);
 
   @AfterEach void clearTenant(){TenantContextHolder.clear();}
 
@@ -72,7 +75,7 @@ class FinanceControllerTest {
     TenantContextHolder.set(tenant);
     UUID paymentId=UUID.randomUUID(),invoiceId=UUID.randomUUID();
     Map<String,Object> payment=Map.of("id",paymentId,"invoice_id",invoiceId,"amount",new BigDecimal("125.50"),"status","PENDING");
-    Map<String,Object> invoice=Map.of("amount",new BigDecimal("500.00"),"paid_amount",BigDecimal.ZERO,"status","UNPAID");
+    Map<String,Object> invoice=Map.of("student_id",UUID.randomUUID(),"amount",new BigDecimal("500.00"),"paid_amount",BigDecimal.ZERO,"status","UNPAID");
     String receipt="RCPT-"+paymentId.toString().toUpperCase(Locale.ROOT);
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(payment).thenReturn(invoice);
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
@@ -82,6 +85,12 @@ class FinanceControllerTest {
     assertEquals(receipt,result.get("receiptNumber"));
     assertEquals(false,result.get("idempotent"));
     verify(db,times(3)).update(anyString(),any(Object[].class));
+    var event=org.mockito.ArgumentCaptor.forClass(DomainEvent.class);
+    verify(eventPublisher).publish(event.capture());
+    assertEquals("finance.payment.confirmed",event.getValue().eventType());
+    assertEquals(paymentId,event.getValue().aggregateId());
+    assertEquals(student,event.getValue().payload() instanceof Map<?,?> p ? p.get("studentId") : null);
+    assertEquals(new BigDecimal("374.50"),event.getValue().payload() instanceof Map<?,?> p ? p.get("remainingBalance") : null);
   }
 
   @Test void repeatedVerificationReturnsExistingReceiptWithoutReapplyingBalance(){
@@ -96,6 +105,7 @@ class FinanceControllerTest {
     assertEquals(receipt,result.get("receiptNumber"));
     assertEquals(true,result.get("idempotent"));
     verify(db,times(1)).update(anyString(),any(Object[].class));
+    verify(eventPublisher,never()).publish(any(DomainEvent.class));
   }
 
   @Test void invoiceAmountWithUnrepresentableFractionIsRejectedBeforeWrites(){
@@ -104,4 +114,31 @@ class FinanceControllerTest {
     assertThrows(RuntimeException.class,()->controller.createInvoice(request));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
+  @Test void invoiceCreationPublishesTransactionalEvent(){
+    TenantContextHolder.set(tenant);
+    UUID student=UUID.randomUUID(),invoiceId=UUID.randomUUID();
+    Map<String,Object> saved=Map.of("id",invoiceId,"student_id",student,"invoice_number","INV-TEST","amount",new BigDecimal("500.00"));
+    when(db.queryForObject(eq("select count(*) from students where id=? and tenant_id=?"),eq(Integer.class),eq(student),eq(tenant))).thenReturn(1);
+    when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(saved);
+    controller.createInvoice(new FinanceController.InvoiceRequest(student,null,"INV-TEST",new BigDecimal("500.00"),LocalDate.of(2026,12,1)));
+    var event=org.mockito.ArgumentCaptor.forClass(DomainEvent.class);
+    verify(eventPublisher).publish(event.capture());
+    assertEquals("finance.invoice.created",event.getValue().eventType());
+    assertEquals(invoiceId,event.getValue().aggregateId());
+  }
+
+  @Test void invoiceBalanceUpdateFailureRejectsPaymentVerification(){
+    TenantContextHolder.set(tenant);
+    UUID paymentId=UUID.randomUUID(),invoiceId=UUID.randomUUID(),studentId=UUID.randomUUID();
+    Map<String,Object> payment=Map.of("id",paymentId,"invoice_id",invoiceId,"amount",new BigDecimal("125.50"),"status","PENDING");
+    Map<String,Object> invoice=Map.of("student_id",studentId,"amount",new BigDecimal("500.00"),"paid_amount",BigDecimal.ZERO,"status","UNPAID");
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(payment).thenReturn(invoice);
+    when(db.update(anyString(),any(Object[].class))).thenReturn(1,0);
+    assertThrows(RuntimeException.class,()->controller.verifyPayment(paymentId));
+    verify(db,times(2)).update(anyString(),any(Object[].class));
+    verify(eventPublisher,never()).publish(any(DomainEvent.class));
+    verify(db,never()).queryForObject(anyString(),eq(String.class),any(Object[].class));
+  }
+
 }

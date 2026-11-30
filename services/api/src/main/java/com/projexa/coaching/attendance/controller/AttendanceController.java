@@ -2,6 +2,8 @@ package com.projexa.coaching.attendance.controller;
 
 import com.projexa.coaching.common.tenant.TenantContextHolder;
 import com.projexa.coaching.common.security.ResourceAccess;
+import com.projexa.coaching.common.events.DomainEvent;
+import com.projexa.coaching.common.events.DomainEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -15,8 +17,9 @@ public class AttendanceController {
   private static final Set<String> STATUSES = Set.of("UNMARKED","PRESENT","ABSENT","LATE","LEAVE");
   private final JdbcTemplate db;
   private final ResourceAccess access;
+  private final DomainEventPublisher eventPublisher;
 
-  public AttendanceController(JdbcTemplate db, ResourceAccess access){this.db=db;this.access=access;}
+  public AttendanceController(JdbcTemplate db, ResourceAccess access, DomainEventPublisher eventPublisher){this.db=db;this.access=access;this.eventPublisher=eventPublisher;}
 
   @GetMapping("/sessions")
   @PreAuthorize("hasAuthority('attendance.manage') or hasAuthority('dashboard.read')")
@@ -74,10 +77,48 @@ public class AttendanceController {
   @org.springframework.transaction.annotation.Transactional
   public Map<String,Object> close(@PathVariable UUID sessionId){
     UUID t=TenantContextHolder.getRequired();
-    batchId(sessionId,t);
+    UUID batch=batchId(sessionId,t);
     int updated=db.update("update attendance_sessions set status='CLOSED' where id=? and tenant_id=? and status='OPEN'",sessionId,t);
     if(updated==0) throw new IllegalArgumentException("Attendance session is not open or was not found");
-    return session(sessionId,t);
+
+    Map<String,Object> closed=session(sessionId,t);
+    Map<String,Object> counts=db.queryForMap(
+      "select count(*) total,count(*) filter(where coalesce(ar.status,'UNMARKED')='PRESENT') present,"+
+      "count(*) filter(where coalesce(ar.status,'UNMARKED')='ABSENT') absent,"+
+      "count(*) filter(where coalesce(ar.status,'UNMARKED')='LATE') late,"+
+      "count(*) filter(where coalesce(ar.status,'UNMARKED')='LEAVE') leave,"+
+      "count(*) filter(where coalesce(ar.status,'UNMARKED')='UNMARKED') unmarked "+
+      "from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id "+
+      "left join attendance_records ar on ar.tenant_id=e.tenant_id and ar.session_id=? and ar.student_id=st.id "+
+      "where e.tenant_id=? and e.batch_id=? and e.status='ACTIVE' and st.status='ACTIVE'",sessionId,t,batch);
+    Map<String,Object> sessionPayload=new LinkedHashMap<>();
+    sessionPayload.put("sessionId",sessionId);
+    sessionPayload.put("batchId",batch);
+    sessionPayload.put("subjectId",closed.get("subject_id"));
+    sessionPayload.put("sessionDate",String.valueOf(closed.get("session_date")));
+    sessionPayload.put("status","CLOSED");
+    sessionPayload.put("counts",counts);
+    eventPublisher.publish(new DomainEvent(UUID.randomUUID().toString(),t,"ATTENDANCE_SESSION","attendance.session.closed",sessionId,sessionPayload));
+
+    List<Map<String,Object>> marked=db.queryForList(
+      "select ar.id attendance_record_id,ar.student_id,ar.status from attendance_records ar "+
+      "join enrollments e on e.tenant_id=ar.tenant_id and e.student_id=ar.student_id and e.batch_id=? and e.status='ACTIVE' "+
+      "join students st on st.id=ar.student_id and st.tenant_id=ar.tenant_id and st.status='ACTIVE' "+
+      "where ar.tenant_id=? and ar.session_id=? and ar.status in ('ABSENT','LATE') order by ar.student_id",batch,t,sessionId);
+    for(Map<String,Object> record:marked){
+      String status=String.valueOf(record.get("status"));
+      Map<String,Object> payload=new LinkedHashMap<>();
+      payload.put("attendanceRecordId",record.get("attendance_record_id"));
+      payload.put("sessionId",sessionId);
+      payload.put("batchId",batch);
+      payload.put("studentId",record.get("student_id"));
+      payload.put("subjectId",closed.get("subject_id"));
+      payload.put("sessionDate",String.valueOf(closed.get("session_date")));
+      payload.put("status",status);
+      String eventType="ABSENT".equals(status)?"attendance.absent":"attendance.late";
+      eventPublisher.publish(new DomainEvent(UUID.randomUUID().toString(),t,"ATTENDANCE_RECORD",eventType,(UUID)record.get("attendance_record_id"),payload));
+    }
+    return closed;
   }
 
   @PostMapping("/sessions/{sessionId}/records/bulk")

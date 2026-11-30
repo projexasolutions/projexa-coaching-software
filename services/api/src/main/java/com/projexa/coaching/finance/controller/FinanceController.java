@@ -1,6 +1,8 @@
 package com.projexa.coaching.finance.controller;
 
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import com.projexa.coaching.common.events.DomainEvent;
+import com.projexa.coaching.common.events.DomainEventPublisher;
 import com.projexa.coaching.common.exceptions.ApiException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,8 +17,8 @@ import java.util.*;
 
 @RestController @RequestMapping("/api/v1/finance")
 public class FinanceController {
-  private final JdbcTemplate db; private final ResourceAccess access;
-  public FinanceController(JdbcTemplate db,ResourceAccess access){this.db=db;this.access=access;}
+  private final JdbcTemplate db; private final ResourceAccess access; private final DomainEventPublisher eventPublisher;
+  public FinanceController(JdbcTemplate db,ResourceAccess access,DomainEventPublisher eventPublisher){this.db=db;this.access=access;this.eventPublisher=eventPublisher;}
 
   @GetMapping("/invoices")
   @PreAuthorize("hasAnyAuthority('finance.manage','dashboard.read') or hasAnyRole('INSTITUTE_OWNER','INSTITUTE_ADMIN','STUDENT','PARENT')")
@@ -43,6 +45,10 @@ public class FinanceController {
     String number=req.invoiceNumber()==null||req.invoiceNumber().isBlank()?nextInvoiceNumber():req.invoiceNumber().trim();
     if(number.length()>100)throw new ApiException("VALIDATION_ERROR","Invoice number must not exceed 100 characters");
     db.update("insert into invoices(id,tenant_id,student_id,installment_id,invoice_number,amount,paid_amount,due_date,status) values(?,?,?,?,?,?,0,?,?)",id,t,req.studentId(),req.installmentId(),number,amount,req.dueDate(),"UNPAID");
+    Map<String,Object> payload=new LinkedHashMap<>();
+    payload.put("invoiceId",id);payload.put("studentId",req.studentId());payload.put("installmentId",req.installmentId());
+    payload.put("invoiceNumber",number);payload.put("amount",amount);payload.put("dueDate",req.dueDate().toString());payload.put("status","UNPAID");
+    eventPublisher.publish(new DomainEvent(UUID.randomUUID().toString(),t,"INVOICE","finance.invoice.created",id,payload));
     return db.queryForMap("select * from invoices where id=? and tenant_id=?",id,t);
   }
 
@@ -90,13 +96,23 @@ public class FinanceController {
       return Map.of("paymentId",paymentId,"invoiceId",invoiceId,"status","SUCCESS","verified",true,"idempotent",true,"receiptNumber",receiptNumber);
     }
     if(!"PENDING".equals(status))throw new ApiException("PAYMENT_STATE_ERROR","Only pending payments can be verified");
-    Map<String,Object> inv=db.queryForMap("select amount,paid_amount,status from invoices where id=? and tenant_id=? for update",invoiceId,t);
+    Map<String,Object> inv=db.queryForMap("select student_id,amount,paid_amount,status from invoices where id=? and tenant_id=? for update",invoiceId,t);
     BigDecimal amount=decimal(payment.get("amount"));
     BigDecimal due=decimal(inv.get("amount")).subtract(decimal(inv.get("paid_amount")));
     if(amount.signum()<=0||amount.compareTo(due)>0)throw new ApiException("PAYMENT_BALANCE_ERROR","Payment exceeds invoice balance");
     if(db.update("update payments set status='SUCCESS',paid_at=? where id=? and tenant_id=? and status='PENDING'",LocalDateTime.now(),paymentId,t)!=1)throw new ApiException("PAYMENT_STATE_ERROR","Payment could not be verified");
-    db.update("update invoices set paid_amount=paid_amount+?,status=case when paid_amount+?>=amount then 'PAID' else 'PARTIALLY_PAID' end where id=? and tenant_id=?",amount,amount,invoiceId,t);
+    if(db.update("update invoices set paid_amount=paid_amount+?,status=case when paid_amount+?>=amount then 'PAID' else 'PARTIALLY_PAID' end where id=? and tenant_id=?",amount,amount,invoiceId,t)!=1)
+      throw new ApiException("PAYMENT_STATE_ERROR","Invoice balance could not be updated");
     String receiptNumber=ensureReceipt(t,paymentId);
+    BigDecimal newPaid=decimal(inv.get("paid_amount")).add(amount);
+    BigDecimal invoiceTotal=decimal(inv.get("amount"));
+    BigDecimal remaining=invoiceTotal.subtract(newPaid);
+    String invoiceStatus=remaining.signum()<=0?"PAID":"PARTIALLY_PAID";
+    Map<String,Object> payload=new LinkedHashMap<>();
+    payload.put("paymentId",paymentId);payload.put("invoiceId",invoiceId);payload.put("studentId",inv.get("student_id"));
+    payload.put("amount",amount);payload.put("receiptNumber",receiptNumber);payload.put("paidAmount",newPaid);
+    payload.put("remainingBalance",remaining);payload.put("invoiceStatus",invoiceStatus);payload.put("verifiedAt",LocalDateTime.now().toString());
+    eventPublisher.publish(new DomainEvent(UUID.randomUUID().toString(),t,"PAYMENT","finance.payment.confirmed",paymentId,payload));
     return Map.of("paymentId",paymentId,"invoiceId",invoiceId,"status","SUCCESS","verified",true,"idempotent",false,"receiptNumber",receiptNumber);
   }
 
