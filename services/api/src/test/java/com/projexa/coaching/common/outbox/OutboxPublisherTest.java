@@ -59,8 +59,10 @@ class OutboxPublisherTest {
     assertTrue(pollSql.getValue().contains("limit 10"));
     var sql = org.mockito.ArgumentCaptor.forClass(String.class);
     verify(db, times(3)).update(sql.capture(), any(Object[].class));
-    assertTrue(sql.getAllValues().get(1).contains("claim_token=?"));\n    assertTrue(sql.getAllValues().get(1).contains("claimed_at=now()"));
-    assertTrue(sql.getAllValues().get(2).contains("status='PUBLISHED'"));\n    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
+    assertTrue(sql.getAllValues().get(1).contains("claim_token=?"));
+    assertTrue(sql.getAllValues().get(1).contains("claimed_at=now()"));
+    assertTrue(sql.getAllValues().get(2).contains("status='PUBLISHED'"));
+    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
   }
 
   @Test
@@ -89,7 +91,8 @@ class OutboxPublisherTest {
     verify(db, times(3)).update(sql.capture(), any(Object[].class));
     assertTrue(sql.getAllValues().get(2).contains("power(2"));
     assertTrue(sql.getValue().contains("attempts>=5"));
-    assertTrue(sql.getAllValues().get(2).contains("claimed_at=null"));\n    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
+    assertTrue(sql.getAllValues().get(2).contains("claimed_at=null"));
+    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
     assertTrue(sql.getValue().contains("last_error"));
   }
 
@@ -106,12 +109,12 @@ class OutboxPublisherTest {
     event.put("event_type", "student.created");
     event.put("payload", Map.of("name", "Student"));
     when(db.queryForList(anyString())).thenReturn(List.of(event));
-    when(db.update(anyString(), any(Object.class))).thenReturn(0, 1);
+    when(db.update(anyString(), any(Object[].class))).thenReturn(0, 1, 1);
     new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L, 1L).publishPending();
 
     var sql = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(db).update(sql.capture(), anyString(), eq(id));
-    assertTrue(sql.getValue().contains("power(2"));
-    assertTrue(sql.getValue().contains("claimed_at=null"));
+    verify(db, times(3)).update(sql.capture(), any(Object[].class));
+    assertTrue(sql.getAllValues().get(2).contains("power(2"));
+    assertTrue(sql.getAllValues().get(2).contains("claimed_at=null"));\n    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
   }
 }
