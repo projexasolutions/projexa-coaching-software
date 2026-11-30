@@ -100,8 +100,16 @@ public class AutomationExecutionService {
             UUID runId = (UUID) row.get("id");
             UUID tenant = (UUID) row.get("tenant_id");
             UUID ruleId = (UUID) row.get("rule_id");
-            Object payload = readJson(row.get("event_payload"));
-            List<Map<String,Object>> actions = readActionSnapshot(row.get("action_snapshot"));
+            Object payload;
+            List<Map<String,Object>> actions;
+            try {
+                payload = readJson(row.get("event_payload"));
+                actions = readActionSnapshot(row.get("action_snapshot"));
+            } catch (Exception invalidSnapshot) {
+                // Fail this claimed run without aborting the rest of the batch.
+                markFailure(runId, invalidSnapshot);
+                continue;
+            }
             processRun(runId, tenant, ruleId, payload, actions);
         }
     }
@@ -190,15 +198,18 @@ public class AutomationExecutionService {
 
     private List<Map<String,Object>> readActionSnapshot(Object raw) {
         Object parsed = readJson(raw);
-        if (!(parsed instanceof List<?> list)) return List.of();
+        if (!(parsed instanceof List<?> list)) throw new IllegalArgumentException("Invalid automation action snapshot");
         List<Map<String,Object>> actions = new ArrayList<>();
         for (Object item : list) {
-            if (item instanceof Map<?,?> map) {
-                Map<String,Object> normalized = new LinkedHashMap<>();
-                normalized.put("type", String.valueOf(map.get("type")));
-                normalized.put("config", map.get("config") instanceof Map<?,?> cfg ? cfg : readMap(map.get("config")));
-                actions.add(normalized);
-            }
+            if (!(item instanceof Map<?,?> map)) throw new IllegalArgumentException("Invalid action snapshot entry");
+            Object typeValue = map.get("type");
+            if (!(typeValue instanceof String type) || type.isBlank()) throw new IllegalArgumentException("Invalid action snapshot type");
+            Object configValue = map.get("config");
+            if (!(configValue instanceof Map<?,?> config)) throw new IllegalArgumentException("Invalid action snapshot configuration");
+            Map<String,Object> normalized = new LinkedHashMap<>();
+            normalized.put("type", type);
+            normalized.put("config", mapper.convertValue(config, Map.class));
+            actions.add(normalized);
         }
         return actions;
     }
