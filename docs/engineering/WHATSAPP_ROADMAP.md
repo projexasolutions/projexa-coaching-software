@@ -80,3 +80,10 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Source audit found the generic `SEND_*` dispatch branch could accept unknown action types from persisted/retry snapshots despite creation-time enum validation.
 - The dispatcher now checks `AutomationEnums.Action` before dispatch; unknown values fail terminally and cannot create generic notifications or completion-ledger rows. Regression coverage was added.
 - CI verification for this follow-up is pending. This guard does not constitute a provider integration. M1–M7 remain unimplemented or blocked by their stated prerequisites.
+
+
+## Automation action retry integrity follow-up — 2026-11-30
+
+- Unknown `SEND_*` action types now fail closed against the enum instead of entering the generic notification path; regression coverage is pending CI.
+- Student-to-user lookup for notifications now treats only a missing row as no association. Transient database errors propagate to bounded retry, avoiding false completion without a notification; regression coverage is pending CI.
+- These are dispatch/retry hardening changes, not WhatsApp integration. M1 settings, M2 dispatch, templates/consent, webhook, UI and provider delivery remain unimplemented.
