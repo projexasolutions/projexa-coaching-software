@@ -95,3 +95,11 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - CI #547 verified the unknown action enum guard and the corrected transient student-user lookup regression test across all three jobs. #548/#549 verified the documentation updates.
 - #546 exposed a test-fixture escaping error corrected in `c6654fe9`; #547 is the passing verification. #541–#544 encountered a Rollup tarball 404 during npm install, while later #545/#547 installs and builds passed. This was not treated as a code/dependency change.
 - Provider settings and dispatch milestones remain not started; no live Meta integration or delivery is verified.
+
+
+## Worker lease review — 2026-11-30
+
+- The automation run lease has no claim-generation fencing; status transitions currently depend on status=RUNNING. A paused worker that outlives the lease may overlap a reclaimed worker. Existing action-ledger/database transaction safeguards are not a multi-worker lease proof.
+- The outbox publisher likewise has a timestamp lease but no distinct owner token in its status updates. Default publisher-confirm timeout is shorter than the default lease; an extended process stall remains untested.
+- This is a source-review risk/coverage gap, not a reproduced defect. Next milestone is a controlled PostgreSQL concurrency test with two workers, then ownership fencing or heartbeat based on test evidence.
+- M1 settings and M2 WhatsApp dispatch remain not started. Provider delivery must be asynchronous and use its own durable idempotency key, cancellation and dispatch-time revalidation rather than relying on automation run locking alone.
