@@ -7,7 +7,11 @@ import {useAuth} from './auth/authStore';
 const parseComponents=(raw:any):any[]=>{
  try{const value=typeof raw==='string'?JSON.parse(raw):raw;return Array.isArray(value)?value:[]}catch{return []}
 };
-const variableIndexes=(text:string)=>Array.from(new Set<number>((text.match(/\\{\\{([1-9][0-9]{0,1})\\}\\}/g)||[]).map((x:string)=>Number(x.slice(2,-2))));
+const variableIndexes=(text:string):number[]=>{
+ const matches=text.match(/\\{\\{([1-9][0-9]{0,1})\\}\\}/g)||[];
+ const values=matches.map((x:string)=>Number(x.slice(2,-2)));
+ return Array.from(new Set<number>(values));
+};
 const slotsFor=(components:any[])=>{
  const slots:string[]=[];
  components.forEach((component:any)=>{
