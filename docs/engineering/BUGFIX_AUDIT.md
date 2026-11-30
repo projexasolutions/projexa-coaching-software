@@ -567,3 +567,14 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Implementation commits:** V40 `9bc3078d`; automation service `85635632`; outbox publisher `93a81228`; stale-owner test `e0445cf7`; outbox tests `a0feecff`; matcher corrections `e25eb0c0`/`a0734939`.
 - **Remaining limitation:** this is source/mock plus PostgreSQL migration verification, not a live two-process stalled-worker/barrier reproduction. External publish success followed by lost lease can still cause a duplicate outbox delivery; event-ID consumer idempotency remains required. Drain older executor/publisher instances during rollout.
 - **Next:** continue whole-module review and add a real multi-worker stall test only where it can safely isolate test data. WhatsApp M1 remains not started.
+
+
+## WhatsApp M1 — settings/provider foundation (2026-11-30)
+
+- **Status:** implementation in progress; CI verification pending at this revision.
+- **Scope added:** forward-only V41 tenant-scoped WhatsApp configuration table; credential encryption with AES-256-GCM, per-tenant authenticated data, Base64 32-byte server key; masked/safe configuration API; restricted `whatsapp.settings.manage` permission for institute owner/admin roles; official Meta Cloud API phone-number connection check with bounded request timeouts and sanitized failures; Settings UI configuration, enable/disable and test states.
+- **Tests added:** credential round-trip and tenant-binding test; mocked Meta request/token and phone-ID verification tests; settings validation, encrypted-storage, sanitized-summary and connection-test service tests; migration verification for V41/table/permission grant.
+- **Security scope:** tokens, app secret and webhook verification token are encrypted and never returned. The permission is excluded from custom-role delegation. Changing credentials/IDs resets connection state and prevents enabling until a successful connection test.
+- **Limitations:** CI pending; no live Meta request/credentials/account approval verified; no webhook or outbound message delivery; no queue, templates, consent, automation action or recipient dispatch. This M1 scaffold is not production delivery readiness.
+- **Setup:** provision a Base64-encoded 32-byte `WHATSAPP_ENCRYPTION_KEY` in the API environment (generate locally with `openssl rand -base64 32`, keep it out of repository and logs), configure the Meta phone-number ID/WABA ID/API version and secrets in the tenant Settings UI, then test connection. The Graph API version field must be confirmed against the Meta app's supported version.
+- **Next:** confirm CI, verify encryption-key operational/rotation guidance and UI permission handling, then implement durable outbound dispatch only as the next milestone.

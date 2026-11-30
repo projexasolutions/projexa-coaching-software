@@ -17,7 +17,7 @@
 | Milestone | Status | Exit criteria |
 |---|---|---|
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
-| M1 tenant WhatsApp settings + Meta provider foundation | **Not started** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
+| M1 tenant WhatsApp settings + Meta provider foundation | **In progress; CI pending** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
 | M2 outbound queue/dispatch | **Not started; retry foundation verified, M1/provider prerequisites remain** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
 | M3 templates + consent | **Not started** | Tenant templates, approved status/language/category, variable validation/preview, opt-in timestamp/source, opt-out and dispatch-time consent recheck |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
@@ -119,3 +119,13 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - V40 and both claim-token columns were verified by the PostgreSQL migration test. Mock regression confirms an automation action aborts before database side effects when the current claim token differs; outbox unit assertions verify token-fenced state updates.
 - No live two-process stalled-worker/barrier test has been run. Outbox duplicate delivery remains possible after a successful publish followed by loss of claim before persistence; consumer event-ID deduplication is required.
 - The claim-fencing prerequisite is verified for this code revision. WhatsApp M1 settings/provider foundation remains **not started**; M2–M7 and live Meta integration/delivery remain not started or blocked by external setup.
+
+
+## M1 implementation — 2026-11-30
+
+- V41 adds a tenant-scoped settings row for phone-number ID, WABA ID, Graph API version, encrypted access/app/webhook credentials, enabled/connection state and test metadata.
+- Settings API and UI are restricted to `whatsapp.settings.manage`; V41 grants the permission to institute owner/admin role codes and custom-role delegation excludes this credential permission.
+- AES-256-GCM credential cipher uses tenant ID as authenticated data and a server-provided Base64 32-byte key. No secret is returned from the API.
+- Provider foundation performs a bounded, read-only Meta Graph API phone-number connection check, verifies returned phone ID and sanitizes failures; no message is sent.
+- Tests and migration assertions were added; CI verification is pending. Live Meta credentials/account and supported API version are not supplied or verified.
+- M1 remains **in progress** until CI passes and operational key setup/rotation and UI access behavior are reviewed. M2 outbound dispatch is not started.

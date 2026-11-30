@@ -9,7 +9,7 @@ import java.util.*;
 @Service
 public class RoleManagementService {
     private static final Set<String> NEVER_ASSIGN = Set.of(
-        "roles.manage", "users.manage", "settings.manage"
+        "roles.manage", "users.manage", "settings.manage", "whatsapp.settings.manage"
     );
     private final JdbcTemplate db;
 
@@ -47,7 +47,7 @@ public class RoleManagementService {
         return db.queryForList("""
             select code,description from permissions
             where code not like 'platform.%'
-              and code not in ('roles.manage','users.manage','settings.manage')
+              and code not in ('roles.manage','users.manage','settings.manage','whatsapp.settings.manage')
             order by code
             """);
     }
@@ -159,7 +159,7 @@ public class RoleManagementService {
             "join user_roles ur on ur.role_id=rp.role_id " +
             "join users actor on actor.id=ur.user_id and actor.tenant_id=? and actor.status='ACTIVE' " +
             "where ur.user_id=? and p.code not like 'platform.%' " +
-            "and p.code not in ('roles.manage','users.manage','settings.manage') and p.code in (" + placeholders + ")";
+            "and p.code not in ('roles.manage','users.manage','settings.manage','whatsapp.settings.manage') and p.code in (" + placeholders + ")";
         args.add(0, actorId);
         args.add(0, tenantId);
         List<String> allowed = db.query(sql, (rs,n) -> rs.getString(1), args.toArray());
