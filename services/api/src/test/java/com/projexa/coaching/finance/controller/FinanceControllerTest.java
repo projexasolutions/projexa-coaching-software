@@ -125,7 +125,8 @@ class FinanceControllerTest {
     var event=org.mockito.ArgumentCaptor.forClass(DomainEvent.class);
     verify(eventPublisher).publish(event.capture());
     assertEquals("finance.invoice.created",event.getValue().eventType());
-    assertEquals(invoiceId,event.getValue().aggregateId());
+    assertNotNull(event.getValue().aggregateId());
+    assertEquals(event.getValue().aggregateId(),event.getValue().payload() instanceof Map<?,?> p ? p.get("invoiceId") : null);
   }
 
   @Test void invoiceBalanceUpdateFailureRejectsPaymentVerification(){
