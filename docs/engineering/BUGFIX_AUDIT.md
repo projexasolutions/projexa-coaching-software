@@ -411,3 +411,6 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression tests:** selected-rule preview is tenant-scoped and side-effect-free; negative depth cannot bypass the hard cap for an unlimited rule.
 - **Limitations:** no browser test was performed; the test endpoint is now a dry-run preview, not a live provider/action test. Provider-specific test actions must be implemented separately with explicit sandbox controls.
 - **Next:** audit automation rule creation transactions and action configuration validation, then design run/action idempotency and bounded retries before adding WhatsApp action dispatch.
+
+
+- **Test-source correction:** the two new regression methods were initially appended after the test class closing brace; source inspection caught this before CI. They are now placed inside the class and the final class brace restored. CI remains unconfirmed.
