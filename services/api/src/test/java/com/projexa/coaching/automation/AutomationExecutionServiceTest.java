@@ -157,6 +157,29 @@ class AutomationExecutionServiceTest {
     }
 
     @Test
+    void malformedClaimedSnapshotsFailIndividuallyAndDoNotBlockBatch() {
+        JdbcTemplate db=mock(JdbcTemplate.class);
+        UUID badRun=UUID.randomUUID(), badTenant=UUID.randomUUID(), badRule=UUID.randomUUID();
+        UUID badEntryRun=UUID.randomUUID(), badEntryTenant=UUID.randomUUID(), badEntryRule=UUID.randomUUID();
+        UUID goodRun=UUID.randomUUID(), goodTenant=UUID.randomUUID(), goodRule=UUID.randomUUID();
+        Map<String,Object> badRow=Map.of("id",badRun,"tenant_id",badTenant,"rule_id",badRule,
+                "event_payload",Map.of("_automationDepth",0),"action_snapshot","{}");
+        Map<String,Object> badEntryRow=Map.of("id",badEntryRun,"tenant_id",badEntryTenant,"rule_id",badEntryRule,
+                "event_payload",Map.of("_automationDepth",0),"action_snapshot",List.of("not-an-action"));
+        Map<String,Object> goodRow=Map.of("id",goodRun,"tenant_id",goodTenant,"rule_id",goodRule,
+                "event_payload",Map.of("_automationDepth",0),"action_snapshot",List.of());
+        when(db.queryForList(eq(CLAIM_SQL))).thenReturn(List.of(badRow,badEntryRow,goodRow));
+        when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),eq(badRun))).thenReturn(2);
+        when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),eq(badEntryRun))).thenReturn(2);
+
+        assertDoesNotThrow(() -> service(db).retryPendingRuns());
+
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),eq(badRun));
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),eq(badEntryRun));
+        verify(db).update(eq("update automation_runs set status='SUCCESS',completed_at=now(),claimed_at=null,error_message=null where id=? and status='RUNNING'"),eq(goodRun));
+    }
+
+    @Test
     void activeUserLookupUsesStatusColumnAndTenantScope() {
         JdbcTemplate db=mock(JdbcTemplate.class); UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("user.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));
