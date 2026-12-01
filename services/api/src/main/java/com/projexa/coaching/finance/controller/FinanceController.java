@@ -44,7 +44,8 @@ public class FinanceController {
     UUID id=UUID.randomUUID();
     String number=req.invoiceNumber()==null||req.invoiceNumber().isBlank()?nextInvoiceNumber():req.invoiceNumber().trim();
     if(number.length()>100)throw new ApiException("VALIDATION_ERROR","Invoice number must not exceed 100 characters");
-    db.update("insert into invoices(id,tenant_id,student_id,installment_id,invoice_number,amount,paid_amount,due_date,status) values(?,?,?,?,?,?,0,?,?)",id,t,req.studentId(),req.installmentId(),number,amount,req.dueDate(),"UNPAID");
+    int inserted=db.update("insert into invoices(id,tenant_id,student_id,installment_id,invoice_number,amount,paid_amount,due_date,status) values(?,?,?,?,?,?,0,?,?) on conflict(tenant_id,invoice_number) do nothing",id,t,req.studentId(),req.installmentId(),number,amount,req.dueDate(),"UNPAID");
+    if(inserted!=1)throw new ApiException("INVOICE_NUMBER_CONFLICT","Invoice number already exists for this institute");
     Map<String,Object> payload=new LinkedHashMap<>();
     payload.put("invoiceId",id);payload.put("studentId",req.studentId());payload.put("installmentId",req.installmentId());
     payload.put("invoiceNumber",number);payload.put("amount",amount);payload.put("dueDate",req.dueDate().toString());payload.put("status","UNPAID");
