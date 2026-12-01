@@ -45,7 +45,7 @@ export default function AutomationPage(){
    <TextField label="Rule name" value={name} onChange={e=>setName(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText={name.length+'/100'}/>
    <TextField label="Trigger event" value={event} onChange={e=>setEvent(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText="Examples: attendance.absent, attendance.late, attendance.session.closed, finance.payment.confirmed"/>
    <Alert severity="info">This rule queues an approved WhatsApp template. Sending is still controlled by the API worker gate and dispatch-time consent/template checks.</Alert>
-   <TextField label="Recipient source" value={recipientMode} onChange={e=>setRecipientMode(e.target.value)} select fullWidth>
+   <TextField label="Recipient source" value={recipientMode} onChange={e=>setRecipientMode(e.target.value)} select fullWidth helperText="Student/guardian phone values must be E.164 (+country code). No country-code inference is applied.">
     <MenuItem value="PRIMARY_GUARDIAN_PHONE">Primary guardian phone (student events)</MenuItem>
     <MenuItem value="STUDENT_PHONE">Student phone</MenuItem>
     <MenuItem value="PAYLOAD_PATH">Phone from event payload</MenuItem>

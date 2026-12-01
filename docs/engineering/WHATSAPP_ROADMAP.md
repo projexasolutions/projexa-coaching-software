@@ -654,7 +654,7 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 ## M6 recipient resolution — implementation checkpoint (2026-12-01)
 
-- **Status: IN PROGRESS — CI pending.** WhatsApp automation actions now resolve recipient mode \`PAYLOAD_PATH\`, tenant-scoped \`STUDENT_PHONE\`, or \`PRIMARY_GUARDIAN_PHONE\` using the student ID in attendance/payment event payloads. Primary guardian resolution fails closed unless exactly one primary guardian phone is present. Raw phone numbers remain out of outbox events.
+- **Status: VERIFIED by CI #802.** WhatsApp automation actions now resolve recipient mode \`PAYLOAD_PATH\`, tenant-scoped \`STUDENT_PHONE\`, or \`PRIMARY_GUARDIAN_PHONE\` using the student ID in attendance/payment event payloads. Primary guardian resolution fails closed unless exactly one primary guardian phone is present. Raw phone numbers remain out of outbox events.
 - Added bounded special parameter paths \`student.name\`, \`student.firstName\`, \`student.lastName\`, and \`student.admissionNumber\`; the tenant-scoped active-student lookup supplies these variables when the event payload lacks them. The UI configures recipient mode and student ID path.
 - Added regression tests for primary-guardian/student-phone lookup, missing guardian suppression, tenant predicates, variable resolution and action-config validation. No migration was added.
 - **Next:** CI verify the recipient resolver; then exercise the minimized attendance.absent/late and finance.payment.confirmed payloads in dry-run test rules, without enabling delivery. Finance due/overdue reminders require a separate reliable producer and current-balance suppression.
@@ -666,3 +666,6 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - API overall failed only at the pre-existing fresh-migration test assertion requiring an \`INSTITUTE_ADMIN\` role grant. The bootstrap schema seeds \`INSTITUTE_OWNER\` only; the V50 admin grant is conditional when such a role exists.
 - The incorrect assertion was removed from the fresh migration test; owner grant/version assertions remain. **Correction CI pending.**
 - CI #801: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46658784276
+
+
+- **Recipient-format limitation:** student/guardian phone records must already be E.164 (with country code). The automation resolver does not infer a country or rewrite contact records.

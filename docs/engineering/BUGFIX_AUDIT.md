@@ -1247,7 +1247,7 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Implementation:** the action now supports \`PAYLOAD_PATH\` (backward-compatible), \`STUDENT_PHONE\`, and \`PRIMARY_GUARDIAN_PHONE\`. Student/guardian lookups are tenant-scoped, require an ACTIVE student, and require exactly one primary guardian with a phone for guardian mode; zero or multiple primary-guardian rows fail closed. No recipient phone is added to the domain event payload.
 - **Template variables:** \`student.name\`, \`student.firstName\`, \`student.lastName\`, and \`student.admissionNumber\` resolve through the same tenant-scoped active-student lookup when those paths are not present in the event payload. Other mappings remain event-payload paths. The Automation Center exposes the recipient modes and student-ID path.
 - **Regression coverage added:** guardian lookup and tenant predicates; student-phone lookup; missing primary guardian suppression; student variable resolution; action configuration validation for recipient mode/student-ID path.
-- **Status:** code and tests committed; CI verification pending. No Meta delivery or live consent/provider setup is claimed.
+- **Status:** verified by CI #802 (commit d2bf75c). Static checks, API suite (254/254), frontend unit tests and production build passed. No Meta delivery or live consent/provider setup is claimed.
 - **Limitations/next:** no automatic attendance/payment rule is activated. Event rules still need tenant consent, approved template, policy and dispatch gate. Finance due/overdue reminders remain unimplemented and require a reliable producer with live outstanding-balance suppression, including partial-payment checks.
 
 
@@ -1258,3 +1258,6 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Correction:** removed the incorrect fresh-schema assertion. No production migration or permission code was changed; the V50 grant to an existing admin role remains conditional.
 - **CI #801 recipient-resolution evidence:** the new \`AutomationExecutionServiceTest\` tests passed **21/21** and \`AutomationControllerTest\` passed **12/12**; frontend unit tests and build passed; static checks passed. API overall remained failing only at the migration-fixture assertion. CI correction pending.
 - **Limitations:** no live Meta send, live database or browser test was performed. Recipient resolution remains behind the dispatch gate.
+
+
+- **Recipient-format limitation:** student/guardian phone records must already be E.164 (with country code); the resolver deliberately does not guess a country or normalize local numbers.
