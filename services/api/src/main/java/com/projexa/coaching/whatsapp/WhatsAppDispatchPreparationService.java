@@ -38,7 +38,15 @@ public class WhatsAppDispatchPreparationService {
     /** A preflight result only; this service does not call Meta or persist delivery status. */
     public record PreparedDispatch(UUID messageId, UUID tenantId, String phoneNumberId,
             String graphApiVersion, String accessToken, String recipient, String templateName,
-            String language, JsonNode components) {}
+            String language, JsonNode components) {
+        /** Redact bearer credentials, recipient PII and payload values from generated diagnostic text. */
+        @Override public String toString() {
+            return "PreparedDispatch[messageId=" + messageId + ", tenantId=" + tenantId
+                + ", phoneNumberId=" + phoneNumberId + ", graphApiVersion=" + graphApiVersion
+                + ", accessToken=[REDACTED], recipient=[REDACTED], templateName=" + templateName
+                + ", language=" + language + ", componentCount=" + (components == null ? 0 : components.size()) + "]";
+        }
+    }
     public record PreparationResult(PreparedDispatch prepared, String reasonCode) {
         public boolean ready() { return prepared != null && "READY".equals(reasonCode); }
         public static PreparationResult denied(String code) { return new PreparationResult(null,code); }
