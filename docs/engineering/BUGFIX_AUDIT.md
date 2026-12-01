@@ -1323,3 +1323,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Source review found the reminder-metadata CHECK needed explicit NOT NULL predicates for reminder kind/date/offset on the invoice-linked branch; PostgreSQL CHECK constraints accept UNKNOWN, so relying only on nullable comparisons could permit incomplete linkage.
 - V52 now explicitly requires all invoice-reminder metadata fields before applying the DUE/OVERDUE offset rules. This correction is on the unmerged audit branch before CI verification or production application.
 - **Status:** source correction committed; CI pending. No production/deployed migration is altered or executed by this audit.
+
+
+## M7b-1 CI #824 correction — invoice claim fixture (2026-12-01)
+
+- CI #824 static checks and frontend unit/build jobs passed; API test compilation failed before execution because `WhatsAppMessageClaimServiceTest` used `Map.of` with more than ten key/value pairs (Java's fixed overload limit).
+- **Correction:** replaced that test fixture with a `LinkedHashMap` populated explicitly. This is test-fixture-only; production code and assertions were not changed or weakened.
+- **Commit:** `285a93bd9454d1d157c3647b1a1ff49fe3e41aa0`. Fresh CI verification is pending.
+- V52 source review also confirms the CHECK constraint explicitly requires non-null invoice linkage/reminder kind/date/offset before evaluating the offset rules. PostgreSQL CHECK constraints accept UNKNOWN, so the explicit predicates are important. This migration has not been applied to any production database.
+- **Next:** verify the corrected API suite against fresh PostgreSQL; then continue M7b event-to-queue linkage and dispatch-time live invoice preflight. Finance reminders remain fail-closed.
