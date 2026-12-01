@@ -1373,3 +1373,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Finance source audit:** invoice payment verification already locks the invoice row and publishes `finance.payment.confirmed` through the transactional outbox. The WhatsApp dispatch worker performs read-only preflight in a separate transaction and then calls the provider outside an invoice lock. These boundaries do not serialize a payment commit with a provider side effect.
 - **Safety:** the finance reminder queue guard remains fail-closed and the WhatsApp worker remains default-disabled. No migration, data mutation, or live send was performed.
 - **Next:** verify the ledger/outbox transaction fix in CI; add PostgreSQL rollback coverage; separately review an invoice-dispatch synchronization design and concurrency tests before removing the finance guard.
+
+
+## CI #843 failure analysis and correction (2026-12-02)
+
+- CI #843 API compile failed before tests ran: `FinanceInvoiceReminderEventService.java` contained a duplicate `@Transactional` import and duplicate annotation on `publishReminder`; Spring's annotation is not repeatable.
+- **Correction:** removed the duplicate import and duplicate method annotation, retaining exactly one `@Transactional` on the public producer method. Commit: `2d3429725287aa3fd01e3efab95103b01d81f01f`.
+- CI #843 web and static jobs passed; API compilation failed on the duplicate annotation. Fresh CI triggered by the correction is pending.
+- No production behavior beyond the intended transaction boundary was changed. The finance reminder guard remains fail-closed and provider sending remains disabled.
