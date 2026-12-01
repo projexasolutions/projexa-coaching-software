@@ -445,4 +445,5 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - The policy scaffold now validates the persisted component-slot mapping before returning `ELIGIBLE`: component-slot count must match template metadata; mapping keys must exactly cover the parsed slots; and the supplied parameter keys must equal the unique logical variables referenced by the mapping.
 - Repeated component slots may intentionally reuse one logical parameter. Incomplete/corrupt mappings and mismatched logical parameter sets fail closed.
 - Regression tests cover incomplete mappings and repeated slot-to-logical-variable reuse, alongside approval, consent and tenant checks.
-- **Status:** CI pending. This does not implement queue claiming or provider send. M2b-2 remains in progress and outbound sending remains disabled.
+- **Verification:** CI #734 passed static checks, web unit tests/build, and 207 API tests (0 failures/errors); the policy guard regression suite passed 7/7.
+- **Status:** Policy-mapping guard is verified. Queue claiming/provider send is not implemented; M2b-2 remains in progress and outbound sending remains disabled.
