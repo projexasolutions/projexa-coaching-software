@@ -16,12 +16,15 @@ class WhatsAppMessageClaimServiceTest {
     @Test void claimReturnsInvoiceReminderMetadataWhenPresent() {
         JdbcTemplate db=mock(JdbcTemplate.class);
         UUID id=UUID.randomUUID(),tenant=UUID.randomUUID(),invoice=UUID.randomUUID();
-        when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of(
-            "id",id,"tenant_id",tenant,"recipient_e164","+919876543210","recipient_hash","hash",
-            "recipient_ciphertext","cipher","template_name","fee_reminder","template_language","en",
-            "parameters_ciphertext","params","parameters_digest","digest","attempt_count",1,
-            "invoice_id",invoice,"reminder_kind","OVERDUE","reminder_date",Date.valueOf("2026-12-01"),
-            "days_overdue",3)));
+        Map<String,Object> row = new java.util.LinkedHashMap<>();
+        row.put("id",id); row.put("tenant_id",tenant); row.put("recipient_e164","+919876543210");
+        row.put("recipient_hash","hash"); row.put("recipient_ciphertext","cipher");
+        row.put("template_name","fee_reminder"); row.put("template_language","en");
+        row.put("parameters_ciphertext","params"); row.put("parameters_digest","digest");
+        row.put("attempt_count",1); row.put("invoice_id",invoice);
+        row.put("reminder_kind","OVERDUE"); row.put("reminder_date",Date.valueOf("2026-12-01"));
+        row.put("days_overdue",3);
+        when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(row));
         var claim=new WhatsAppMessageClaimService(db).claimNext().orElseThrow();
         assertEquals(invoice,claim.invoiceId());
         assertEquals("OVERDUE",claim.reminderKind());
