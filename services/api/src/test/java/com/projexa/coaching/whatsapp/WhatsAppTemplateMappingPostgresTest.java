@@ -1,6 +1,8 @@
 package com.projexa.coaching.whatsapp;
 
 import org.flywaydb.core.Flyway;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -65,8 +67,10 @@ class WhatsAppTemplateMappingPostgresTest {
             String persisted = db.queryForObject(
                     "select variable_mapping_json::text from whatsapp_templates where tenant_id=? and id=?",
                     String.class, tenant, template);
-            assertTrue(persisted.contains("\"BODY_2\":\"due_date\""));
-            assertTrue(persisted.contains("\"BUTTON_0_URL_1\":\"payment_url\""));
+            Map<String,String> persistedMapping = new ObjectMapper().readValue(
+                    persisted, new TypeReference<Map<String,String>>() {});
+            assertEquals("due_date", persistedMapping.get("BODY_2"));
+            assertEquals("payment_url", persistedMapping.get("BUTTON_0_URL_1"));
         } finally {
             db.update("delete from tenants where id=?", tenant);
         }
