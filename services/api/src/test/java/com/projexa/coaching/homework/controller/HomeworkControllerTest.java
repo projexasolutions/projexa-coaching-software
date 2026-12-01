@@ -42,6 +42,10 @@ class HomeworkControllerTest {
     assertEquals(8,args.getValue().length);
     assertTrue(sql.getValue().contains("where assignment_submissions.tenant_id=excluded.tenant_id"));
     assertEquals("GRADED",args.getValue()[5]);
+    ArgumentCaptor<String> assignmentLookup=ArgumentCaptor.forClass(String.class);
+    verify(db,times(2)).queryForMap(assignmentLookup.capture(),any(Object[].class));
+    assertTrue(assignmentLookup.getAllValues().get(0).contains("for update"));
+    assertTrue(assignmentLookup.getAllValues().get(0).contains("tenant_id=?"));
     ArgumentCaptor<String> eligibility=ArgumentCaptor.forClass(String.class);
     verify(db).queryForObject(eligibility.capture(),eq(Integer.class),any(Object[].class));
     assertTrue(eligibility.getValue().contains("join students st"));
@@ -59,6 +63,26 @@ class HomeworkControllerTest {
     when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
     assertThrows(IllegalArgumentException.class,()->controller.update(ASSIGNMENT,new HomeworkController.HomeworkRequest(OTHER_BATCH,null,"Changed",null,null)));
     verify(db,never()).update(contains("update assignments"),any(Object[].class));
+  }
+
+  @Test void preventsDeletingHomeworkWithSubmissionsAndLocksTheAssignment(){
+    when(db.queryForMap(contains("for update"),any(Object[].class))).thenReturn(assignmentRow(BATCH));
+    when(db.queryForObject(contains("assignment_submissions"),eq(Integer.class),any(Object[].class))).thenReturn(1);
+    assertThrows(IllegalArgumentException.class,()->controller.delete(ASSIGNMENT));
+    verify(db,never()).update(contains("delete from assignments"),any(Object[].class));
+  }
+
+  @Test void deletesHomeworkOnlyWhenNoSubmissionsExist(){
+    when(db.queryForMap(contains("for update"),any(Object[].class))).thenReturn(assignmentRow(BATCH));
+    when(db.queryForObject(contains("assignment_submissions"),eq(Integer.class),any(Object[].class))).thenReturn(0);
+    when(db.update(contains("delete from assignments"),any(Object[].class))).thenReturn(1);
+    assertEquals(Boolean.TRUE,controller.delete(ASSIGNMENT).get("deleted"));
+    verify(db).update(contains("delete from assignments"),any(Object[].class));
+  }
+
+  @Test void deleteAndGradeAreTransactional() throws Exception {
+    assertTrue(HomeworkController.class.getMethod("delete",UUID.class).isAnnotationPresent(Transactional.class));
+    assertTrue(HomeworkController.class.getMethod("grade",UUID.class,UUID.class,HomeworkController.SubmissionRequest.class).isAnnotationPresent(Transactional.class));
   }
 
   @Test void updateIsTransactional() throws Exception {
