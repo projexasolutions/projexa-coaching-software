@@ -5,7 +5,6 @@ import com.projexa.coaching.common.events.DomainEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,7 +26,6 @@ public class FinanceInvoiceReminderEventService {
             BigDecimal amount, BigDecimal paidAmount, BigDecimal remainingBalance, LocalDate dueDate,
             String reminderKind, int daysOverdue, LocalDate reminderDate) {}
 
-    @Transactional
     @Transactional
     public boolean publishReminder(ReminderRequest request) {
         validate(request);
