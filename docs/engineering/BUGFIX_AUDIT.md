@@ -1316,3 +1316,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Status:** implementation pushed; CI verification pending. Automation-event payload linkage and live invoice status/balance/date revalidation remain unimplemented; the finance reminder guard still blocks queueing. No provider sending is enabled.
 - **Next:** wire finance reminder payload metadata to queue action, implement dispatch-time invoice revalidation and current balance parameter refresh, then test paid/partial/stale/tenant-mismatch suppression.
 
+
+
+## V52 constraint null-safety review (2026-12-01)
+
+- Source review found the reminder-metadata CHECK needed explicit NOT NULL predicates for reminder kind/date/offset on the invoice-linked branch; PostgreSQL CHECK constraints accept UNKNOWN, so relying only on nullable comparisons could permit incomplete linkage.
+- V52 now explicitly requires all invoice-reminder metadata fields before applying the DUE/OVERDUE offset rules. This correction is on the unmerged audit branch before CI verification or production application.
+- **Status:** source correction committed; CI pending. No production/deployed migration is altered or executed by this audit.
