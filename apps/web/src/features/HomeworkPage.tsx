@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Card,CardContent,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControl,IconButton,InputLabel,MenuItem,Select,Stack,Table,TableBody,TableCell,TableHead,TableRow,TextField,Tooltip,Typography} from '@mui/material';
 import {AddRounded,DeleteOutlineRounded,EditRounded,AssignmentRounded,GradingRounded} from '@mui/icons-material';
 import {api} from '../services';
+import {createHomeworkLoadStartState,createHomeworkLoadFailure} from './homeworkLoadState.js';
 
 type Homework={id:string;batch_id:string;teacher_id?:string;title:string;description?:string;due_at?:string;batch_name:string;teacher_name?:string;submission_count:number};
 type Resource={id:string;name:string;first_name?:string;last_name?:string};
@@ -18,9 +19,10 @@ export default function HomeworkPage(){
 
  async function load(){
   const seq=++requestSeq.current;
-  setLoading(true);setError('');
+  const start=createHomeworkLoadStartState();
+  setItems(start.items);setLoading(start.loading);setError(start.error);
   try{const [h,r]=await Promise.all([api.get('/homework',{params:{batchId:batchId||undefined}}),api.get('/homework/resources')]);if(seq!==requestSeq.current)return;setItems(unwrap(h));const x=unwrap(r);setBatches(x.batches??[]);setTeachers(x.teachers??[])}
-  catch(e:any){if(seq===requestSeq.current)setError(err(e,'Unable to load homework'))}
+  catch(e:any){if(seq===requestSeq.current){const failure=createHomeworkLoadFailure(e);setItems(failure.items);setError(failure.error)}}
   finally{if(seq===requestSeq.current)setLoading(false)}
  }
  useEffect(()=>{load()},[batchId]);
