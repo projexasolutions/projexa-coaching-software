@@ -31,10 +31,15 @@ public class WhatsAppDispatchPolicyService {
             return denied("INVALID_TEMPLATE_REQUEST");
         }
 
-        List<Map<String, Object>> settings = db.queryForList(
-            "select enabled,connection_status from tenant_whatsapp_settings where tenant_id=?", tenantId);
+        List<Map<String, Object>> settings = db.queryForList("""
+            select w.enabled,w.connection_status,t.status as tenant_status
+            from tenant_whatsapp_settings w
+            join tenants t on t.id=w.tenant_id
+            where w.tenant_id=?
+            """, tenantId);
         if (settings.isEmpty()) return denied("SETTINGS_NOT_CONFIGURED");
         Map<String, Object> setting = settings.get(0);
+        if (!"ACTIVE".equals(setting.get("tenant_status"))) return denied("TENANT_INACTIVE");
         if (!Boolean.TRUE.equals(setting.get("enabled")) || !"CONNECTED".equals(setting.get("connection_status"))) {
             return denied("SETTINGS_DISABLED");
         }
