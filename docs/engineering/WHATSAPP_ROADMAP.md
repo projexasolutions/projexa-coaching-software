@@ -24,7 +24,7 @@
 | M5 automation action | **In progress (SEND_WHATSAPP_TEMPLATE queue action, payload mapping and UI builder implemented; fresh CI pending; source-event recipient enrichment/wiring not verified)** | Integrate the queue action with the existing run/action ledger, idempotency and dispatch-time revalidation without synchronous provider sending |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts and payment confirmation wiring; live dispatch revalidation remains required |
 | M7 finance due/overdue reminder producer | **Verified by CI #804** | Tenant-local scheduler, offsets, idempotent outbox events, active-rule gating and migration tests |
-| M7b dispatch-time invoice balance suppression | **Fail-closed queue guard verified; full linkage not started** | Link queue messages to invoice metadata; revalidate status/balance/date and live mapped balance variables immediately before send |
+| M7b dispatch-time invoice balance suppression | **In progress: metadata wiring committed; guard remains fail-closed; live preflight not started** | Link queue messages to invoice metadata; revalidate status/balance/date and live mapped balance variables immediately before send |
 | M8 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
 | Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
 
@@ -712,3 +712,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #824 static checks and frontend tests/build passed; API compilation failed in a test fixture because `Map.of` was used with more than ten key/value pairs.
 - Replaced the fixture with explicit `LinkedHashMap` population in commit `285a93bd9454d1d157c3647b1a1ff49fe3e41aa0`. No production code or assertions were weakened.
 - Fresh CI verification pending. M7b remains incomplete: event-to-queue invoice metadata wiring and dispatch-time live invoice/balance/date checks are not yet implemented. The finance reminder queue guard stays active and provider sending remains disabled.
+
+
+## M7b-1 CI #830 verification and M7b-2 metadata wiring (2026-12-01)
+
+- CI #830 passed all three jobs (static, API Maven/PostgreSQL, frontend unit/build), verifying the V52 invoice metadata migration and the corrected claim test fixture.
+- M7b-2 code now extracts invoice ID, reminder kind, reminder date and days-overdue metadata from finance reminder payloads and passes it into the existing queue-request linkage fields. Tests cover valid linkage, incomplete/invalid offsets, and unrelated payloads.
+- The finance queue guard remains fail-closed; extraction is not authorization, and no finance reminder queue insert/provider send is enabled. Fresh CI for the M7b-2 commits is pending.
+- **Next:** live tenant-scoped invoice status/balance/date/timezone preflight and reserved template-variable refresh with PostgreSQL regression tests; do not lift the guard before verification.
