@@ -83,7 +83,7 @@ class WhatsAppDispatchPreparationServiceTest {
         String mappingJson=mapper.writeValueAsString(new TreeMap<>(MAPPING));
         String tokenCipher=cipher.encrypt(tenant,"access-token-test-value-1234567890");
         Map<String,Object> providerSettings=Map.of("phone_number_id","12345678901","graph_api_version","v27.0","access_token_ciphertext",tokenCipher);
-        Map<String,Object> policySettings=Map.of("enabled",true,"connection_status","CONNECTED");
+        Map<String,Object> policySettings=Map.of("enabled",true,"connection_status","CONNECTED","tenant_status","ACTIVE");
         Map<String,Object> templatePolicy=Map.of("provider_status","APPROVED","expected_variable_count",4,
             "components_json",COMPONENTS,"variable_mapping_json",mappingJson);
         Map<String,Object> consent=new HashMap<>();consent.put("consent_status","CONSENTED");
@@ -91,7 +91,7 @@ class WhatsAppDispatchPreparationServiceTest {
         Map<String,Object> templatePayload=Map.of("components_json",COMPONENTS,"variable_mapping_json",mappingJson);
 
         when(db.queryForList(contains("phone_number_id,graph_api_version"),any(Object[].class))).thenReturn(List.of(providerSettings));
-        when(db.queryForList(contains("select enabled,connection_status"),any(Object[].class))).thenReturn(List.of(policySettings));
+        when(db.queryForList(contains("select w.enabled,w.connection_status,t.status as tenant_status"),any(Object[].class))).thenReturn(List.of(policySettings));
         when(db.queryForList(contains("select provider_status,expected_variable_count"),any(Object[].class))).thenReturn(List.of(templatePolicy));
         when(db.queryForList(contains("select consent_status,consented_at,revoked_at"),any(Object[].class))).thenReturn(List.of(consent));
         when(db.queryForList(contains("select components_json::text as components_json,variable_mapping_json"),any(Object[].class))).thenReturn(List.of(templatePayload));
@@ -117,13 +117,13 @@ class WhatsAppDispatchPreparationServiceTest {
         String mappingJson=mapper.writeValueAsString(new TreeMap<>(MAPPING));
         Map<String,Object> providerSettings=Map.of("phone_number_id","12345678901","graph_api_version","v27.0",
             "access_token_ciphertext",cipher.encrypt(tenant,"access-token-test-value-1234567890"));
-        Map<String,Object> policySettings=Map.of("enabled",true,"connection_status","CONNECTED");
+        Map<String,Object> policySettings=Map.of("enabled",true,"connection_status","CONNECTED","tenant_status","ACTIVE");
         Map<String,Object> templatePolicy=Map.of("provider_status","APPROVED","expected_variable_count",4,
             "components_json",COMPONENTS,"variable_mapping_json",mappingJson);
         Map<String,Object> consent=new HashMap<>();consent.put("consent_status","REVOKED");
         consent.put("consented_at","2026-11-30T00:00:00Z");consent.put("revoked_at","2026-12-01T00:00:00Z");
         when(db.queryForList(contains("phone_number_id,graph_api_version"),any(Object[].class))).thenReturn(List.of(providerSettings));
-        when(db.queryForList(contains("select enabled,connection_status"),any(Object[].class))).thenReturn(List.of(policySettings));
+        when(db.queryForList(contains("select w.enabled,w.connection_status,t.status as tenant_status"),any(Object[].class))).thenReturn(List.of(policySettings));
         when(db.queryForList(contains("select provider_status,expected_variable_count"),any(Object[].class))).thenReturn(List.of(templatePolicy));
         when(db.queryForList(contains("select consent_status,consented_at,revoked_at"),any(Object[].class))).thenReturn(List.of(consent));
         var claim=new WhatsAppMessageClaimService.ClaimedMessage(UUID.randomUUID(),tenant,null,
