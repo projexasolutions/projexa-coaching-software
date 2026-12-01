@@ -1271,3 +1271,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Migration:** V51 adds the reminder ledger with tenant/invoice FK, unique idempotency constraint and reminder-offset check. It is forward-only; no existing invoice/payment data is rewritten.
 - **Tests:** scheduler window/timezone and offsets; invalid timezone; active-rule gate; duplicate-ledger suppression; event payload and consistency validation.
 - **Verification:** CI #804 passed static checks, the API Maven/PostgreSQL suite (**261 tests, 0 failures/errors/skips**), frontend unit tests and production build. Fresh PostgreSQL migration smoke checks verified V51. No live WhatsApp dispatch or dispatch-time balance revalidation is claimed. The next milestone must link reminder messages to invoice metadata and revalidate paid/partial balances immediately before provider dispatch, including cancellation of stale reminder events.
+
+
+## Finance reminder producer — CI #804 verification (2026-12-01)
+
+- CI #804 passed static checks, API **261/261**, frontend unit tests and production build. The fresh PostgreSQL migration smoke test verified V51.
+- The tenant-local producer, due-date and 1/3/7-day overdue offsets, active-rule gate, unique ledger suppression, minimized event payload and invalid-timezone fail-closed behavior are verified by tests.
+- **Not verified/implemented:** queue linkage to invoice ID, dispatch-time live-balance/date revalidation, WhatsApp delivery, live Meta credentials or approved templates.
+- CI run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46669587917
+
