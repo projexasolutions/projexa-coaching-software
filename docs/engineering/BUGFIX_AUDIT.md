@@ -1381,3 +1381,21 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Correction:** removed the duplicate import and duplicate method annotation, retaining exactly one `@Transactional` on the public producer method. Commit: `2d3429725287aa3fd01e3efab95103b01d81f01f`.
 - CI #843 web and static jobs passed; API compilation failed on the duplicate annotation. Fresh CI triggered by the correction is pending.
 - No production behavior beyond the intended transaction boundary was changed. The finance reminder guard remains fail-closed and provider sending remains disabled.
+
+
+## M7b-4 CI correction verification — run #848 (2026-12-02)
+
+- Run #848 passed all three jobs: static checks, API Maven/PostgreSQL test job, and frontend unit/build.
+- The duplicate `@Transactional` import/annotation found by CI #843 was removed in commit `2d3429725287aa3fd01e3efab95103b01d81f01f`. The existing structural transaction-contract test compiled and passed in #848.
+- This confirms compilation and the current API suite, not a dedicated rollback-on-outbox-failure PostgreSQL test. That deeper test remains a follow-up.
+- CI #848: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46754190367
+
+## Attendance module source audit checkpoint (2026-12-02)
+
+- **Scope:** controller/routes, session lifecycle, batch/class/academic resource validation, subject/teacher assignment checks, roster and summary queries, bulk marking, self-check-in authorization, fee restriction, close-session event wiring, V10 schema/index/constraint, controller regressions, and the LiveAttendancePage frontend request/state/error/retry/empty/loading flows.
+- **Tenant/authorization checks:** attendance session, roster, summary, batch, enrollment and student lookups carry tenant predicates; student self-check-in delegates to `ResourceAccess.requireOwnStudent`; management writes require `attendance.manage`. Batch creation locks the batch/academic year/class eligibility rows, and marking/check-in locks the session while checking its open state.
+- **Lifecycle and event wiring:** closing an OPEN session transactionally publishes `attendance.session.closed` and per-record `attendance.absent`/`attendance.late` events for active enrolled students with explicit records. No raw phone number is added to event payloads; recipient resolution remains in the WhatsApp layer.
+- **Schema:** V10 defines attendance indexes, session-slot uniqueness and status constraint, plus manual restriction table. No migration was applied. No new reproducible defect was established in this source pass, so no attendance code change was made.
+- **Frontend:** overlapping session-list loads are request-fenced; roster/summary loads are cancellation-fenced; errors expose retry; save/close are guarded while loading/error/saving; inactive batches/subjects are filtered. Browser/runtime testing was not available.
+- **Limitations:** controller tests are mocked/structural; no fresh PostgreSQL concurrency test for attendance session create/close/bulk, no browser test, and no tenant-composite FK review for the manual restriction table beyond this source checkpoint.
+- **WhatsApp checkpoint:** attendance absent/late source events and student IDs are available at session close; end-to-end action-to-queue-to-provider delivery remains unverified and default-disabled.
