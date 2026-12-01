@@ -40,7 +40,6 @@ class MetaWhatsAppCloudApiClientTest {
   doReturn(response).when(http).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");assertFalse(client.listTemplates("987654321","token","v23.0").successful());
  }
  @Test void invalidWabaIdRejectedWithoutHttpRequest(){HttpClient http=mock(HttpClient.class);var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");assertFalse(client.listTemplates("bad-id","token","v23.0").successful());verifyNoInteractions(http);}
-}
 
  @Test void templateSendBuildsCloudApiRequestAndReturnsProviderMessageId()throws Exception{
   HttpClient http=mock(HttpClient.class);HttpResponse response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(200);when(response.body()).thenReturn("{\"messages\":[{\"id\":\"wamid.test123\"}]}");doReturn(response).when(http).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));
@@ -56,3 +55,4 @@ class MetaWhatsAppCloudApiClientTest {
  @Test void invalidSendRequestDoesNotCallProvider() {
   HttpClient http=mock(HttpClient.class);var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");var result=client.sendTemplate("123456789","token","v23.0","bad-number","fee_reminder","en",new ObjectMapper().createArrayNode());assertFalse(result.successful());assertFalse(result.ambiguous());verifyNoInteractions(http);
  }
+}

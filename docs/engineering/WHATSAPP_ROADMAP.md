@@ -474,3 +474,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Provider response classification: successful response requires a usable provider message ID; explicit HTTP 429/5xx responses are marked retryable; transport exceptions and unconfirmed 2xx responses are marked ambiguous and **not automatically retryable**. Provider error bodies are not copied into stored error text.
 - Regression tests cover the successful request shape, explicit rate-limit response, ambiguous transport outcome and invalid request rejection.
 - **Status:** implementation and CI verification pending. This is only the provider-send interface/client submilestone. Queue claiming, policy revalidation at dispatch, component-mapping payload builder, rate-limit reservation, fenced persistence, retries/dead-letter recovery and live sending remain unimplemented and gated.
+
+
+## M2b-2a — compile failure correction (2026-12-01)
+
+- CI #46575512633 failed at test compilation: the newly appended send tests were outside the class closing brace, triggering unnamed-class/preview errors.
+- The methods were moved into the existing test class and the class closing brace restored. Assertions were retained.
+- **Status:** correction committed; CI verification pending.

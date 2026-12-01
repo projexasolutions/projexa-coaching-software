@@ -1026,3 +1026,14 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Explicit HTTP 429 and 5xx responses are classified as retryable; transport errors and unconfirmed successful responses are ambiguous and are not automatically retryable. No provider error body is copied into error text.
 - Regression tests cover success/request shape, explicit rate-limit response, transport ambiguity and validation rejection. CI is pending.
 - This does not implement or enable the durable worker. Queue claim fencing, dispatch-time policy/consent checks, mapping-to-components construction, rate-limit reservation, persistence/recovery and delivery status remain gated.
+
+
+## Support verification — CI #46575292450 (2026-12-01)
+
+- The Support scoped-error correction, helper tests and frontend build passed in CI #46575292450. The Support module's frontend regression fix is verified; backend source review remains 8 existing controller tests, not newly run in this cycle.
+
+## WhatsApp M2b-2a — CI failure diagnosed
+
+- CI #46575512633 failed during test compilation because the four new provider-send tests were appended after the test class closing brace. The compiler reported unnamed-class/preview-feature errors and missing semicolons at the appended methods.
+- Correction: moved the new test methods inside `MetaWhatsAppCloudApiClientTest` and restored the final class brace. No production code or test assertions were weakened.
+- **Verification:** correction committed; CI rerun pending. The API logs were reviewed to establish this exact compile-time failure.
