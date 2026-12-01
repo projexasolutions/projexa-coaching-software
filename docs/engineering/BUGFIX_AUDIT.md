@@ -980,3 +980,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Video review:** host-only management, tenant scope, active-user checks, transaction boundaries and scheduled/live/ended/cancelled transition guards were source-reviewed; no new defect identified. Existing controller suite remains the verification baseline.
 - **Verification status:** code/docs commit created; CI pending. Local Maven/browser execution is unavailable in this run.
 - **Product limitations:** the Communication page has no conversation-creation UI and messages are fetched without pagination. These are tracked scope/performance gaps, not additional confirmed defects.
+
+
+## Communication UI build correction — CI #736 (2026-12-01)
+
+- CI #736 static checks passed and the API job was still running at this correction checkpoint. Web unit tests reported 8/8 because the newly added communication state test was not yet included in the test script; the build failed with TS7016 because the JavaScript helper lacked a declaration file.
+- **Correction:** Added `communicationLoadState.d.ts` and included `communicationLoadState.test.js` in the web unit-test command. CI #737 is pending; the Communication module remains in progress until build and expanded tests pass.
