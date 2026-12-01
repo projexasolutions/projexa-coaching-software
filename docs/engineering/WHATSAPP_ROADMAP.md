@@ -481,3 +481,9 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #46575512633 failed at test compilation: the newly appended send tests were outside the class closing brace, triggering unnamed-class/preview errors.
 - The methods were moved into the existing test class and the class closing brace restored. Assertions were retained.
 - **Status:** correction committed; CI verification pending.
+
+
+## M2b-2a — test declaration syntax correction
+
+- CI #46575770503 found two syntax errors in new test declarations caused by missing whitespace in `throws Exception`. Both declarations were corrected without removing or weakening tests.
+- **Status:** correction committed; CI pending.

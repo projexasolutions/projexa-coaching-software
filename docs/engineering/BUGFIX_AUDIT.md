@@ -1037,3 +1037,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #46575512633 failed during test compilation because the four new provider-send tests were appended after the test class closing brace. The compiler reported unnamed-class/preview-feature errors and missing semicolons at the appended methods.
 - Correction: moved the new test methods inside `MetaWhatsAppCloudApiClientTest` and restored the final class brace. No production code or test assertions were weakened.
 - **Verification:** correction committed; CI rerun pending. The API logs were reviewed to establish this exact compile-time failure.
+
+
+## WhatsApp M2b-2a — second CI compile correction
+
+- CI #46575770503 reported two Java syntax errors in the new provider-send test methods: the method declarations used `throwsException` rather than `throws Exception`.
+- Corrected both declarations; test methods and assertions remain intact. CI rerun pending.

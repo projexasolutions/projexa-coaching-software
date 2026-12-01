@@ -46,10 +46,10 @@ class MetaWhatsAppCloudApiClientTest {
   var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");JsonNode components=new ObjectMapper().readTree("[{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":\"Asha\"}]}]");
   var result=client.sendTemplate("123456789","test-token","v23.0","+919876543210","fee_reminder","en",components);assertTrue(result.successful());assertEquals("wamid.test123",result.providerMessageId());assertFalse(result.ambiguous());ArgumentCaptor<HttpRequest> request=ArgumentCaptor.forClass(HttpRequest.class);verify(http).send(request.capture(),any(HttpResponse.BodyHandler.class));assertEquals("POST",request.getValue().method());assertTrue(request.getValue().uri().toString().endsWith("v23.0/123456789/messages"));assertEquals("Bearer test-token",request.getValue().headers().firstValue("Authorization").orElseThrow());assertEquals("application/json",request.getValue().headers().firstValue("Content-Type").orElseThrow());
  }
- @Test void explicitRateLimitResponseIsRetryableButNotAmbiguous()throwsException{
+ @Test void explicitRateLimitResponseIsRetryableButNotAmbiguous()throws Exception{
   HttpClient http=mock(HttpClient.class);HttpResponse response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(429);when(response.body()).thenReturn("{\"error\":{\"code\":130429}}");doReturn(response).when(http).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");var result=client.sendTemplate("123456789","token","v23.0","+919876543210","fee_reminder","en",new ObjectMapper().createArrayNode());assertFalse(result.successful());assertTrue(result.retryable());assertFalse(result.ambiguous());assertEquals("130429",result.errorCode());
  }
- @Test void transportErrorIsAmbiguousAndNotAutomaticallyRetryable()throwsException{
+ @Test void transportErrorIsAmbiguousAndNotAutomaticallyRetryable()throws Exception{
   HttpClient http=mock(HttpClient.class);doThrow(new java.io.IOException("timeout")).when(http).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");var result=client.sendTemplate("123456789","token","v23.0","+919876543210","fee_reminder","en",new ObjectMapper().createArrayNode());assertFalse(result.successful());assertTrue(result.ambiguous());assertFalse(result.retryable());
  }
  @Test void invalidSendRequestDoesNotCallProvider() {
