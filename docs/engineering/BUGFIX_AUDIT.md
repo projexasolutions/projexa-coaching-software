@@ -1363,3 +1363,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Safety boundary:** FinanceInvoiceReminderQueueGuard remains fail-closed; no finance reminder queue insertion or live provider delivery is enabled. The worker remains default-disabled.
 - **Limitations:** preflight does not hold a database lock across the external provider request, so the final payment race remains possible if the guard were lifted. A synchronization design and PostgreSQL-backed tests are required before queueing is allowed.
 - **Next:** M7b-4—PostgreSQL preflight regression coverage and a reviewed synchronization/outbox strategy for payment-vs-dispatch before lifting the guard.
+
+
+## Finance reminder ledger/outbox atomicity audit (2026-12-02)
+
+- **Finding:** `FinanceInvoiceReminderEventService.publishReminder` inserted the duplicate-suppression ledger row before invoking the transactional outbox publisher, but the producer method itself was not transactional. If outbox publication failed, the ledger insert could remain committed and suppress a later retry.
+- **Fix:** added Spring `@Transactional` to `publishReminder`, so the reminder ledger insert and outbox publication join one transaction through the service proxy. An outbox insert failure now rolls back the ledger write.
+- **Regression:** added a structural test asserting the transaction annotation on the public producer method. This is a contract test, not a PostgreSQL rollback test; CI verification and a real database failure/rollback regression remain outstanding.
+- **Finance source audit:** invoice payment verification already locks the invoice row and publishes `finance.payment.confirmed` through the transactional outbox. The WhatsApp dispatch worker performs read-only preflight in a separate transaction and then calls the provider outside an invoice lock. These boundaries do not serialize a payment commit with a provider side effect.
+- **Safety:** the finance reminder queue guard remains fail-closed and the WhatsApp worker remains default-disabled. No migration, data mutation, or live send was performed.
+- **Next:** verify the ledger/outbox transaction fix in CI; add PostgreSQL rollback coverage; separately review an invoice-dispatch synchronization design and concurrency tests before removing the finance guard.
