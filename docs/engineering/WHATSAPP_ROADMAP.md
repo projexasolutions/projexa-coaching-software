@@ -594,3 +594,13 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - The Homework source audit found no new backend defect. The frontend stale-submission/race fix and its tests passed CI #767 (API **224**, web unit **24**, static checks/build all successful).
 - This audit does not implement homework reminders or event publication. Assignment lifecycle events, eligible recipients/guardian mapping, consent and event-time assignment/batch checks remain required before wiring WhatsApp reminders.
 - CI #767: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46620046200
+
+
+## M2b-2d — tenant rate-limit reservation foundation (2026-12-01)
+
+- Added migration V49: per-tenant 60-second rate-limit window and claim-token reservation ledger. New tables contain throttle metadata only; they do not duplicate recipient/message payloads.
+- Added row-locked reservation service with a conservative default limit of 30 per tenant per minute, duplicate-token suppression, tenant isolation, and a throttled retry-at-window-end result. The limit can be constructor-tuned for focused tests/deployment review; no settings UI or external Meta tier discovery is present.
+- PostgreSQL regression tests cover duplicate reservation, tenant isolation, window reset, limit exhaustion and concurrency. Fresh migration smoke checks now target V49.
+- **Status:** implementation pushed; CI pending. Worker integration and provider sending remain disabled.
+- **Operational limitation:** reservation records are indexed by timestamp but no retention/cleanup job is implemented yet; review retention before high-volume production.
+- **Next:** worker orchestration (dispatch-time preflight, rate reservation, Meta send, fenced result persistence and explicit retry/dead-letter policy) after CI verification.

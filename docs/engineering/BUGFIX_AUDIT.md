@@ -1165,3 +1165,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - HomeworkPage compiled in the production web build. The fix clears stale submission rows on request start, guards overlapping response updates, invalidates a request on dialog close and exposes Retry on submission-load error.
 - CI #767: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46620046200
 - **Verification scope:** automated CI only; no local browser/live database runtime test was performed.
+
+
+## WhatsApp M2b-2d — tenant rate-limit reservation foundation (2026-12-01)
+
+- Added forward-only migration V49 with a tenant-scoped minute-window counter and claim-token reservation ledger. It stores throttle metadata only; no recipient or message content is copied into the new tables.
+- Added `WhatsAppTenantRateLimitService`: 30 reservations per tenant per fixed 60-second window by default; bounded constructor override for integration tests; row-locked window updates; tenant-scoped duplicate-claim suppression; and a `THROTTLED` result with the next-window time. Duplicate claim tokens do not consume another reservation.
+- Regression tests cover tenant isolation, duplicate claim-token reservation, throttle/next-window behavior, window reset, and concurrent reservation limits. Fresh migration smoke assertions now verify V49.
+- **Status:** implementation pushed; CI pending. Local PostgreSQL/Maven tests were not run in this environment.
+- **Limitations:** this is the reservation primitive only. No worker invokes it yet, and no Meta send, retry transition, scheduling, or delivery persistence is enabled. The reservation ledger has an indexed timestamp but no automatic retention job yet; operational retention must be designed before high-volume production.
+- **Next:** connect claim → preflight → reservation → provider call with bounded outcome classification and fenced persistence, keeping ambiguous transport outcomes in manual review.
