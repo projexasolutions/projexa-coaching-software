@@ -503,3 +503,9 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Reports audit identified and corrected the attendance denominator/numerator inconsistency at source level: the report now uses marked records from closed sessions and treats late as attended, matching the attendance summary semantics.
 - Frontend dashboard/attendance report loads, errors, retries and empty states are now independent. API and web regression tests are added; CI is pending.
 - This checkpoint does **not** advance M2b-2 worker implementation. Durable queue claiming, dispatch-time policy checks, mapped payload construction, tenant rate-limit reservation, fenced persistence and safe retry/dead-letter recovery remain the next WhatsApp milestone.
+
+
+## Reports CI compile correction (2026-12-01)
+
+- Reports CI #747 failed at compile-time in the reflection-based permission annotation test because it did not declare `NoSuchMethodException`. The test method now declares `throws Exception`; no assertions or production code were weakened or changed for this correction.
+- Correction commit `be9ec06797cc999c37c35d563d152720a9eedcf2`; fresh CI verification is pending. Reports remains unverified until all CI jobs pass.
