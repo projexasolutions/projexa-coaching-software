@@ -843,3 +843,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - The latest four workflows (#665–#668) consistently failed the same single mapping persistence test with a tenant-scoped not-found guard; 192 other API tests passed, and static/web jobs passed on these commits. The test helper matched the array form but the service expanded the two UUIDs into Mockito's varargs invocation shape.
 - **Follow-up correction:** pass an explicit two-element `Object[]` to the varargs query so the service call, shared array matcher and captured query arguments use the same invocation shape. Tenant/id SQL predicates and update validation remain unchanged. No schema or data change.
 - **Verification:** pending CI on this correction. M3d remains unverified; dispatch worker and outbound sending remain gated.
+
+
+## Automation — whole-unit source audit and activation guard (2026-12-01)
+
+- **Reviewed together:** tenant-scoped rule CRUD/list/activate/preview routes; rule/condition/action validation; execution engine, condition evaluator, action snapshots and ledger; cooldown/depth/idempotency; claim/retry/recovery and claim-token fencing; V7/V25/V39/V40 schema; AutomationPage loading/error/retry/empty states; controller/execution/evaluator tests.
+- **Finding:** the UI creates rules with empty conditions/actions, but the activation endpoint allowed such drafts to become active. The engine would execute an empty action snapshot and record success, creating an enabled rule that did nothing.
+- **Fix:** activation now verifies the tenant-scoped rule exists and requires at least one action before enabling. Deactivation remains available. A missing tenant-scoped rule returns `updated=false, active=false`; activation checks and update run transactionally.
+- **Regression tests:** empty action set rejected without update; populated rule activates with tenant predicate; deactivation remains allowed; missing tenant rule does not update.
+- **Verification:** source review complete; CI pending. No live RabbitMQ, concurrent-worker or browser test was performed.
+- **Limitations:** the frontend still only creates drafts and toggles activation; full condition/action visual builder, preview/activation validation UX, and `SEND_WHATSAPP_TEMPLATE` action are not implemented. Legacy `SEND_WHATSAPP` remains fail-closed. Worker/event delivery is source-reviewed only.
