@@ -1185,3 +1185,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Fix:** clear notification rows at load start and on failure, fence list requests by sequence, and display a retry/error state instead of stale data.
 - **Regression tests:** dependency-free helper tests verify start-state clearing and failure-state clearing/error extraction. Web test script includes the new tests.
 - **Verification:** implementation committed; CI pending. No live browser/runtime session was performed. This module audit does not implement per-recipient message-read receipts or WhatsApp inbox behavior.
+
+
+## Notification list type-check correction — CI #771 (2026-12-01)
+
+- CI #771 static checks passed and the web unit suite passed **26/26**, including both new notification-load-state tests. The web build failed only because TypeScript could not resolve a declaration for the new JavaScript state helper (TS7016).
+- Added `notificationsLoadState.d.ts` matching the existing helper declaration pattern. Runtime code and assertions were not weakened.
+- **Status:** correction committed; fresh CI pending. The notification stale-list fix is not considered verified until the production frontend build passes.
