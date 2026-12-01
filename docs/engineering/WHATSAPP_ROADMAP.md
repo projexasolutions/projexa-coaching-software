@@ -571,3 +571,19 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Source audit found the generated record `PreparedDispatch.toString()` could include bearer token, recipient phone and component payload contents.
 - Override now redacts token/recipient and omits component values (count only). Regression test verifies those sensitive strings are not present.
 - **Status:** implementation and test committed; fresh CI pending. Next: verify the redaction test, then proceed to worker orchestration/rate-limit reservation only with explicit ambiguity handling and fenced persistence.
+
+
+## M2b-2c — CI verified (2026-12-01)
+
+- CI #756 verified the preflight/payload-construction milestone: API **223/223**, static checks, web unit tests/build all passed.
+- CI #757 verified diagnostic redaction production source; CI #758 verified the redaction regression test and the full API suite **224/224**. WhatsAppDispatchPreparationServiceTest passed **7/7**.
+- PreparedDispatch diagnostic output now redacts bearer token and recipient, and omits component contents. No provider worker, rate reservation, scheduled sending or delivery persistence is enabled.
+- CI #756: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46607401200
+- CI #757: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46619647276
+- CI #758: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46619674842
+
+## Homework module source audit — reminder-event readiness (2026-12-01)
+
+- Backend source review verified tenant-scoped assignment/submission access, active batch/teacher/enrollment checks, grading upsert and row-lock guards. No new backend defect was identified in this pass.
+- Frontend submission-list state now clears stale rows and fences overlapping requests; Retry is available on failure. New helper tests and the web test-script inclusion are pending CI verification.
+- Homework reminder event wiring is not implemented. The source event/outbox contract and dispatch-time student/batch/assignment state checks still need a separate implementation milestone before messages are sent.
