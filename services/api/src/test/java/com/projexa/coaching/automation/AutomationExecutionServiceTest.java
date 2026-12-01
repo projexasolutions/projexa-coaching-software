@@ -121,7 +121,7 @@ class AutomationExecutionServiceTest {
         JdbcTemplate db=mock(JdbcTemplate.class);
         WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
         UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
-        String config="{\\"recipientPath\\":\\"contact.phone\\",\\"templateName\\":\\"attendance_absent\\",\\"language\\":\\"en\\",\\"parameters\\":{\\"student_name\\":\\"student.name\\",\\"session_date\\":\\"date\\"}}";
+        String config="{\"recipientPath\":\"contact.phone\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{\"student_name\":\"student.name\",\"session_date\":\"date\"}}";
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("whatsapp.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));
         when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
         when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
@@ -147,7 +147,7 @@ class AutomationExecutionServiceTest {
         JdbcTemplate db=mock(JdbcTemplate.class);
         WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
         UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
-        String config="{\\"recipientPath\\":\\"contact.phone\\",\\"templateName\\":\\"attendance_absent\\",\\"language\\":\\"en\\",\\"parameters\\":{\\"student_name\\":\\"missing.name\\"}}";
+        String config="{\"recipientPath\":\"contact.phone\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{\"student_name\":\"missing.name\"}}";
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("whatsapp.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));
         when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
         when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
