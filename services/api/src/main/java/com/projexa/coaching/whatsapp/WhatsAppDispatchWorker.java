@@ -143,7 +143,7 @@ public class WhatsAppDispatchWorker {
     private boolean persistPolicyDenial(WhatsAppMessageClaimService.ClaimedMessage claim, String reason) {
         String code = safeCode(reason == null ? "POLICY_DENIED" : reason);
         String status = switch (code) {
-            case "SETTINGS_DISABLED", "SETTINGS_NOT_CONFIGURED", "CONSENT_REVOKED",
+            case "SETTINGS_DISABLED", "SETTINGS_NOT_CONFIGURED", "TENANT_INACTIVE", "CONSENT_REVOKED",
                     "CONSENT_NOT_FOUND", "CONSENT_INVALID", "RECIPIENT_SUPPRESSED" -> "CANCELLED";
             default -> "FAILED";
         };
