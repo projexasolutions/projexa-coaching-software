@@ -380,3 +380,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #694 on commit `8a57b766c24ed7b1d84bbb7fa4f3cb2f45d053d6` completed with static and web jobs green but the API job failed. The available GitHub connector exposes job status/steps but not the API test log text for this run; the exact failing test/message is not confirmed here. Do not infer it from earlier matcher failures. The PostgreSQL mapping integration-test revision remains **unverified** until the API job is green.
 - Timetable source recheck: create/update/delete in `TimetableController` are direct JDBC writes and no transactional outbox event is published for timetable changes in this controller. M7 timetable/class-change automation is not wired and remains deferred. A future event contract should be added with the schedule mutation in the same transaction and should avoid leaking full timetable/recipient PII into the event payload.
 - M2b worker and live outbound sending remain gated. No Meta credential, approved template, provider delivery or webhook integration is claimed.
+
+
+## M3d JSONB assertion correction — 2026-12-01
+
+- CI #694 and #699 both failed one integration-test assertion after the mapping had been persisted: the test searched the JSONB text for compact key/value strings, but PostgreSQL JSONB serialization includes spaces. The log confirmed 197 tests with one failure and no errors; the mapping test assertion was the only reported failure.
+- Test-only correction in commit `2d39c578`: deserialize the JSONB result with Jackson into a map and assert slot values. The mapping service, tenant SQL, schema and persisted payload are unchanged.
+- **Status:** M3d still awaits fresh CI on this correction. Do not start M2b or enable outbound sending until the API suite passes.
