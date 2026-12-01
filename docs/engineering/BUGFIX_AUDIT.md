@@ -970,3 +970,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Fix:** The policy now parses persisted provider component slots, requires the mapping keys to match those slots, and validates the supplied logical parameter-key set against the mapping values. Repeated component slots may map to the same logical parameter. A shared slot parser is used by template mapping save and dispatch-policy evaluation.
 - **Regression coverage:** Incomplete mapping rejection, repeated slot-to-logical mapping, parameter-key mismatch, approval status, consent and tenant-scoped fingerprint lookup.
 - **Verification:** CI #734 passed static checks, web unit tests/build, and the API Maven suite (**207 tests, 0 failures/errors**). `WhatsAppDispatchPolicyServiceTest` passed **7/7**, including incomplete-mapping rejection and repeated slot-to-logical-variable reuse. No local Maven/browser run was possible because the container could not resolve GitHub DNS. Dispatch-worker and live sending remain disabled.
+
+
+## Communication & video — whole-module audit checkpoint (2026-12-01)
+
+- **Scope reviewed:** conversation create/list/detail/message/read routes, participant membership and active-user checks, tenant predicates, transactional send/read/create paths, V3 schema/indexes, frontend conversation list/message loading and retry states, and video session host/participant/status routes and tests.
+- **Finding — DIRECT participant cardinality:** the create endpoint accepted a `DIRECT` conversation with more than two members after the caller was added. It now rejects any `DIRECT` conversation unless the deduplicated participant set contains exactly two users (caller plus one other). Regression test asserts rejection before database reads/writes.
+- **Finding — stale communication list on failure:** the frontend retained prior conversation rows after a failed list load and the shared Retry action could retry the selected message view instead of the list. List loading now clears stale rows, uses an explicit error scope, and routes Retry to the failing request. Added pure-state regression tests.
+- **Video review:** host-only management, tenant scope, active-user checks, transaction boundaries and scheduled/live/ended/cancelled transition guards were source-reviewed; no new defect identified. Existing controller suite remains the verification baseline.
+- **Verification status:** code/docs commit created; CI pending. Local Maven/browser execution is unavailable in this run.
+- **Product limitations:** the Communication page has no conversation-creation UI and messages are fetched without pagination. These are tracked scope/performance gaps, not additional confirmed defects.

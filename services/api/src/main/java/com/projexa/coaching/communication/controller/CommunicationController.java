@@ -28,6 +28,7 @@ public class CommunicationController {
     if(title!=null&&title.length()>200) throw new IllegalArgumentException("Conversation title is too long");
     List<UUID> participants=new ArrayList<>(new LinkedHashSet<>(req.userIds())); if(!participants.contains(caller)) participants.add(caller);
     if(participants.size()>100) throw new IllegalArgumentException("Too many conversation participants");
+    if("DIRECT".equals(type)&&participants.size()!=2) throw new IllegalArgumentException("Direct conversations require exactly two participants");
     for(UUID u:participants) requireActiveUser(t,u);
     UUID c=UUID.randomUUID();
     db.update("insert into conversations(id,tenant_id,type,title) values(?,?,?,?)",c,t,type,title);
