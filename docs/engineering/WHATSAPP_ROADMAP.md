@@ -387,3 +387,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #694 and #699 both failed one integration-test assertion after the mapping had been persisted: the test searched the JSONB text for compact key/value strings, but PostgreSQL JSONB serialization includes spaces. The log confirmed 197 tests with one failure and no errors; the mapping test assertion was the only reported failure.
 - Test-only correction in commit `2d39c578`: deserialize the JSONB result with Jackson into a map and assert slot values. The mapping service, tenant SQL, schema and persisted payload are unchanged.
 - **Status:** M3d still awaits fresh CI on this correction. Do not start M2b or enable outbound sending until the API suite passes.
+
+
+## Homework event readiness — audit checkpoint (2026-12-01)
+
+- Homework controller writes assignments/submissions directly through JDBC and does not publish a transactional domain/outbox event for assignment creation, update, grading or deletion in the reviewed path. M7 homework-reminder wiring remains deferred until an event contract is added and outbound dispatch is stable.
+- The homework delete path was hardened to preserve submitted work: transactional row lock plus a tenant-scoped submission count prevents cascade deletion when submissions exist; grading uses the assignment row lock to serialize against deletion. No data/migration changes.
+- M3d test correction is pushed in commit `2d39c578`; CI #702/#703 and subsequent runs are pending. The exact CI #694/#699 failure was the JSONB text-spacing assertion, not a reported mapping write defect. Do not start M2b until the new API test run is green.
