@@ -351,3 +351,13 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 - CI #678 confirmed the template-mapping persistence test still failed on the tenant-not-found guard despite the explicit-array matcher correction. The current source now uses the natural expanded tenant/template varargs call and direct typed matchers/captors in the helper/positive test. One negative-test helper call remained on the old signature and was corrected in commit `b08e9a75bf629a568c65fd2c06e2c4210f31f92a`.
 - **Verification:** pending next CI; M3d remains unverified. No schema/data change; M2b and sending remain gated.
+
+
+## M3d — replace repeated Mockito varargs failures with PostgreSQL integration tests (2026-12-01)
+
+- CI #683–#685 each passed static and frontend checks but failed the API suite with the same single mapping test error: the mock `JdbcTemplate` lookup returned an empty list and the tenant-scoped not-found guard was reached (197 tests, one error per run).
+- The mapping persistence tests depended on brittle Mockito varargs matching. They now run against PostgreSQL 17 in `WhatsAppTemplateMappingPostgresTest`; the mock-only service test no longer stubs this query.
+- Integration coverage: valid mapping persisted/read back; unsupported slot and logical identifier rejected; provider slot-count mismatch rejected; tenant mismatch returns not-found and leaves persisted mapping unchanged.
+- Test safety: dedicated `projexa_phase1` URL guard, Flyway clean disabled, unique test tenant/template IDs, exact-ID cleanup only.
+- Commit: `dc2987bc3466feda44e041361005cb741210e538` (integration tests) and `d66fff9bb18d8bdc7c3304a5a11473c90f5baa45` (remove brittle tests).
+- Status: CI pending. Do not start M2b or enable sending until this fresh API run is green and M3d is verified.
