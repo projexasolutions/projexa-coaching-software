@@ -836,3 +836,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression test:** duplicate invoice number asserts the conflict code, conflict-safe SQL, no invoice read-back and no domain event.
 - **Verification:** source review completed; CI is pending on this change. Finance payment idempotency and balance locking remain source-reviewed; no live gateway, browser or concurrent-payment runtime test was performed.
 - **Limitations:** payment gateway integrations are still scaffolds/manual verification; fee-due/overdue reminder scheduling is not verified. No live payment, database or browser test was performed in this audit cycle.
+
+
+## M3d CI #665–#668 — varargs matcher recheck (2026-12-01)
+
+- The latest four workflows (#665–#668) consistently failed the same single mapping persistence test with a tenant-scoped not-found guard; 192 other API tests passed, and static/web jobs passed on these commits. The test helper matched the array form but the service expanded the two UUIDs into Mockito's varargs invocation shape.
+- **Follow-up correction:** pass an explicit two-element `Object[]` to the varargs query so the service call, shared array matcher and captured query arguments use the same invocation shape. Tenant/id SQL predicates and update validation remain unchanged. No schema or data change.
+- **Verification:** pending CI on this correction. M3d remains unverified; dispatch worker and outbound sending remain gated.
