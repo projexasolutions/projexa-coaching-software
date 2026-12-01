@@ -903,3 +903,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** source correction and test wiring are committed; local clone/build could not run because this environment cannot resolve `github.com`. Fresh CI verification is pending. This is not a claimed test pass.
 - **Limitations:** controller tests are mock-based; no controlled multi-worker PostgreSQL schedule-conflict test or live browser test was run. Timetable create/update/delete do not publish a transactional timetable-change outbox event in the reviewed controller; M7 timetable/class-change WhatsApp wiring remains deferred until outbound dispatch is stable.
 - **Next:** verify CI; then add controlled PostgreSQL overlap/concurrency tests for batch, teacher and classroom locking, and audit timetable event publication before considering change-alert automation.
+
+
+## M3d PostgreSQL assertion defect found and corrected — 2026-12-01
+
+- **CI evidence:** run #694 and run #699 both reached the PostgreSQL mapping integration tests and reported one failure in `persistsValidatedMappingAndReadsItBackFromPostgres` at the raw JSONB text `contains` assertions; the mapping write itself was not reported as failing. The test assumed compact JSON without spaces, while PostgreSQL `jsonb::text` renders separators with spaces.
+- **Correction:** the integration test now deserializes the persisted JSONB string into `Map<String,String>` using Jackson and asserts the logical slot values, rather than relying on JSON formatting.
+- **Commit:** `2d39c578`.
+- **Verification:** correction pushed; fresh API CI is pending. No production mapping logic, migration or data was changed.
