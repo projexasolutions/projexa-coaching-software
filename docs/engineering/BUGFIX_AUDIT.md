@@ -1088,3 +1088,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Stale `PROCESSING` rows are dead-lettered for manual review rather than automatically resent, because provider acceptance may be ambiguous after a crash.
 - PostgreSQL regression tests cover distinct claims, stale-token rejection, fenced transition, stale-claim dead-letter, due-time and attempt-limit checks. Fresh CI is pending; local execution was not available.
 - **Scope limitation:** no provider send, dispatch-time policy evaluation, mapping payload construction, tenant rate-limit reservation, retry/backoff or scheduler is wired by this checkpoint. Outbound sending remains disabled.
+
+
+## Finance module — source audit and WhatsApp event readiness (2026-12-01)
+
+- **Reviewed:** Finance invoice/payment routes, tenant scoping and ResourceAccess checks; amount/date/invoice-number validation; invoice and payment row-lock paths; idempotency; receipts; V6 idempotency index and V17 invoice-number sequence; LiveFinancePage and student fee-ledger loading/error paths in Phase1Pages; and FinanceControllerTest.
+- **Finding:** no new reproducible defect identified in this source checkpoint. Invoice creation validates the tenant's student/installment and publishes `finance.invoice.created`; payment verification locks the payment and invoice, rechecks the current balance, applies the payment once, issues a receipt and publishes `finance.payment.confirmed`.
+- **Verification baseline:** CI #748 API suite passed **214 tests**; `FinanceControllerTest` ran **10/10**, `ReportsControllerTest` 2/2. Fresh PostgreSQL migrations to V48 also passed in that CI. Finance source review is recorded; no new finance code was changed.
+- **Transactional event path:** `JdbcDomainEventPublisher` persists the events to the tenant-scoped outbox in the transaction; the existing `OutboxPublisher` publishes them. This provides a confirmed integration point for payment-confirmation automation after the WhatsApp worker is stable.
+- **Not verified/implemented:** no scheduled due/overdue WhatsApp reminder event producer was found in the reviewed FinanceController path. Future reminders must re-read the invoice balance and suppress paid/changed invoices at dispatch; partial payment must use the live remaining balance. No live payment-provider/browser test was performed.

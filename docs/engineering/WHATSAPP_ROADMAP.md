@@ -525,3 +525,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - PostgreSQL regression tests cover claim separation, stale-token fencing, successful fenced status update, stale-claim reaping, due time and attempt limits.
 - **Status:** code/tests pushed; CI pending. This is a claim/fencing submilestone only, not a sender or scheduled worker.
 - **Remaining:** dispatch-time tenant settings/consent/template/mapping checks, Meta component construction, tenant rate reservation, provider send, explicit retry/backoff, ambiguous-send dead-letter handling and worker scheduling. Sending stays disabled.
+
+
+## Finance event readiness — M6 integration checkpoint (2026-12-01)
+
+- Source review confirmed transactional finance events: `finance.invoice.created` on invoice creation and `finance.payment.confirmed` after verified payment and live-balance recheck. The `JdbcDomainEventPublisher` stores them in the outbox; the existing publisher delivers them.
+- Finance controller test coverage was verified in CI #748: `FinanceControllerTest` 10/10; full API suite 214/214.
+- **Ready event:** payment-confirmation automation can later consume `finance.payment.confirmed`, but must revalidate consent/template/settings and ensure the payload is tenant-scoped and minimized.
+- **Gap:** due/overdue reminders need a new reliable scheduled producer or outbox event and live balance revalidation; no such reminder event was verified in the FinanceController path. Partial payments must use current outstanding balance, and fully paid invoices suppress reminders.
+- Do not wire financial WhatsApp actions until M2b durable dispatch is verified.
