@@ -771,3 +771,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI verification is pending; this test is not yet marked verified. No production migration or data change was added.
 - Payment-versus-provider-send synchronization remains unresolved. Queueing for finance DUE/OVERDUE messages remains fail-closed and the worker is default-disabled.
 - Next milestone: design and test a shared reservation/order boundary for payment verification and dispatch; avoid holding long database locks across external provider calls unless a reviewed operational design justifies it.
+
+
+## Dispatch policy — inactive-tenant suppression (implementation checkpoint, 2026-12-02)
+
+- Finding: the background dispatch policy did not check tenant lifecycle status. Queued messages could proceed for a tenant whose status had changed away from ACTIVE while WhatsApp settings remained enabled and CONNECTED.
+- Fix: settings lookup joins the tenant and requires ACTIVE; the worker cancels inactive-tenant messages before rate reservation/provider send.
+- Regression tests cover the policy denial and worker cancellation path.
+- Commits: `59a7712319ba6c6bdef1ff737144792c296ecdc1`, `f967433dde02d21ea07c28478405afabf9489e98`, `fc50131ec0719820264dad102f67c3d4859f0490`, `33586327c1ed3ec5f06988d4a174da8384e9c746`.
+- Verification pending CI; no live provider call occurred. Finance reminders remain guarded/default-disabled.
