@@ -338,3 +338,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #665–#668 repeatedly failed the single mapping persistence test with a tenant-scoped not-found guard. The API suite otherwise completed 192 tests; static/web checks passed.
 - The mapping query now passes an explicit two-element `Object[]` to the varargs overload so the service invocation matches the test's array stub/capture shape. Tenant-scoped SQL predicates and validation remain unchanged.
 - **Verification:** pending CI #674–#676. M3d remains in progress, not verified; M2b worker and outbound sending remain gated/disabled.
+
+
+## M3d verification blocker — Finance test compile correction (2026-12-01)
+
+- CI #674–#676 failed before tests executed because the duplicate-invoice regression in FinanceControllerTest referenced Mockito `ArgumentCaptor` without an import. This was unrelated to WhatsApp mapping logic.
+- Added the missing import in commit `e75893daf70fb8213b24f437d1c29f0596c103ad`. CI #678/#679 is pending.
+- M3d remains **in progress, verification pending**; M2b worker and outbound sending remain gated.
