@@ -3,6 +3,7 @@ import {Alert,Button,Card,CardContent,Stack,Switch,TextField,Typography,Circular
 import {api} from '../services';
 import {useAuth} from './auth/authStore';
 import WhatsAppTemplatesPanel from './WhatsAppTemplatesPanel';
+import WhatsAppMessagesPanel from './WhatsAppMessagesPanel';
 
 export default function SettingsPage(){
  const session=useAuth(x=>x.session);
@@ -50,5 +51,6 @@ export default function SettingsPage(){
    <Typography variant="caption" color="text.secondary">Production setup requires a Meta Business account, registered phone, app approval and webhook configuration. Set WHATSAPP_ENCRYPTION_KEY on the API server before saving credentials.</Typography>
   </Stack></CardContent></Card>}
   <WhatsAppTemplatesPanel/>
+  <WhatsAppMessagesPanel/>
  </Stack>
 }
