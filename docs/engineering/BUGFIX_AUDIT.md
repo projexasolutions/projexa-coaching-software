@@ -1062,3 +1062,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression tests:** added `ReportsControllerTest` to verify tenant-scoped closed-session query semantics and permission annotations; added dependency-free web state reducer tests for independent loading, success, failure, stale clearing, response-envelope handling and safe fallbacks. The web unit-test script includes the reports tests.
 - **Verification:** CI for this commit is pending. No local browser or production database was exercised. The report remains all-time (closed sessions); date-range filtering and export are not implemented.
 - **Limitations:** source-level SQL and unit verification cannot establish live tenant-data behavior or browser accessibility. No migration was added.
+
+
+## Reports CI #747 compile correction (2026-12-01)
+
+- CI #747 failed during test compilation: the Reports permission-contract regression method used `Class.getMethod(...)` but did not declare/catch `NoSuchMethodException`. The production report SQL and frontend unit/build jobs were not implicated; web and static jobs passed.
+- Added `throws Exception` to that test method only. The test assertions and source implementation are unchanged.
+- Correction commit: `be9ec06797cc999c37c35d563d152720a9eedcf2`. Fresh API CI verification is pending; Reports remains unverified until the full run passes.
