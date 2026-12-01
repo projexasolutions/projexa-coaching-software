@@ -860,3 +860,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #674–#676 failed at test compilation because the new duplicate-invoice regression used `ArgumentCaptor` without importing it. The production duplicate-number guard was not reached in those runs.
 - Added the missing Mockito `ArgumentCaptor` import. No product code or schema change in this correction.
 - **Verification:** pending the next CI run; the Finance duplicate-number regression and M3d mapping query still require green API verification.
+
+
+## M3d direct-varargs matcher follow-up (2026-12-01)
+
+- CI #678 confirmed the template-mapping persistence test still failed on the tenant-not-found guard despite the explicit-array matcher correction. The current source now uses the natural expanded tenant/template varargs call and direct typed matchers/captors in the helper/positive test. One negative-test helper call remained on the old signature and was corrected in commit `b08e9a75bf629a568c65fd2c06e2c4210f31f92a`.
+- **Verification:** pending next CI; M3d remains unverified. No schema/data change; M2b and sending remain gated.
