@@ -762,3 +762,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Source review verified that closing an OPEN attendance session publishes `attendance.session.closed` and per-student `attendance.absent`/`attendance.late` events for active enrollments with explicit ABSENT/LATE records. Payloads include student IDs and attendance/session linkage, not phone numbers.
 - The controller and V10 schema source audit found no new reproducible defect in this pass. Session/roster/batch queries remain tenant-scoped; recipient lookup belongs in the WhatsApp resolver.
 - **Not verified:** end-to-end event→Automation rule→queue→dispatch integration, PostgreSQL concurrency tests for session close/marking, or live Meta delivery. The worker is default-disabled.
+
+
+## M7b-4 — PostgreSQL rollback regression (implementation checkpoint, 2026-12-02)
+
+- Added an isolated PostgreSQL regression test that exercises the `@Transactional` producer through a Spring transaction proxy: an injected publication failure must roll back the reminder dedupe ledger; a retry using the JDBC outbox publisher must commit both ledger and outbox event.
+- Test commit: `1aea4b2b0acf9c35294baa74927095049555962d`.
+- CI verification is pending; this test is not yet marked verified. No production migration or data change was added.
+- Payment-versus-provider-send synchronization remains unresolved. Queueing for finance DUE/OVERDUE messages remains fail-closed and the worker is default-disabled.
+- Next milestone: design and test a shared reservation/order boundary for payment verification and dispatch; avoid holding long database locks across external provider calls unless a reviewed operational design justifies it.
