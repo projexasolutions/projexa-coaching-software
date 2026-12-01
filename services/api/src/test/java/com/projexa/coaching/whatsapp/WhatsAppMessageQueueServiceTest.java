@@ -107,6 +107,34 @@ class WhatsAppMessageQueueServiceTest {
     }
 
     @Test
+    void invoiceReminderMetadataIsStoredAlongsideProtectedMessagePayload() throws Exception {
+        UUID id=UUID.randomUUID(), invoice=UUID.randomUUID();
+        String json="{}";
+        readyWithExisting(existingProtected(id,"+919876543210","fee_reminder","en",digest(json),"PENDING_POLICY"));
+        when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+        var request=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","fee_reminder","en",Map.of(),
+            "idem-key-001",invoice,"OVERDUE",java.time.LocalDate.of(2026,12,1),3);
+        service.enqueue(tenant,request);
+        ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+        verify(db).update(anyString(),args.capture());
+        assertEquals(invoice,args.getValue()[8]);
+        assertEquals("OVERDUE",args.getValue()[9]);
+        assertEquals(java.time.LocalDate.of(2026,12,1),args.getValue()[10]);
+        assertEquals(3,args.getValue()[11]);
+    }
+
+    @Test
+    void incompleteOrInvalidInvoiceReminderMetadataIsRejectedBeforeDatabaseAccess() {
+        var incomplete=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","fee_reminder","en",Map.of(),
+            "idem-key-001",UUID.randomUUID(),"OVERDUE",java.time.LocalDate.of(2026,12,1),null);
+        var invalidOffset=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","fee_reminder","en",Map.of(),
+            "idem-key-001",UUID.randomUUID(),"OVERDUE",java.time.LocalDate.of(2026,12,1),2);
+        assertThrows(IllegalArgumentException.class,()->service.enqueue(tenant,incomplete));
+        assertThrows(IllegalArgumentException.class,()->service.enqueue(tenant,invalidOffset));
+        verify(db,never()).queryForMap(anyString(),any(Object[].class));
+    }
+
+    @Test
     void disabledOrUnconnectedTenantCannotEnqueue() {
         when(db.queryForMap(anyString(), any(Object[].class)))
             .thenReturn(Map.of("enabled", false, "connection_status", "CONNECTED"));
