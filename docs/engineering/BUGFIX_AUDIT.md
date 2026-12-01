@@ -1261,3 +1261,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 
 - **Recipient-format limitation:** student/guardian phone records must already be E.164 (with country code); the resolver deliberately does not guess a country or normalize local numbers.
+
+
+## Finance — due/overdue reminder event producer (M7 checkpoint, 2026-12-01)
+
+- **Scope:** tenant timezone scheduler, due-date reminder and overdue offsets (1, 3 and 7 days), invoice eligibility query, active-rule gate, transactional idempotency ledger, minimized outbox event payload, migration V51, and scheduler/event-service regression tests.
+- **Implementation:** runs in each active tenant's local 09:00–09:14 window; the five-minute poll is guarded by a unique tenant/invoice/reminder-kind/date ledger. The event producer emits only when an active automation rule subscribes to the event. Due and overdue events include invoice/student identifiers, amount, paid amount, remaining balance, due date and reminder metadata; they do not include contact phone numbers.
+- **Eligibility:** only active students and invoices with UNPAID/PARTIALLY_PAID status and outstanding amount are queried. Overdue offsets are deliberately limited to 1, 3 and 7 days. Partial balances are included. Invalid tenant timezones are skipped fail-closed.
+- **Migration:** V51 adds the reminder ledger with tenant/invoice FK, unique idempotency constraint and reminder-offset check. It is forward-only; no existing invoice/payment data is rewritten.
+- **Tests:** scheduler window/timezone and offsets; invalid timezone; active-rule gate; duplicate-ledger suppression; event payload and consistency validation.
+- **Verification:** implementation pushed; fresh CI pending. No live WhatsApp dispatch or dispatch-time balance revalidation is claimed. The next milestone must link reminder messages to invoice metadata and revalidate paid/partial balances immediately before provider dispatch, including cancellation of stale reminder events.

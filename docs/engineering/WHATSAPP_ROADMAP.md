@@ -22,8 +22,9 @@
 | M3 templates + consent | **M3a–M3c verified; M3d mapping persistence implemented, local helper tests 4/4, API/web CI pending** | Tenant templates, provider sync, component-aware variable mapping/preview, consent/revocation and dispatch-time revalidation |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
 | M5 automation action | **In progress (SEND_WHATSAPP_TEMPLATE queue action, payload mapping and UI builder implemented; fresh CI pending; source-event recipient enrichment/wiring not verified)** | Integrate the queue action with the existing run/action ledger, idempotency and dispatch-time revalidation without synchronous provider sending |
-| M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts; fee reminders require due/overdue scheduler and live balance revalidation; payment-confirmation integration |
-| M7 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
+| M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts and payment confirmation wiring; live dispatch revalidation remains required |
+| M7 finance due/overdue reminder producer | **Implementation checkpoint; CI pending** | Tenant-local scheduler, offsets, idempotent outbox events, active-rule gating and migration tests |
+| M8 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
 | Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
 
 ## Security / privacy requirements
@@ -669,3 +670,13 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 
 - **Recipient-format limitation:** student/guardian phone records must already be E.164 (with country code). The automation resolver does not infer a country or rewrite contact records.
+
+
+## M7 — due/overdue reminder event producer (implementation checkpoint, 2026-12-01)
+
+- Migration V51 and a tenant-local 09:00 reminder producer were added. Due-date reminders are emitted on the due date; overdue reminders are emitted on days 1, 3 and 7. A unique ledger suppresses duplicate events across repeated polling.
+- Active automation-rule gating avoids producing events when no subscriber rule is active. The outbox payload contains invoice/student IDs and balance metadata only—no phone numbers.
+- Candidate query is tenant-scoped and filters active students, unpaid/partially-paid invoice status and positive outstanding balances. Invalid tenant timezones are skipped.
+- **CI pending:** scheduler/event-service unit tests and fresh-migration V51 smoke assertions are added. This checkpoint does not implement queued-message invoice metadata or dispatch-time balance revalidation.
+- **Next milestone:** link queued reminder messages to the invoice and revalidate invoice status, outstanding balance, reminder date and mapped balance variables at final provider preflight. Live sending remains default-disabled.
+
