@@ -883,3 +883,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Re-read the API job logs for CI #683 (commit `b08e9a75bf629a568c65fd2c06e2c4210f31f92a`). FinanceControllerTest: **10/10 passed**; AttendanceControllerTest: **13/13 passed**; AutomationControllerTest: **8/8 passed**.
 - The API suite's only reported error was the brittle WhatsApp mapping persistence mock test. These three module suites passed in the same API run, but the overall API job was not green.
 - The mapping tests have since been replaced with PostgreSQL integration coverage; verification of the new tests remains pending CI.
+
+
+## Admissions CRM — whole-unit source audit (2026-12-01)
+
+- **Reviewed together:** lead list/search/funnel/detail/create/update/stage/activity/follow-up/convert/complete routes; SQL tenant predicates; stage/email/length validation; counsellor validation; lead and batch locks; batch/year/class/stream/program eligibility; capacity and admission-number duplicate checks; transactional writes; AdmissionsPage debounce, request fencing, error/retry, empty states and lost-reason flow; controller tests.
+- **Verification evidence:** CI #683 reported AdmissionsControllerTest **9/9 passed** (same run was overall API-red only on the unrelated WhatsApp mock mapping test). This is mocked controller coverage, not a live cross-tenant/concurrency test.
+- **Finding status:** no new reproducible defect identified in this source pass. The frontend currently displays next-follow-up metadata but does not provide follow-up/activity creation/completion/detail UX; tracked as a scope gap, not classified as a defect.
+- **WhatsApp integration limitation:** no transactional Admissions domain/outbox events for lead creation, stage change, follow-up scheduling/completion or conversion were verified. No CRM WhatsApp trigger was added; event wiring remains deferred until the outbound foundation is stable.
