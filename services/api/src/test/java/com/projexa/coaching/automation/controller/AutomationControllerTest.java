@@ -112,6 +112,28 @@ class AutomationControllerTest {
     }
 
     @Test
+    void whatsappTemplateActionConfigIsAcceptedAndPersisted() {
+        when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+        var request=new AutomationController.CreateRule("WhatsApp rule","attendance.absent",0,3,List.of(),
+            List.of(new AutomationController.Action("SEND_WHATSAPP_TEMPLATE",
+                "{\\"recipientPath\\":\\"student.phone\\",\\"templateName\\":\\"attendance_absent\\",\\"language\\":\\"en\\",\\"parameters\\":{\\"student_name\\":\\"student.name\\"}}")));
+        controller.create(request);
+        verify(db,times(2)).update(anyString(),any(Object[].class));
+        var args=org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(db).update(startsWith("insert into automation_actions"),args.capture());
+        assertEquals("SEND_WHATSAPP_TEMPLATE",args.getValue()[2]);
+    }
+
+    @Test
+    void invalidWhatsAppTemplateMappingIsRejectedBeforeAnyInsert() {
+        assertThrows(IllegalArgumentException.class,()->controller.create(new AutomationController.CreateRule(
+            "Invalid WhatsApp rule","attendance.absent",0,1,List.of(),
+            List.of(new AutomationController.Action("SEND_WHATSAPP_TEMPLATE",
+                "{\\"recipientPath\\":\\"student.phone\\",\\"templateName\\":\\"bad name\\",\\"language\\":\\"en\\",\\"parameters\\":{}}")))));
+        verify(db,never()).update(anyString(),any(Object[].class));
+    }
+
+    @Test
     void invalidOperatorIsRejectedBeforeAnyInsert() {
         assertThrows(IllegalArgumentException.class, () -> controller.create(new AutomationController.CreateRule(
                 "Invalid rule", "test.event", 0, 1,
