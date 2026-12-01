@@ -66,8 +66,11 @@ public class HomeworkController {
 
   @DeleteMapping("/{id}")
   @PreAuthorize("hasAuthority('homework.manage')")
+  @Transactional
   public Map<String,Object> delete(@PathVariable UUID id){
-    UUID t=TenantContextHolder.getRequired(); requireAssignment(t,id);
+    UUID t=TenantContextHolder.getRequired(); getForUpdate(t,id);
+    if(count("select count(*) from assignment_submissions where assignment_id=? and tenant_id=?",id,t)>0)
+      throw new IllegalArgumentException("Homework cannot be deleted after submissions exist");
     db.update("delete from assignments where id=? and tenant_id=?",id,t);
     return Map.of("deleted",true,"id",id);
   }
@@ -88,8 +91,9 @@ public class HomeworkController {
 
   @PutMapping("/{id}/submissions/{studentId}")
   @PreAuthorize("hasAuthority('homework.manage')")
+  @Transactional
   public Map<String,Object> grade(@PathVariable UUID id,@PathVariable UUID studentId,@RequestBody SubmissionRequest r){
-    UUID t=TenantContextHolder.getRequired(); Map<String,Object> a=get(t,id);
+    UUID t=TenantContextHolder.getRequired(); Map<String,Object> a=getForUpdate(t,id);
     if(count("select count(*) from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE' where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'",t,studentId,a.get("batch_id"))==0)
       throw new IllegalArgumentException("Student is not actively enrolled in this homework batch");
     String status=r==null||r.status()==null?"SUBMITTED":r.status().trim().toUpperCase(Locale.ROOT);
