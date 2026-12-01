@@ -876,3 +876,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Safety:** the integration test requires the dedicated `projexa_phase1` database URL, runs Flyway with `cleanDisabled(true)`, creates unique test tenants/templates and deletes only its exact test tenant ID in cleanup. No migration or application data is deleted or reset.
 - **Commit:** `dc2987bc3466feda44e041361005cb741210e538` (integration test) plus `d66fff9bb18d8bdc7c3304a5a11473c90f5baa45` (remove mock-only mapping cases).
 - **Verification:** the new test has been pushed and awaits CI execution. CI #683–#685 are failure evidence, not passes. M3d remains pending; M2b worker and outbound delivery stay gated.
+
+
+## CI #683 module recheck — Finance, Attendance and Automation (2026-12-01)
+
+- Re-read the API job logs for CI #683 (commit `b08e9a75bf629a568c65fd2c06e2c4210f31f92a`). FinanceControllerTest: **10/10 passed**; AttendanceControllerTest: **13/13 passed**; AutomationControllerTest: **8/8 passed**.
+- The API suite's only reported error was the brittle WhatsApp mapping persistence mock test. These three module suites passed in the same API run, but the overall API job was not green.
+- The mapping tests have since been replaced with PostgreSQL integration coverage; verification of the new tests remains pending CI.
