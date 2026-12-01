@@ -795,3 +795,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #866 API tests failed in two dispatch-preparation cases because Mockito fixtures still matched the old settings SQL and omitted the tenant-status field. Static and web jobs passed.
 - Updated those fixtures to match the tenant-joined settings query and return ACTIVE status. Commit: `749a71bb622fc7999fe4a0bcfa131eecb7d6f04c`.
 - Fresh CI verification pending; inactive-tenant suppression remains in progress.
+
+
+## Inactive-tenant suppression — CI verification (2026-12-02)
+
+- CI #873 and #874 passed static checks, API Maven/PostgreSQL tests, and frontend unit/build.
+- The dispatch policy now requires ACTIVE tenant status and the worker cancels inactive-tenant records before rate reservation/provider send; regression tests and dispatch-preparation fixture corrections are verified.
+- No live provider send was performed. Finance reminder queueing remains guarded; payment-vs-send synchronization remains the next M7b-4 blocker.
