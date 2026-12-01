@@ -1418,3 +1418,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression tests:** policy-level suppression before template/consent lookup and worker cancellation without rate reservation or provider send.
 - **Commits:** policy `59a7712319ba6c6bdef1ff737144792c296ecdc1`; policy test `f967433dde02d21ea07c28478405afabf9489e98`; worker `fc50131ec0719820264dad102f67c3d4859f0490`; worker test `33586327c1ed3ec5f06988d4a174da8384e9c746`.
 - **Verification pending:** fresh CI is required; no local Maven execution or live provider send was performed.
+
+
+## M7b-4 rollback test — CI verification (2026-12-02)
+
+- CI run #855 passed all three jobs (static checks, API Maven tests against PostgreSQL 17, and frontend unit/build). The rollback regression test was part of the tested commit `1aea4b2b0acf9c35294baa74927095049555962d`.
+- CI run #859 also passed all three jobs on the audit branch checkpoint.
+- The rollback regression is therefore **verified in CI**: simulated publication failure rolls back the dedupe ledger, and the retry commits ledger + outbox.
+- The payment-versus-provider-send synchronization race is still unresolved. Finance reminder queueing remains fail-closed and the dispatch worker remains default-disabled.
