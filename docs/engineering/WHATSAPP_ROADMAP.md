@@ -788,3 +788,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #859 also passed all three jobs on the branch checkpoint.
 - The rollback contract is verified in CI: publication failure rolls back the dedupe ledger and retry can persist both ledger and outbox event.
 - This does not eliminate the payment-versus-provider-send race. Finance reminders remain guarded and worker sending remains default-disabled.
+
+
+## Inactive-tenant suppression — CI fixture correction (2026-12-02)
+
+- CI #866 API tests failed in two dispatch-preparation cases because Mockito fixtures still matched the old settings SQL and omitted the tenant-status field. Static and web jobs passed.
+- Updated those fixtures to match the tenant-joined settings query and return ACTIVE status. Commit: `749a71bb622fc7999fe4a0bcfa131eecb7d6f04c`.
+- Fresh CI verification pending; inactive-tenant suppression remains in progress.
