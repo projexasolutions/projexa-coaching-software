@@ -658,3 +658,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Added bounded special parameter paths \`student.name\`, \`student.firstName\`, \`student.lastName\`, and \`student.admissionNumber\`; the tenant-scoped active-student lookup supplies these variables when the event payload lacks them. The UI configures recipient mode and student ID path.
 - Added regression tests for primary-guardian/student-phone lookup, missing guardian suppression, tenant predicates, variable resolution and action-config validation. No migration was added.
 - **Next:** CI verify the recipient resolver; then exercise the minimized attendance.absent/late and finance.payment.confirmed payloads in dry-run test rules, without enabling delivery. Finance due/overdue reminders require a separate reliable producer and current-balance suppression.
+
+
+## M6 CI checkpoint and migration-fixture correction (2026-12-01)
+
+- CI #801 verified the new recipient resolver tests: \`AutomationExecutionServiceTest\` **21/21** and \`AutomationControllerTest\` **12/12**; static checks and frontend unit/build passed.
+- API overall failed only at the pre-existing fresh-migration test assertion requiring an \`INSTITUTE_ADMIN\` role grant. The bootstrap schema seeds \`INSTITUTE_OWNER\` only; the V50 admin grant is conditional when such a role exists.
+- The incorrect assertion was removed from the fresh migration test; owner grant/version assertions remain. **Correction CI pending.**
+- CI #801: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46658784276

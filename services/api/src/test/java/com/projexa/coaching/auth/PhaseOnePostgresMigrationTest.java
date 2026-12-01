@@ -55,7 +55,7 @@ class PhaseOnePostgresMigrationTest {
    assertTrue(exists(statement,"select exists(select 1 from pg_indexes where schemaname='public' and indexname='idx_whatsapp_rate_reservations_reserved_at')"));
    assertTrue(exists(statement,"select exists(select 1 from permissions where code='whatsapp.messages.manage')"));
    assertTrue(exists(statement,"select exists(select 1 from role_permissions rp join roles r on r.id=rp.role_id join permissions p on p.id=rp.permission_id where r.code='INSTITUTE_OWNER' and p.code='whatsapp.messages.manage')"));
-   assertTrue(exists(statement,"select exists(select 1 from role_permissions rp join roles r on r.id=rp.role_id join permissions p on p.id=rp.permission_id where r.code='INSTITUTE_ADMIN' and p.code='whatsapp.messages.manage')"));
+   // The fresh bootstrap seeds INSTITUTE_OWNER only; the V50 admin grant applies if that role exists.
 
   }
  }

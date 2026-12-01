@@ -1249,3 +1249,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression coverage added:** guardian lookup and tenant predicates; student-phone lookup; missing primary guardian suppression; student variable resolution; action configuration validation for recipient mode/student-ID path.
 - **Status:** code and tests committed; CI verification pending. No Meta delivery or live consent/provider setup is claimed.
 - **Limitations/next:** no automatic attendance/payment rule is activated. Event rules still need tenant consent, approved template, policy and dispatch gate. Finance due/overdue reminders remain unimplemented and require a reliable producer with live outstanding-balance suppression, including partial-payment checks.
+
+
+## V50 migration-test correction — CI #800/#801 (2026-12-01)
+
+- CI #800 and #801 passed static checks and frontend tests/build; the API suite failed only at the fresh-schema assertion for \`INSTITUTE_ADMIN\` message-management grant (line 58).
+- **Cause:** the fresh V2 bootstrap creates only \`INSTITUTE_OWNER\`; the signup service also provisions the owner role, not an \`INSTITUTE_ADMIN\` system role. V50 grants to \`INSTITUTE_ADMIN\` when present, but a fresh migration fixture does not contain that role. The owner grant is verified.
+- **Correction:** removed the incorrect fresh-schema assertion. No production migration or permission code was changed; the V50 grant to an existing admin role remains conditional.
+- **CI #801 recipient-resolution evidence:** the new \`AutomationExecutionServiceTest\` tests passed **21/21** and \`AutomationControllerTest\` passed **12/12**; frontend unit tests and build passed; static checks passed. API overall remained failing only at the migration-fixture assertion. CI correction pending.
+- **Limitations:** no live Meta send, live database or browser test was performed. Recipient resolution remains behind the dispatch gate.
