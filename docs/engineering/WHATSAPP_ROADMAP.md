@@ -557,3 +557,17 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 - CI #755 static checks and frontend unit/build passed, but API test compilation failed because the legacy-recipient test called the checked-exception digest helper without declaring `throws Exception`. The test declaration was corrected; no assertions were removed or weakened.
 - **Verification:** correction committed; fresh CI pending. The API job stopped at test compilation before running the Maven suite.
+
+
+## M2b-2c — CI #756 verified (2026-12-01)
+
+- CI #756 verified the preflight/payload-construction milestone: API Maven suite **223/223**, `WhatsAppDispatchPreparationServiceTest` **6/6**, `WhatsAppMessageClaimPostgresTest` **3/3**, static checks, frontend unit tests and build all passed.
+- CI #755's checked-exception test compilation defect was corrected and the complete run #756 succeeded.
+- No live sending or delivery, worker orchestration, rate reservation, scheduled processing or delivery-status persistence is verified. Keep the outbound sending gate disabled.
+- CI #756: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46607401200
+
+## Preflight diagnostic redaction (2026-12-01)
+
+- Source audit found the generated record `PreparedDispatch.toString()` could include bearer token, recipient phone and component payload contents.
+- Override now redacts token/recipient and omits component values (count only). Regression test verifies those sensitive strings are not present.
+- **Status:** implementation and test committed; fresh CI pending. Next: verify the redaction test, then proceed to worker orchestration/rate-limit reservation only with explicit ambiguity handling and fenced persistence.
