@@ -1426,3 +1426,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI run #859 also passed all three jobs on the audit branch checkpoint.
 - The rollback regression is therefore **verified in CI**: simulated publication failure rolls back the dedupe ledger, and the retry commits ledger + outbox.
 - The payment-versus-provider-send synchronization race is still unresolved. Finance reminder queueing remains fail-closed and the dispatch worker remains default-disabled.
+
+
+## Inactive-tenant suppression — CI fixture correction (2026-12-02)
+
+- CI #866 static and web jobs passed; API tests failed in two `WhatsAppDispatchPreparationServiceTest` cases because their Mockito stubs still matched the pre-change policy SQL and omitted the `tenant_status` result field. The failure was test-fixture mismatch, not a production-code assertion failure.
+- Updated both stubs to match the tenant-joined settings query and supply ACTIVE tenant status. Correction commit: `749a71bb622fc7999fe4a0bcfa131eecb7d6f04c`.
+- Fresh API CI verification is pending. The inactive-tenant suppression fix is not yet marked verified.
