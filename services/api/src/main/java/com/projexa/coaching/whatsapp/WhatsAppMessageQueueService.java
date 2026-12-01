@@ -16,12 +16,14 @@ public class WhatsAppMessageQueueService {
         "select enabled,connection_status from tenant_whatsapp_settings where tenant_id=?";
     private static final String INSERT_SQL = """
         insert into whatsapp_messages(tenant_id,recipient_e164,recipient_hash,recipient_ciphertext,
-            template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,status)
-        values(?,null,?,?,?,?,?,?,?,'PENDING_POLICY')
+            template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,
+            invoice_id,reminder_kind,reminder_date,days_overdue,status)
+        values(?,null,?,?,?,?,?,?,?,?,?,?,?,'PENDING_POLICY')
         on conflict (tenant_id,idempotency_key) do nothing
         """;
     private static final String LOOKUP_SQL = """
-        select id,recipient_e164,recipient_hash,recipient_ciphertext,template_name,template_language,parameters_digest,status
+        select id,recipient_e164,recipient_hash,recipient_ciphertext,template_name,template_language,parameters_digest,status,
+            invoice_id,reminder_kind,reminder_date,days_overdue
         from whatsapp_messages where tenant_id=? and idempotency_key=?
         """;
     private static final int MAX_PARAMETERS = 20;
@@ -38,7 +40,14 @@ public class WhatsAppMessageQueueService {
     }
 
     public record EnqueueRequest(String recipientE164, String templateName, String templateLanguage,
-                                Map<String,String> parameters, String idempotencyKey) {}
+                                Map<String,String> parameters, String idempotencyKey,
+                                UUID invoiceId, String reminderKind, java.time.LocalDate reminderDate,
+                                Integer daysOverdue) {
+        public EnqueueRequest(String recipientE164, String templateName, String templateLanguage,
+                Map<String,String> parameters, String idempotencyKey) {
+            this(recipientE164,templateName,templateLanguage,parameters,idempotencyKey,null,null,null,null);
+        }
+    }
     public record QueueResult(UUID messageId, String status, boolean idempotent) {}
 
     @Transactional
@@ -48,6 +57,7 @@ public class WhatsAppMessageQueueService {
         if (parameterJson.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("WhatsApp template parameters exceed the storage limit.");
         }
+        validateReminderMetadata(request);
         String payloadDigest = digest(parameterJson);
         String payloadCiphertext = cipher.encrypt(tenantId, parameterJson);
         String recipientHash = cipher.fingerprint(tenantId, request.recipientE164());
@@ -64,7 +74,8 @@ public class WhatsAppMessageQueueService {
         }
 
         int inserted = db.update(INSERT_SQL, tenantId, recipientHash, recipientCiphertext, request.templateName(),
-            request.templateLanguage(), payloadCiphertext, payloadDigest, request.idempotencyKey());
+            request.templateLanguage(), payloadCiphertext, payloadDigest, request.idempotencyKey(),
+            request.invoiceId(),request.reminderKind(),request.reminderDate(),request.daysOverdue());
         Map<String,Object> existing = db.queryForMap(LOOKUP_SQL, tenantId, request.idempotencyKey());
         if (inserted == 0 && !matches(existing, request, payloadDigest, recipientHash)) {
             throw new IllegalArgumentException("The idempotency key is already used for a different message.");
@@ -73,6 +84,19 @@ public class WhatsAppMessageQueueService {
         if (id == null) throw new IllegalStateException("WhatsApp queue record was not persisted.");
         return new QueueResult(id instanceof UUID uuid ? uuid : UUID.fromString(id.toString()),
             String.valueOf(existing.get("status")), inserted == 0);
+    }
+
+    private void validateReminderMetadata(EnqueueRequest request) {
+        boolean present=request.invoiceId()!=null||request.reminderKind()!=null
+            ||request.reminderDate()!=null||request.daysOverdue()!=null;
+        if(!present)return;
+        if(request.invoiceId()==null||request.reminderKind()==null||request.reminderDate()==null
+                ||request.daysOverdue()==null) {
+            throw new IllegalArgumentException("Invoice reminder metadata must be complete.");
+        }
+        boolean due="DUE".equals(request.reminderKind())&&request.daysOverdue()==0;
+        boolean overdue="OVERDUE".equals(request.reminderKind())&&java.util.Set.of(1,3,7).contains(request.daysOverdue());
+        if(!due&&!overdue) throw new IllegalArgumentException("Invoice reminder offset is invalid.");
     }
 
     private Map<String,String> validateAndNormalize(EnqueueRequest request) {
@@ -111,7 +135,26 @@ public class WhatsAppMessageQueueService {
         return recipientMatches
             && Objects.equals(String.valueOf(row.get("template_name")), request.templateName())
             && Objects.equals(String.valueOf(row.get("template_language")), request.templateLanguage())
-            && Objects.equals(String.valueOf(row.get("parameters_digest")), payloadDigest);
+            && Objects.equals(String.valueOf(row.get("parameters_digest")), payloadDigest)
+            && Objects.equals(nullableUuid(row.get("invoice_id")),request.invoiceId())
+            && Objects.equals(row.get("reminder_kind"),request.reminderKind())
+            && Objects.equals(nullableDate(row.get("reminder_date")),request.reminderDate())
+            && Objects.equals(nullableInteger(row.get("days_overdue")),request.daysOverdue());
+    }
+
+    private UUID nullableUuid(Object value) {
+        if(value==null)return null;
+        return value instanceof UUID id?id:UUID.fromString(value.toString());
+    }
+    private java.time.LocalDate nullableDate(Object value) {
+        if(value==null)return null;
+        if(value instanceof java.time.LocalDate date)return date;
+        if(value instanceof java.sql.Date date)return date.toLocalDate();
+        return java.time.LocalDate.parse(value.toString());
+    }
+    private Integer nullableInteger(Object value) {
+        if(value==null)return null;
+        return value instanceof Number n?n.intValue():Integer.valueOf(value.toString());
     }
 
     private String digest(String payload) {
