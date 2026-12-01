@@ -436,8 +436,48 @@ public class AutomationExecutionService {
                 || !language.matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")) {
             throw new IllegalArgumentException("WhatsApp template name or language is invalid");
         }
+        ReminderMetadata reminder = reminderMetadata(payload);
         whatsappQueue.enqueue(tenant, new WhatsAppMessageQueueService.EnqueueRequest(
-                recipient, templateName, language, parameters, idempotencyKey));
+                recipient, templateName, language, parameters, idempotencyKey,
+                reminder == null ? null : reminder.invoiceId(),
+                reminder == null ? null : reminder.reminderKind(),
+                reminder == null ? null : reminder.reminderDate(),
+                reminder == null ? null : reminder.daysOverdue()));
+    }
+
+    public record ReminderMetadata(UUID invoiceId, String reminderKind,
+                                  java.time.LocalDate reminderDate, Integer daysOverdue) {}
+
+    /**
+     * Extracts immutable finance reminder linkage for the queue. Dispatch-time invoice
+     * revalidation remains a separate gate; this helper does not authorize sending.
+     */
+    public static ReminderMetadata reminderMetadata(Object payload) {
+        if (!(payload instanceof Map<?,?> map)) return null;
+        Object kindValue = map.get("reminderKind");
+        if (kindValue == null) return null;
+        if (!(kindValue instanceof String kind) || !Set.of("DUE","OVERDUE").contains(kind)) return null;
+        Object invoiceValue = map.get("invoiceId");
+        Object dateValue = map.get("reminderDate");
+        Object offsetValue = map.get("daysOverdue");
+        if (invoiceValue == null || dateValue == null || offsetValue == null) {
+            throw new IllegalArgumentException("Finance reminder linkage is incomplete");
+        }
+        UUID invoiceId;
+        java.time.LocalDate reminderDate;
+        int daysOverdue;
+        try {
+            invoiceId = UUID.fromString(String.valueOf(invoiceValue));
+            reminderDate = java.time.LocalDate.parse(String.valueOf(dateValue));
+            daysOverdue = offsetValue instanceof Number number
+                    ? number.intValue() : Integer.parseInt(String.valueOf(offsetValue));
+        } catch (RuntimeException invalidMetadata) {
+            throw new IllegalArgumentException("Finance reminder linkage is invalid");
+        }
+        boolean due = "DUE".equals(kind) && daysOverdue == 0;
+        boolean overdue = "OVERDUE".equals(kind) && Set.of(1,3,7).contains(daysOverdue);
+        if (!due && !overdue) throw new IllegalArgumentException("Finance reminder offset is invalid");
+        return new ReminderMetadata(invoiceId, kind, reminderDate, daysOverdue);
     }
 
     private UUID studentIdFromPayload(Object payload, String path) {
