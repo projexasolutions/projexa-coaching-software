@@ -1433,3 +1433,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #866 static and web jobs passed; API tests failed in two `WhatsAppDispatchPreparationServiceTest` cases because their Mockito stubs still matched the pre-change policy SQL and omitted the `tenant_status` result field. The failure was test-fixture mismatch, not a production-code assertion failure.
 - Updated both stubs to match the tenant-joined settings query and supply ACTIVE tenant status. Correction commit: `749a71bb622fc7999fe4a0bcfa131eecb7d6f04c`.
 - Fresh API CI verification is pending. The inactive-tenant suppression fix is not yet marked verified.
+
+
+## Inactive-tenant suppression — CI verification (2026-12-02)
+
+- CI #873 and #874 passed all three jobs: static source/migration checks, API Maven/PostgreSQL tests, and frontend unit/build.
+- The inactive-tenant policy and worker-cancellation regression tests are verified. The two dispatch-preparation fixture updates also passed; the earlier #866 API failure was resolved.
+- Verified commits include the tenant-status policy change, cancellation mapping/tests, and fixture correction `749a71bb622fc7999fe4a0bcfa131eecb7d6f04c`.
+- No live provider send was performed. Finance DUE/OVERDUE queueing remains fail-closed; payment-versus-provider-send synchronization is still unresolved.
