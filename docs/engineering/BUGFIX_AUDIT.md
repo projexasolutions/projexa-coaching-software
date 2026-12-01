@@ -819,3 +819,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #658 exposed one remaining call site using the old three-argument helper signature after the fixed array/types stub was introduced; API test compilation failed before tests ran.
 - Corrected the remaining helper call to the new one-argument row-list helper.
 - **Commit:** `f7e8f0735500cd5a50ed7f88ff1e1ab14edd77c1`. CI verification pending; no runtime test pass is claimed for the corrected mapping query yet.
+
+
+## M3d CI #664 — JDBC stub mismatch follow-up (2026-12-01)
+
+- CI #664 failed one API test: `WhatsAppTemplateServiceTest.persistsValidatedComponentSlotMappings` reached the tenant-scoped not-found guard because the test stub for the fixed `queryForList(String,Object[],int[])` overload still did not match in the CI mock invocation. Fresh V47 migration validation and the other 192 API tests passed; static and web jobs passed.
+- **Conservative correction:** mapping lookup returns to the simpler `queryForList(String,Object...)` binding form with tenant/template UUIDs. The test helper now stubs that varargs-array overload, and the positive test captures/asserts the exact UUID array plus tenant predicate. The update predicate remains tenant/template scoped. No schema or data changes.
+- **Verification:** pending CI on this correction. M3d remains unverified until the API test and complete workflow pass; M2b dispatch remains gated and sending disabled.
