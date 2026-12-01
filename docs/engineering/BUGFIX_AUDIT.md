@@ -1043,3 +1043,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 - CI #46575770503 reported two Java syntax errors in the new provider-send test methods: the method declarations used `throwsException` rather than `throws Exception`.
 - Corrected both declarations; test methods and assertions remain intact. CI rerun pending.
+
+
+## WhatsApp M2b-2a — verified (CI #46575902795, 2026-12-01)
+
+- The Meta template-send provider method and tests are verified. `MetaWhatsAppCloudApiClientTest` passed 12/12, including request construction/message ID confirmation, explicit 429 retry classification, ambiguous transport non-retry and invalid-request rejection.
+- **CI:** static checks passed; API Maven suite 212/212; web unit tests 13/13; frontend build passed.
+- The provider method is still not wired into the queue worker. No live sending, provider account, delivery, credential or idempotency verification is claimed.
+- **Next milestone:** M2b-2b durable worker — claim fencing, dispatch-time policy/settings/consent/mapping revalidation, component payload builder, rate-limit reservation, guarded persistence, retry/dead-letter/recovery tests. Keep the sending gate disabled until that milestone is verified.
+- CI #46575902795: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46575902795

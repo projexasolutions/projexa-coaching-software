@@ -487,3 +487,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 - CI #46575770503 found two syntax errors in new test declarations caused by missing whitespace in `throws Exception`. Both declarations were corrected without removing or weakening tests.
 - **Status:** correction committed; CI pending.
+
+
+## M2b-2a — VERIFIED (CI #46575902795, 2026-12-01)
+
+- Meta template-send provider interface/client and tests passed: `MetaWhatsAppCloudApiClientTest` 12/12.
+- CI #46575902795: static checks passed; API 212/212; web unit tests 13/13; frontend build passed.
+- **Verified scope:** bounded HTTPS POST method, request validation, success message-ID confirmation, 429/5xx explicit-response retry classification and ambiguous transport handling. It is not wired into the durable worker and does not enable outbound sending.
+- Next: M2b-2b durable queue worker and its fencing, dispatch-time revalidation, component mapping, rate-limit reservation, status persistence and retry/dead-letter/recovery tests.
+- CI: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46575902795
