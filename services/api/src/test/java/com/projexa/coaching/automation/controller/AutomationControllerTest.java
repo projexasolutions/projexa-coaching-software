@@ -35,6 +35,46 @@ class AutomationControllerTest {
     }
 
     @Test
+    void activationRequiresAtLeastOneActionAndIsTenantScoped() {
+        UUID id=UUID.randomUUID();
+        when(db.queryForObject(eq("select count(*) from automation_rules where id=? and tenant_id=?"),eq(Integer.class),eq(id),eq(tenant))).thenReturn(1);
+        when(db.queryForObject(eq("select count(*) from automation_actions a join automation_rules r on r.id=a.rule_id where r.id=? and r.tenant_id=?"),eq(Integer.class),eq(id),eq(tenant))).thenReturn(0);
+        var error=assertThrows(com.projexa.coaching.common.exceptions.ApiException.class,()->controller.activate(id,true));
+        assertEquals("AUTOMATION_ACTION_REQUIRED",error.getCode());
+        verify(db,never()).update(contains("update automation_rules set active"),any(Object[].class));
+    }
+
+    @Test
+    void activationWithActionUpdatesOnlyTenantRuleAndDeactivationRemainsAllowed() {
+        UUID id=UUID.randomUUID();
+        when(db.queryForObject(eq("select count(*) from automation_rules where id=? and tenant_id=?"),eq(Integer.class),eq(id),eq(tenant))).thenReturn(1);
+        when(db.queryForObject(eq("select count(*) from automation_actions a join automation_rules r on r.id=a.rule_id where r.id=? and r.tenant_id=?"),eq(Integer.class),eq(id),eq(tenant))).thenReturn(1);
+        when(db.update(contains("update automation_rules set active"),any(Object[].class))).thenReturn(1);
+        Map<String,Object> result=controller.activate(id,true);
+        assertEquals(true,result.get("updated"));
+        assertEquals(true,result.get("active"));
+        var sql=org.mockito.ArgumentCaptor.forClass(String.class);
+        var args=org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(db).update(sql.capture(),args.capture());
+        assertTrue(sql.getValue().contains("where id=? and tenant_id=?"));
+        assertEquals(tenant,args.getValue()[2]);
+        when(db.queryForObject(eq("select count(*) from automation_rules where id=? and tenant_id=?"),eq(Integer.class),eq(id),eq(tenant))).thenReturn(1);
+        Map<String,Object> disabled=controller.activate(id,false);
+        assertEquals(true,disabled.get("updated"));
+        assertEquals(false,disabled.get("active"));
+    }
+
+    @Test
+    void activationOfMissingTenantRuleReturnsNotUpdated() {
+        UUID id=UUID.randomUUID();
+        when(db.queryForObject(eq("select count(*) from automation_rules where id=? and tenant_id=?"),eq(Integer.class),eq(id),eq(tenant))).thenReturn(0);
+        Map<String,Object> result=controller.activate(id,true);
+        assertEquals(false,result.get("updated"));
+        assertEquals(false,result.get("active"));
+        verify(db,never()).update(contains("update automation_rules set active"),any(Object[].class));
+    }
+
+    @Test
     void createMethodIsTransactional() throws Exception {
         assertNotNull(AutomationController.class.getMethod("create", AutomationController.CreateRule.class)
                 .getAnnotation(Transactional.class));
