@@ -1,14 +1,14 @@
 # Projexa Coaching OS — Continuous Engineering Audit
 
 **Date:** 2026-11-29  
-**Audit branch:** \`audit/continuous-bugfix-loop-2026-11\`  
-**Base:** \`feat/phase-1-auth-access\`
+**Audit branch:** `audit/continuous-bugfix-loop-2026-11`  
+**Base:** `feat/phase-1-auth-access`
 
 ## Authentication — login stuck state
 
-- **Finding:** Persisted Zustand state could restore transient \`loading=true\` after a page refresh and leave the sign-in button disabled.
-- **Fix:** Persist only the session, version the persisted state, and force \`loading=false\` during hydration.
-- **Commit:** \`2684fed0f8ad5a145954567909dde9d9ec39371a\`
+- **Finding:** Persisted Zustand state could restore transient `loading=true` after a page refresh and leave the sign-in button disabled.
+- **Fix:** Persist only the session, version the persisted state, and force `loading=false` during hydration.
+- **Commit:** `2684fed0f8ad5a145954567909dde9d9ec39371a`
 - **Verification:** Source reviewed. The audit-branch CI API tests and frontend build passed in run #373; browser/runtime reproduction on the user's machine remains unverified.
 
 ## Authentication — request resilience
@@ -20,13 +20,13 @@
 
 - **Finding:** An early error-state return could remove the dashboard refresh action after the summary request failed.
 - **Fix:** Keep the dashboard header and refresh action visible while displaying the error in the content state.
-- **Commit:** \`17dd0a891fd74974f2c0c60f43bf1022d6b3be2b\`
+- **Commit:** `17dd0a891fd74974f2c0c60f43bf1022d6b3be2b`
 - **Verification:** Source reviewed; CI runs #373–#375 completed successfully (static checks, API Maven tests and frontend build).
 
 ## CI branch coverage
 
-- **Fix:** Include \`audit/**\` in the CI push branch list.
-- **Commit:** \`b55ad3adfa47e03b3cccf0fe0c231d4182871770\`
+- **Fix:** Include `audit/**` in the CI push branch list.
+- **Commit:** `b55ad3adfa47e03b3cccf0fe0c231d4182871770`
 - **Verification:** Runs #371–#375 completed successfully. The workflow executes source/migration checks, Maven tests and the web build.
 
 ## Students — CSV import validation and normalization
@@ -37,8 +37,8 @@
 - **Fix 2:** Reject future dates during CSV preview validation.
 - **Finding 3:** Unterminated quoted fields were silently accepted by the CSV parser, potentially merging cells/rows and producing misleading previews.
 - **Fix 3:** Fail fast with a validation error for an unterminated quoted field.
-- **Regression tests:** Added \`StudentImportControllerTest\` for status normalization, future DOB rejection, and malformed quoted CSV.
-- **Commits:** \`189607620e5e937000ba7b593f737c94ed60afe0\` (controller); \`4d0002ed55456f677f2bbb6d22fc96601f7d4b75\` (tests); \`7be4a774079e66440146edbdb437995f9aaa8263\` (date-parse cleanup).
+- **Regression tests:** Added `StudentImportControllerTest` for status normalization, future DOB rejection, and malformed quoted CSV.
+- **Commits:** `189607620e5e937000ba7b593f737c94ed60afe0` (controller); `4d0002ed55456f677f2bbb6d22fc96601f7d4b75` (tests); `7be4a774079e66440146edbdb437995f9aaa8263` (date-parse cleanup).
 - **Verification:** Source review complete. CI runs #376–#378 completed successfully (static checks, API Maven tests, and frontend build). No local Maven/browser run was performed.
 
 - **Report revision CI:** Run #379 (this report revision) is in progress; its static job passed, with API and web jobs still running at the last check.
@@ -231,13 +231,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 ## Finance — whole-module audit (2026-11-30)
 
 - **Scope checklist:** invoice list/create and tenant scoping; payment creation/idempotency; pending-payment review and verification; invoice balance/status transitions; receipt table and issuance; summary calculations; fee-plan/installment schema dependencies; permissions/resource access; portal fee-ledger integration; frontend invoice/payment dialogs, summary and list states; migrations V1/V3/V5/V6/V8/V17/V30; concurrency and regression coverage.
-- **Architecture reviewed:** \`FinanceController\` exposes \`GET /finance/invoices\`, \`POST /finance/invoices\`, \`POST /finance/payments\`, \`POST /finance/payments/{id}/verify\`, \`GET /finance/payments/pending\`, and \`GET /finance/summary\`. The frontend finance workspace is \`LiveFinancePage\` in \`Phase1Pages.tsx\`; student/parent portal fee totals are read from \`PortalController\` and displayed in \`PortalPage\`. Payment gateway interface and manual gateway are placeholders; no provider/webhook integration is wired into this controller.
-- **Finding — finance permissions did not match the access helper:** method security allowed custom \`finance.manage\` and \`dashboard.read\` users to read all invoices, but the controller's no-student-ID check relied only on owner/admin roles. The payment resource-access check similarly treated only owner/admin as finance staff. **Fix:** invoice-list access now recognizes the granted finance-read/manage permissions; payment resource access recognizes \`finance.manage\` in addition to the existing owner/admin roles, without bypassing student/parent resource checks for ordinary portal users.
+- **Architecture reviewed:** `FinanceController` exposes `GET /finance/invoices`, `POST /finance/invoices`, `POST /finance/payments`, `POST /finance/payments/{id}/verify`, `GET /finance/payments/pending`, and `GET /finance/summary`. The frontend finance workspace is `LiveFinancePage` in `Phase1Pages.tsx`; student/parent portal fee totals are read from `PortalController` and displayed in `PortalPage`. Payment gateway interface and manual gateway are placeholders; no provider/webhook integration is wired into this controller.
+- **Finding — finance permissions did not match the access helper:** method security allowed custom `finance.manage` and `dashboard.read` users to read all invoices, but the controller's no-student-ID check relied only on owner/admin roles. The payment resource-access check similarly treated only owner/admin as finance staff. **Fix:** invoice-list access now recognizes the granted finance-read/manage permissions; payment resource access recognizes `finance.manage` in addition to the existing owner/admin roles, without bypassing student/parent resource checks for ordinary portal users.
 - **Finding — idempotency-key reuse could return a payment for a different invoice or gateway:** existing-key checks compared only amount, so the same key and amount could be reused across invoices or payment methods and return the prior payment. **Fix:** normalize keys, enforce the existing 200-character column limit, and compare invoice ID, amount and gateway in both the initial lookup and unique-index conflict path. A mismatch returns an idempotency conflict.
-- **Finding — monetary validation used floating-point values:** amounts with more than two non-zero decimal places could be rounded by the NUMERIC column (including small values becoming zero), and values outside its precision could fail at the database. **Fix:** request records use \`BigDecimal\`; positive amounts are normalized exactly to two decimals, rounding is not allowed, and the NUMERIC(12,2) precision is checked before writes.
-- **Finding — successful verification did not issue a receipt and verification retries were not idempotent:** the existing \`receipts\` table was unused by the controller. **Fix:** verification now creates a tenant-bound receipt row with a deterministic \`RCPT-<payment UUID>\` number inside the transaction and returns it. Repeated verification of a SUCCESS payment returns the existing receipt (and backfills a missing receipt row for legacy success records) without reapplying the invoice balance.
+- **Finding — monetary validation used floating-point values:** amounts with more than two non-zero decimal places could be rounded by the NUMERIC column (including small values becoming zero), and values outside its precision could fail at the database. **Fix:** request records use `BigDecimal`; positive amounts are normalized exactly to two decimals, rounding is not allowed, and the NUMERIC(12,2) precision is checked before writes.
+- **Finding — successful verification did not issue a receipt and verification retries were not idempotent:** the existing `receipts` table was unused by the controller. **Fix:** verification now creates a tenant-bound receipt row with a deterministic `RCPT-<payment UUID>` number inside the transaction and returns it. Repeated verification of a SUCCESS payment returns the existing receipt (and backfills a missing receipt row for legacy success records) without reapplying the invoice balance.
 - **Frontend integrity/UX:** payment submission now has a busy guard and retains the same idempotency key across retry attempts, so a response-loss retry cannot create a fresh payment. Finance summary and pending-list failures are surfaced with retry; invoices show an explicit empty state; invoice creation prevents duplicate submissions and exposes student-list loading/error/retry; verification confirmation displays the receipt number. Each request path remains tenant-bound.
-- **Regression tests:** added \`FinanceControllerTest\` for finance permission-based invoice listing, idempotency key mismatch across invoice/gateway, receipt creation on verification, repeated-verification behavior, and exact amount validation.
+- **Regression tests:** added `FinanceControllerTest` for finance permission-based invoice listing, idempotency key mismatch across invoice/gateway, receipt creation on verification, repeated-verification behavior, and exact amount validation.
 - **Verification:** CI #455 on commit `19c5cb27` passed all three jobs: static source/migration checks, API Maven tests (92 tests, including the 7 new FinanceControllerTest cases and fresh-PostgreSQL migration tests), and frontend build. CI #451–#454 failed only during test-source compilation due Mockito generic authority stubbing; that test setup was corrected and #455 passed. No local Maven, live browser, payment-provider or receipt-download session was performed.
 - **Limitations:** fee-plan/installment CRUD and student/batch fee-plan assignment are not implemented; the invoice form currently creates standalone invoices. Receipt rows are issued, but there is no receipt retrieval/PDF/download UI. UPI_QR/RAZORPAY labels are accepted but are not connected to provider verification; pending payments are manually verified by institute staff. The portal shows invoice balances but does not offer a payment-history or receipt view. No concurrent PostgreSQL stress test was performed.
 - **Next module plan — Admissions CRM:** audit lead CRUD/pipeline transitions, source and contact validation, tenant and role permissions, conversion to student/parent/enrollment and deduplication, schema/migrations V3/V19, frontend lead list/form/detail states, request races, errors/retry/empty states, and regression tests. Review its student-import/enrollment dependencies before any conversion changes.
@@ -452,21 +452,21 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Whole-module pass:** rechecked rule triggers, conditions/operators, cooldown, recursion cap, preview, tenant-scoped rule lookup, action dispatch, run idempotency, rule creation validation, and UI loading/error/empty-state limitations.
 - **Finding — failed runs were terminal:** the event/rule uniqueness guard suppressed duplicates, but failed actions could not resume and completed actions could be repeated if a retry were introduced without an action ledger.
 - **Fix in progress:** V39 adds persisted event/action snapshots, bounded retry metadata, a completed-action ledger, and stale-claim recovery. Database actions and ledger completion are executed in the same transaction in production; retries skip completed action orders and use the immutable run snapshot.
-- **Retry policy:** five total attempts, exponential backoff capped at five minutes, 10-run batch claim with PostgreSQL \`SKIP LOCKED\`, and a 10-minute stale-claim lease. Unsupported legacy WhatsApp action is terminal. Runs are tenant-scoped and cancelled if the rule is disabled before an action.
+- **Retry policy:** five total attempts, exponential backoff capped at five minutes, 10-run batch claim with PostgreSQL `SKIP LOCKED`, and a 10-minute stale-claim lease. Unsupported legacy WhatsApp action is terminal. Runs are tenant-scoped and cancelled if the rule is disabled before an action.
 - **Schema safety:** forward-only migration; no destructive data migration. Legacy runs without snapshots are not automatically retried.
-- **Additional finding/fix:** action user validation queried a nonexistent \`users.active\` column; the foundation schema uses \`users.status\`. The lookup now requires \`status='ACTIVE'\` and tenant ID.
+- **Additional finding/fix:** action user validation queried a nonexistent `users.active` column; the foundation schema uses `users.status`. The lookup now requires `status='ACTIVE'` and tenant ID.
 - **Regression tests:** completed-action skipping, retry scheduling/backoff, stale claim recovery/claim query, legacy WhatsApp terminal handling, and schema-aligned active-user lookup. Tests are committed but CI is pending; no local Maven/browser execution.
 - **Next:** verify CI and inspect retry recovery under PostgreSQL. WhatsApp M1 settings/provider and M2 dispatch remain blocked until the retry foundation passes CI.
 
 ## Retry foundation CI correction (2026-11-30)
 
 - **CI run #524:** static and API jobs failed; web build passed. API compilation reported two missing closing parentheses in the ticket/task action guards. Static verification also found the service source's parenthesis imbalance. These were corrected.
-- **Review corrections:** reordered the PostgreSQL retry-claim subquery to place \`LIMIT\` before \`FOR UPDATE SKIP LOCKED\`; added tenant validation for follow-up assignees (invalid cross-tenant/inactive assignees become unassigned); adjusted regression assertions to avoid relying on JSON map key order and the wrong JDBC overload.
+- **Review corrections:** reordered the PostgreSQL retry-claim subquery to place `LIMIT` before `FOR UPDATE SKIP LOCKED`; added tenant validation for follow-up assignees (invalid cross-tenant/inactive assignees become unassigned); adjusted regression assertions to avoid relying on JSON map key order and the wrong JDBC overload.
 - **Next verification:** CI for the correction commit is pending.
 
 ## Retry foundation — constructor and tenant-assignee regression correction (2026-11-30)
 
-- **CI run #525:** static checks passed; API compilation failed because the test convenience constructor's null argument was ambiguous between the transaction manager and template overload. This was corrected with an explicit \`TransactionTemplate\` cast.
+- **CI run #525:** static checks passed; API compilation failed because the test convenience constructor's null argument was ambiguous between the transaction manager and template overload. This was corrected with an explicit `TransactionTemplate` cast.
 - **Additional regression test:** a follow-up action with an assignee from another tenant (or inactive user) now persists the follow-up without that assignee; the tenant-scoped validation is tested.
 - **Verification:** CI for this correction remains pending.
 
@@ -711,14 +711,14 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 ## WhatsApp M3d — component variable mapping persistence (implementation cycle, 2026-11-30)
 
-- **Concrete M3c UI defect found:** the prior JavaScript placeholder regex was over-escaped and did not match literal Meta placeholders such as \`{{1}}\`. The component-slot/preview helper therefore could miss slots in real template text. Corrected the pattern and moved the pure slot/preview helpers into a testable module.
-- **V47:** additive \`variable_mapping_json\` JSONB with object-shape, 20-entry and 8-KB bounds. No data was deleted or backfilled.
-- **API:** added tenant-scoped \`PUT /api/v1/whatsapp/templates/{templateId}/mapping\` under the existing template-management permission. Slot names are derived from the sanitized provider component metadata (HEADER, BODY and supported URL-button slots); logical mapping values are restricted to lowercase identifier tokens. Extra/ambiguous slots, unsupported components, invalid indexes, and component/expected-count mismatches fail closed. Partial mapping is permitted but reports \`complete=false\`; this is not dispatch configuration.
+- **Concrete M3c UI defect found:** the prior JavaScript placeholder regex was over-escaped and did not match literal Meta placeholders such as `{{1}}`. The component-slot/preview helper therefore could miss slots in real template text. Corrected the pattern and moved the pure slot/preview helpers into a testable module.
+- **V47:** additive `variable_mapping_json` JSONB with object-shape, 20-entry and 8-KB bounds. No data was deleted or backfilled.
+- **API:** added tenant-scoped `PUT /api/v1/whatsapp/templates/{templateId}/mapping` under the existing template-management permission. Slot names are derived from the sanitized provider component metadata (HEADER, BODY and supported URL-button slots); logical mapping values are restricted to lowercase identifier tokens. Extra/ambiguous slots, unsupported components, invalid indexes, and component/expected-count mismatches fail closed. Partial mapping is permitted but reports `complete=false`; this is not dispatch configuration.
 - **Synchronization safety:** provider sync clears the persisted mapping only when component metadata changes, avoiding stale slot mappings after a template revision. The tenant/id query prevents cross-tenant mapping writes.
 - **UI:** the manager now edits and persists per-slot logical keys and renders previews using the saved/draft mapping. Sending remains disabled.
 - **Regression tests added:** API mapping complete-save, unknown slot, invalid logical key, slot-count mismatch and tenant-not-found guard; fresh PostgreSQL migration assertions for V47; four dependency-free frontend tests for real-placeholder extraction/deduplication, component slots, mapping parse and preview rendering.
 - **Local verification:** the isolated Node helper test suite passed **4/4**. The API/Maven suite, fresh PostgreSQL V47 migration and web build have not been run locally. The connector does not expose the push-triggered Actions run listing in this session; CI verification is therefore pending/not claimed.
-- **Commits:** V47 \`a96e000b\`; mapping API/service \`08dc5e71\`, \`658b9c23\`, \`707e4292\`; regression/migration test revisions \`6c1402b2\`, \`805889d8\`, \`ae8bff18\`; UI/helper/CI revisions \`d39db5a9\`, \`893e56bc\`, \`d138653c\`, \`734f1d8b\`, \`25a8a81f\`, \`5f34cdfd\`, \`b3b40bc9\`, \`636f21d1\`, \`e5cdb483\`.
+- **Commits:** V47 `a96e000b`; mapping API/service `08dc5e71`, `658b9c23`, `707e4292`; regression/migration test revisions `6c1402b2`, `805889d8`, `ae8bff18`; UI/helper/CI revisions `d39db5a9`, `893e56bc`, `d138653c`, `734f1d8b`, `25a8a81f`, `5f34cdfd`, `b3b40bc9`, `636f21d1`, `e5cdb483`.
 - **Limitations:** mapping keys are logical placeholders only; no rule-specific source mapping, provider send, consent recheck at dispatch, queue worker, cancellation, delivery/read status or webhook is wired. Live Meta synchronization is not exercised.
 - **Next:** obtain CI verification for this milestone; then proceed to the M2b dispatch-worker design only with claim fencing, bounded retries, cancellation/disable checks, rate limiting, terminal failure handling and dispatch-time consent/template/mapping revalidation. Sending remains fail-closed.
 
@@ -1242,10 +1242,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 ## WhatsApp recipient resolution — M6 integration checkpoint (2026-12-01)
 
-- **Source audit:** Attendance session close writes transactional outbox events for each ABSENT/LATE record with tenant, student ID, session ID, date and status; it does not place raw contact phone numbers in the event. Finance \`finance.payment.confirmed\` likewise includes student ID and verified payment/balance fields, not a phone. \`JdbcDomainEventPublisher\` writes in the domain transaction and \`OutboxPublisher\` publishes after durable outbox claiming/confirm handling. The automation listener is bound to the topic exchange.
-- **Finding:** the WhatsApp action's previous \`recipientPath\`-only contract could not resolve a phone from these minimized attendance/finance event payloads without adding phone PII to outbox snapshots.
-- **Implementation:** the action now supports \`PAYLOAD_PATH\` (backward-compatible), \`STUDENT_PHONE\`, and \`PRIMARY_GUARDIAN_PHONE\`. Student/guardian lookups are tenant-scoped, require an ACTIVE student, and require exactly one primary guardian with a phone for guardian mode; zero or multiple primary-guardian rows fail closed. No recipient phone is added to the domain event payload.
-- **Template variables:** \`student.name\`, \`student.firstName\`, \`student.lastName\`, and \`student.admissionNumber\` resolve through the same tenant-scoped active-student lookup when those paths are not present in the event payload. Other mappings remain event-payload paths. The Automation Center exposes the recipient modes and student-ID path.
+- **Source audit:** Attendance session close writes transactional outbox events for each ABSENT/LATE record with tenant, student ID, session ID, date and status; it does not place raw contact phone numbers in the event. Finance `finance.payment.confirmed` likewise includes student ID and verified payment/balance fields, not a phone. `JdbcDomainEventPublisher` writes in the domain transaction and `OutboxPublisher` publishes after durable outbox claiming/confirm handling. The automation listener is bound to the topic exchange.
+- **Finding:** the WhatsApp action's previous `recipientPath`-only contract could not resolve a phone from these minimized attendance/finance event payloads without adding phone PII to outbox snapshots.
+- **Implementation:** the action now supports `PAYLOAD_PATH` (backward-compatible), `STUDENT_PHONE`, and `PRIMARY_GUARDIAN_PHONE`. Student/guardian lookups are tenant-scoped, require an ACTIVE student, and require exactly one primary guardian with a phone for guardian mode; zero or multiple primary-guardian rows fail closed. No recipient phone is added to the domain event payload.
+- **Template variables:** `student.name`, `student.firstName`, `student.lastName`, and `student.admissionNumber` resolve through the same tenant-scoped active-student lookup when those paths are not present in the event payload. Other mappings remain event-payload paths. The Automation Center exposes the recipient modes and student-ID path.
 - **Regression coverage added:** guardian lookup and tenant predicates; student-phone lookup; missing primary guardian suppression; student variable resolution; action configuration validation for recipient mode/student-ID path.
 - **Status:** verified by CI #802 (commit d2bf75c). Static checks, API suite (254/254), frontend unit tests and production build passed. No Meta delivery or live consent/provider setup is claimed.
 - **Limitations/next:** no automatic attendance/payment rule is activated. Event rules still need tenant consent, approved template, policy and dispatch gate. Finance due/overdue reminders remain unimplemented and require a reliable producer with live outstanding-balance suppression, including partial-payment checks.
@@ -1253,10 +1253,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 ## V50 migration-test correction — CI #800/#801 (2026-12-01)
 
-- CI #800 and #801 passed static checks and frontend tests/build; the API suite failed only at the fresh-schema assertion for \`INSTITUTE_ADMIN\` message-management grant (line 58).
-- **Cause:** the fresh V2 bootstrap creates only \`INSTITUTE_OWNER\`; the signup service also provisions the owner role, not an \`INSTITUTE_ADMIN\` system role. V50 grants to \`INSTITUTE_ADMIN\` when present, but a fresh migration fixture does not contain that role. The owner grant is verified.
+- CI #800 and #801 passed static checks and frontend tests/build; the API suite failed only at the fresh-schema assertion for `INSTITUTE_ADMIN` message-management grant (line 58).
+- **Cause:** the fresh V2 bootstrap creates only `INSTITUTE_OWNER`; the signup service also provisions the owner role, not an `INSTITUTE_ADMIN` system role. V50 grants to `INSTITUTE_ADMIN` when present, but a fresh migration fixture does not contain that role. The owner grant is verified.
 - **Correction:** removed the incorrect fresh-schema assertion. No production migration or permission code was changed; the V50 grant to an existing admin role remains conditional.
-- **CI #801 recipient-resolution evidence:** the new \`AutomationExecutionServiceTest\` tests passed **21/21** and \`AutomationControllerTest\` passed **12/12**; frontend unit tests and build passed; static checks passed. API overall remained failing only at the migration-fixture assertion. CI correction pending.
+- **CI #801 recipient-resolution evidence:** the new `AutomationExecutionServiceTest` tests passed **21/21** and `AutomationControllerTest` passed **12/12**; frontend unit tests and build passed; static checks passed. API overall remained failing only at the migration-fixture assertion. CI correction pending.
 - **Limitations:** no live Meta send, live database or browser test was performed. Recipient resolution remains behind the dispatch gate.
 
 
@@ -1345,7 +1345,7 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 ## M7b-2 CI #836 verification and M7b-3 preflight implementation checkpoint (2026-12-02)
 
-- CI #836 for commit \`b4eb24d0914ff93324d4bce38a97e99e74ccc9e8\` passed all three jobs: static checks, API Maven/PostgreSQL tests and frontend unit/build.
+- CI #836 for commit `b4eb24d0914ff93324d4bce38a97e99e74ccc9e8` passed all three jobs: static checks, API Maven/PostgreSQL tests and frontend unit/build.
 - Source audit of dispatch preparation confirmed the queued invoice metadata was available but live invoice/student/contact/date/balance eligibility and mapped-variable refresh were still absent.
 - M7b-3 adds a tenant-scoped read-only dispatch preflight: current invoice and active-student lookup, status/amount/paid/balance eligibility, tenant-local reminder-date and due/overdue-offset revalidation, current student or unique primary-guardian recipient linkage, and refresh of a bounded set of invoice-derived variables. Unsupported financial-template variables fail closed.
 - Preflight is wired into dispatch preparation before policy evaluation and template payload construction; existing consent/template/settings checks remain in place and are repeated by the worker's second preparation.
@@ -1353,3 +1353,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Status:** implementation checkpoint; fresh CI is pending. The finance queue guard is intentionally not removed, so finance reminder queueing remains blocked until verification and race/operational limitations are reviewed. No external provider send is enabled or claimed.
 - **Limitations:** preflight is a snapshot check and does not hold an invoice lock across the provider call; payment can still race the final external side effect. The guard remains in place. Live provider credentials, Meta delivery and browser tests are not available.
 - **Next:** CI verification of M7b-3, review test failures conservatively, then decide whether to implement a transaction/outbox synchronization strategy before lifting the queue guard.
+
+
+## M7b-3 CI #837 verification (2026-12-02)
+
+- CI #837 for commit 91f565c53f5d8a6fa79bc1c156b71c803fd4d6e1 passed all three jobs: static checks, API Maven/PostgreSQL test job, and frontend unit/build.
+- The new FinanceInvoiceReminderPreflightService and dispatch-preparation integration compiled and passed the API test suite. Regression tests cover partial-payment refresh, paid suppression, missing invoice, stale date/offset, current primary-guardian linkage, unsupported variables, and refresh-before-policy ordering.
+- **Verified:** code-level preflight and its integration ordering. It is still a read-only snapshot check; no PostgreSQL-backed test specifically exercises its invoice/contact SQL yet.
+- **Safety boundary:** FinanceInvoiceReminderQueueGuard remains fail-closed; no finance reminder queue insertion or live provider delivery is enabled. The worker remains default-disabled.
+- **Limitations:** preflight does not hold a database lock across the external provider request, so the final payment race remains possible if the guard were lifted. A synchronization design and PostgreSQL-backed tests are required before queueing is allowed.
+- **Next:** M7b-4—PostgreSQL preflight regression coverage and a reviewed synchronization/outbox strategy for payment-vs-dispatch before lifting the guard.

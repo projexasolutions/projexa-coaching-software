@@ -24,7 +24,7 @@
 | M5 automation action | **In progress (SEND_WHATSAPP_TEMPLATE queue action, payload mapping and UI builder implemented; fresh CI pending; source-event recipient enrichment/wiring not verified)** | Integrate the queue action with the existing run/action ledger, idempotency and dispatch-time revalidation without synchronous provider sending |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts and payment confirmation wiring; live dispatch revalidation remains required |
 | M7 finance due/overdue reminder producer | **Verified by CI #804** | Tenant-local scheduler, offsets, idempotent outbox events, active-rule gating and migration tests |
-| M7b dispatch-time invoice balance suppression | **In progress: live preflight implementation committed; guard remains fail-closed; CI pending** | Verify tenant-scoped invoice/status/balance/date/contact preflight, mapped variable refresh, retry behavior and payment-race mitigation before lifting guard |
+| M7b dispatch-time invoice balance suppression | **Code-level preflight verified by CI #837; guard remains fail-closed; PostgreSQL preflight tests/race mitigation pending** | Add tenant-scoped PostgreSQL regression coverage and a reviewed payment-vs-dispatch synchronization/outbox strategy before lifting guard |
 | M8 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
 | Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
 
@@ -656,16 +656,16 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 ## M6 recipient resolution — implementation checkpoint (2026-12-01)
 
-- **Status: VERIFIED by CI #802.** WhatsApp automation actions now resolve recipient mode \`PAYLOAD_PATH\`, tenant-scoped \`STUDENT_PHONE\`, or \`PRIMARY_GUARDIAN_PHONE\` using the student ID in attendance/payment event payloads. Primary guardian resolution fails closed unless exactly one primary guardian phone is present. Raw phone numbers remain out of outbox events.
-- Added bounded special parameter paths \`student.name\`, \`student.firstName\`, \`student.lastName\`, and \`student.admissionNumber\`; the tenant-scoped active-student lookup supplies these variables when the event payload lacks them. The UI configures recipient mode and student ID path.
+- **Status: VERIFIED by CI #802.** WhatsApp automation actions now resolve recipient mode `PAYLOAD_PATH`, tenant-scoped `STUDENT_PHONE`, or `PRIMARY_GUARDIAN_PHONE` using the student ID in attendance/payment event payloads. Primary guardian resolution fails closed unless exactly one primary guardian phone is present. Raw phone numbers remain out of outbox events.
+- Added bounded special parameter paths `student.name`, `student.firstName`, `student.lastName`, and `student.admissionNumber`; the tenant-scoped active-student lookup supplies these variables when the event payload lacks them. The UI configures recipient mode and student ID path.
 - Added regression tests for primary-guardian/student-phone lookup, missing guardian suppression, tenant predicates, variable resolution and action-config validation. No migration was added.
 - **Next:** CI verify the recipient resolver; then exercise the minimized attendance.absent/late and finance.payment.confirmed payloads in dry-run test rules, without enabling delivery. Finance due/overdue reminders require a separate reliable producer and current-balance suppression.
 
 
 ## M6 CI checkpoint and migration-fixture correction (2026-12-01)
 
-- CI #801 verified the new recipient resolver tests: \`AutomationExecutionServiceTest\` **21/21** and \`AutomationControllerTest\` **12/12**; static checks and frontend unit/build passed.
-- API overall failed only at the pre-existing fresh-migration test assertion requiring an \`INSTITUTE_ADMIN\` role grant. The bootstrap schema seeds \`INSTITUTE_OWNER\` only; the V50 admin grant is conditional when such a role exists.
+- CI #801 verified the new recipient resolver tests: `AutomationExecutionServiceTest` **21/21** and `AutomationControllerTest` **12/12**; static checks and frontend unit/build passed.
+- API overall failed only at the pre-existing fresh-migration test assertion requiring an `INSTITUTE_ADMIN` role grant. The bootstrap schema seeds `INSTITUTE_OWNER` only; the V50 admin grant is conditional when such a role exists.
 - The incorrect assertion was removed from the fresh migration test; owner grant/version assertions remain. **Correction CI pending.**
 - CI #801: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46658784276
 
@@ -730,3 +730,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Supported reserved invoice variables are refreshed from the current snapshot; unsupported variables suppress the message.
 - Tests added for partial payments, paid suppression, missing invoice, stale date/offset, primary-guardian linkage and unsupported variables. Fresh CI pending.
 - Queue guard remains fail-closed. The read-only preflight is not atomic with the external provider side effect, so the final payment race is not eliminated; a synchronization/outbox decision is required before lifting the guard.
+
+
+## M7b-3 CI #837 verification (2026-12-02)
+
+- CI #837 passed static checks, API Maven/PostgreSQL test job and frontend unit/build.
+- Verified code-level preflight ordering and bounded invoice variable refresh. Unit tests use mocked JDBC; dedicated PostgreSQL SQL/tenant-boundary tests for this preflight remain outstanding.
+- The queue guard remains fail-closed and the dispatch worker remains default-disabled. The preflight is not atomic with provider delivery, so payment race mitigation remains required.
+- **Next M7b-4:** add PostgreSQL preflight tests and a reviewed synchronization/outbox design before enabling finance reminder queueing.
