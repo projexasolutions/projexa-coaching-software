@@ -44,7 +44,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
                                              String templateName,String language,JsonNode components) {
         if(phoneId==null||!phoneId.matches("[0-9]{5,32}")||token==null||token.isBlank()
                 ||version==null||!version.matches("v[0-9]{1,3}\\.[0-9]{1,2}")
-                ||recipient==null||!recipient.matches("^\\\\+[1-9][0-9]{7,14}$")
+                ||recipient==null||!recipient.matches("^\\+[1-9][0-9]{7,14}$")
                 ||templateName==null||!templateName.matches("^[a-z0-9_]{1,128}$")
                 ||language==null||!language.matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")
                 ||components==null||!components.isArray()||components.size()>MAX_COMPONENTS) {
