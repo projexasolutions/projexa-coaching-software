@@ -430,7 +430,7 @@ class AutomationExecutionServiceTest {
         JdbcTemplate db=mock(JdbcTemplate.class);
         WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
         UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
-        String config="{\\"recipientMode\\":\\"PAYLOAD_PATH\\",\\"recipientPath\\":\\"contact.phone\\",\\"templateName\\":\\"fee_reminder\\",\\"language\\":\\"en\\",\\"parameters\\":{\\"balance\\":\\"remainingBalance\\"}}";
+        String config="{\"recipientMode\":\"PAYLOAD_PATH\",\"recipientPath\":\"contact.phone\",\"templateName\":\"fee_reminder\",\"language\":\"en\",\"parameters\":{\"balance\":\"remainingBalance\"}}";
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("finance.invoice.reminder_overdue"))).thenReturn(List.of(rule(ruleId,0,0)));
         when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
         when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
