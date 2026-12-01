@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Alert,Box,Button,Card,CardContent,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControl,IconButton,InputLabel,MenuItem,Select,Stack,Table,TableBody,TableCell,TableHead,TableRow,TextField,Tooltip,Typography} from '@mui/material';
 import {AddRounded,DeleteOutlineRounded,EditRounded,ScheduleRounded} from '@mui/icons-material';
 import {api} from '../services';
+import {createTimetableLoadFailure} from './timetableLoadState.js';
 
 type Resource={id:string;name:string;[key:string]:any};
 type Entry={id:string;batch_id:string;subject_id?:string;teacher_id?:string;classroom_id?:string;day_of_week:number;start_time:string;end_time:string;batch_name:string;subject_name:string;teacher_name?:string;classroom_name?:string};
@@ -26,7 +27,11 @@ export default function TimetablePage(){
      setEntries(unwrap(t)); const rr=unwrap(b);
      setBatches(rr.batches??[]);setSubjects(rr.subjects??[]);setTeachers(rr.teachers??[]);setClassrooms(rr.classrooms??[]);
    }catch(e:any){
-     if(sequence===loadSequence.current)setPageError(e?.response?.data?.message||e?.response?.data?.error?.message||'Unable to load timetable');
+     if(sequence===loadSequence.current){
+       const failure=createTimetableLoadFailure(e);
+       setEntries(failure.entries);
+       setPageError(failure.pageError);
+     }
    }finally{if(sequence===loadSequence.current)setLoading(false)}
  }
  useEffect(()=>{load()},[batchId,day]);
