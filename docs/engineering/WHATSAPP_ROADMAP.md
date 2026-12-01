@@ -373,3 +373,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Admissions controller and frontend source reviewed with tenant-scoped SQL, transactional lead conversion, follow-up/activity endpoints and validation. CI #683 reported AdmissionsControllerTest 9/9 passed.
 - No transactional Admissions outbox event was verified for lead creation, stage changes, follow-ups or conversion. CRM WhatsApp automation is not wired; event publication will be considered after M2b dispatch is stable. The missing follow-up/activity UI is a tracked product-scope gap, not a confirmed bug.
 - PostgreSQL mapping integration test safety was tightened: it requires both the dedicated `projexa_phase1` database name and a local host (`localhost`/ `127.0.0.1`), uses Flyway with clean disabled and removes only its uniquely created tenant.
+
+
+## M3d CI #694 follow-up and timetable event readiness — 2026-12-01
+
+- CI #694 on commit `8a57b766c24ed7b1d84bbb7fa4f3cb2f45d053d6` completed with static and web jobs green but the API job failed. The available GitHub connector exposes job status/steps but not the API test log text for this run; the exact failing test/message is not confirmed here. Do not infer it from earlier matcher failures. The PostgreSQL mapping integration-test revision remains **unverified** until the API job is green.
+- Timetable source recheck: create/update/delete in `TimetableController` are direct JDBC writes and no transactional outbox event is published for timetable changes in this controller. M7 timetable/class-change automation is not wired and remains deferred. A future event contract should be added with the schedule mutation in the same transaction and should avoid leaking full timetable/recipient PII into the event payload.
+- M2b worker and live outbound sending remain gated. No Meta credential, approved template, provider delivery or webhook integration is claimed.
