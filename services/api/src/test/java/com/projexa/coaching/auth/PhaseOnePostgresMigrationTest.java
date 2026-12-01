@@ -8,7 +8,7 @@ class PhaseOnePostgresMigrationTest {
  @Test void allMigrationsIncludingPhaseOneAuthMigrationsApplyToFreshPostgres()throws Exception{
   String url=System.getenv("PHASE1_TEST_DATABASE_URL");assumeTrue(url!=null&&!url.isBlank(),"PostgreSQL integration service is configured in CI.");
   String username=System.getenv().getOrDefault("PHASE1_TEST_DATABASE_USERNAME","projexa"),password=System.getenv().getOrDefault("PHASE1_TEST_DATABASE_PASSWORD","integration-test-only");
-  Flyway flyway=Flyway.configure().dataSource(url,username,password).locations("classpath:db/migration").cleanDisabled(true).load();var result=flyway.migrate();assertTrue(result.success);assertTrue(flyway.info().applied().length>=51);assertEquals("51",flyway.info().current().getVersion().getVersion());
+  Flyway flyway=Flyway.configure().dataSource(url,username,password).locations("classpath:db/migration").cleanDisabled(true).load();var result=flyway.migrate();assertTrue(result.success);assertTrue(flyway.info().applied().length>=52);assertEquals("52",flyway.info().current().getVersion().getVersion());
   try(var connection=DriverManager.getConnection(url,username,password);var statement=connection.createStatement()){
    assertTrue(exists(statement,"select exists(select 1 from information_schema.tables where table_schema='public' and table_name='institute_signup_verifications')"));
    assertTrue(exists(statement,"select exists(select 1 from information_schema.tables where table_schema='public' and table_name='account_invitations')"));
@@ -58,6 +58,9 @@ class PhaseOnePostgresMigrationTest {
    assertTrue(exists(statement,"select exists(select 1 from information_schema.tables where table_schema='public' and table_name='finance_invoice_reminder_events')"));
    assertTrue(exists(statement,"select exists(select 1 from pg_indexes where schemaname='public' and indexname='idx_finance_invoice_reminder_date')"));
    assertTrue(exists(statement,"select exists(select 1 from pg_constraint where conname='uq_finance_invoice_reminder')"));
+   assertTrue(exists(statement,"select exists(select 1 from information_schema.columns where table_schema='public' and table_name='whatsapp_messages' and column_name='invoice_id')"));
+   assertTrue(exists(statement,"select exists(select 1 from pg_constraint where conname='chk_whatsapp_invoice_reminder_metadata')"));
+   assertTrue(exists(statement,"select exists(select 1 from pg_indexes where schemaname='public' and indexname='idx_whatsapp_messages_invoice')"));
    // The fresh bootstrap seeds INSTITUTE_OWNER only; the V50 admin grant applies if that role exists.
 
   }
