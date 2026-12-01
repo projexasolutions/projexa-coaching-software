@@ -992,3 +992,18 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 - CI #736 static checks passed, but API test compilation failed because the new no-query assertion used an invalid `JdbcTemplate.queryForObject(String,Object[])` overload. The assertion now uses the typed `queryForObject(String,Class<T>,Object...)` signature used by the controller.
 - Web unit/build also exposed the missing declaration for the new helper; the declaration and test-script inclusion were committed separately. CI #738 is pending for the corrected API test and expanded web unit/build.
+
+
+## Communication — CI #738 final verification (2026-12-01)
+
+- CI #738 completed successfully on commit `888968a54828faf946896958095311a7dd33567a`: static/migration checks, API Maven suite, frontend unit tests and build all passed.
+- Communication backend regression: DIRECT conversations are rejected unless the deduplicated participant set is exactly caller plus one other; rejection occurs before database reads/writes. The corrected typed `JdbcTemplate.queryForObject` assertion compiled and passed in the API suite.
+- Communication frontend regression coverage: stale conversation rows are cleared on a new list request and on list failure; the scoped retry action targets the failing list/message request. Expanded frontend unit tests and build passed.
+- **Verification:** CI #738 API/static/web jobs all successful. Communication fixes are verified. No live browser test or production database test was performed.
+- **Remaining scope:** conversation-creation UI and message pagination remain product gaps; not defects newly confirmed in this audit.
+- CI #738: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46570639794
+
+## Next audit/implementation checkpoint
+
+- Communication module closes with CI #738 verification.
+- Next WhatsApp implementation milestone is M2b-2 durable dispatch worker; no worker or live sending is implemented yet. Continue only after source-level review of queue/schema/provider/settings/consent paths and preserve the disabled-send gate until tests verify claim fencing, dispatch-time consent/configuration/mapping revalidation, retry and ambiguous-outcome handling.
