@@ -400,3 +400,16 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 - CI #702–#713 showed the JSONB assertion correction still failed API test compilation because the Jackson readValue checked exception was undeclared. Commit `19259725` adds `throws Exception` to that test method. CI #714 static and web jobs passed; API remains in progress at this revision.
 - Homework event-readiness source review also confirmed the portal submit path locks the assignment row before its upsert. The hardened grade/delete paths use the same row lock. This is source-level serialization review, not a PostgreSQL concurrency test.
+
+
+## M3d verification complete — CI #721 (2026-12-01)
+
+- CI #721 on commit `8f89687e` passed static checks, web unit/build and API: **204 tests, 0 failures/errors**. `WhatsAppTemplateMappingPostgresTest` ran against PostgreSQL 17 with 4/4 passing, including persisted mapping read-back, validation rejection and wrong-tenant isolation. M3d is **verified**.
+- Web unit tests: 8/8 passed (template-slot tests plus timetable/homework load-state regressions); frontend build passed. CI #721 link: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46563489939
+- M2b durable dispatch worker is now unblocked by M3d, but has not started in this cycle. Next implementation gate: queue claim/fencing, dispatch-time settings/template/consent checks, idempotency, rate-limit/retry/dead-letter and recovery tests. Sending remains disabled.
+
+## Exam/results event readiness — M8 checkpoint (2026-12-01)
+
+- Exam submit now rejects when exam status is no longer SCHEDULED/LIVE, and results generation/publication reject while attempts remain IN_PROGRESS. CI #721 passed the new lifecycle tests and the full API suite.
+- No transactional exam/result outbox events were verified for submission, result generation or result publication. M8 result notifications are deferred pending event wiring and the outbound worker foundation.
+- Existing V26 migration risk is documented in the engineering audit: it deletes duplicate submitted attempts and their answer rows during historical deduplication. This migration was not changed; production operators must back up and reconcile duplicates before applying it.
