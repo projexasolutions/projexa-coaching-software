@@ -413,3 +413,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Exam submit now rejects when exam status is no longer SCHEDULED/LIVE, and results generation/publication reject while attempts remain IN_PROGRESS. CI #721 passed the new lifecycle tests and the full API suite.
 - No transactional exam/result outbox events were verified for submission, result generation or result publication. M8 result notifications are deferred pending event wiring and the outbound worker foundation.
 - Existing V26 migration risk is documented in the engineering audit: it deletes duplicate submitted attempts and their answer rows during historical deduplication. This migration was not changed; production operators must back up and reconcile duplicates before applying it.
+
+
+## M2b-1 recipient protection for new queued messages — 2026-12-01
+
+- Migration V48 adds recipient ciphertext and tenant-bound fingerprint columns for new queue records, relaxes recipient_e164 to permit NULL, and enforces either legacy plaintext-only or protected ciphertext/hash storage. It does not backfill or delete existing records.
+- New enqueue writes protected recipient data and leaves recipient_e164 NULL; idempotency comparison supports the protected hash and legacy plaintext fallback. Queue regression tests ran 6/6 in CI #727.
+- CI #727 API failed only on the fresh migration smoke test's hardcoded schema version 47 (actual 48). Commit `92104d15` updates the test to version 48 and asserts the new columns/constraint; CI #728 is queued. M2b-1 remains in progress until that migration test passes.
+- Existing legacy queue records remain plaintext; no migration to rewrite/delete them is planned without approval. No provider dispatch or outbound send is enabled.
+- Next submilestone M2b-2: claim-token fenced dispatch worker, Meta template-send method, dispatch-time consent/settings/template/mapping checks, rate-limit reservation, retry/backoff, dead-letter and ambiguous transport-failure policy.
