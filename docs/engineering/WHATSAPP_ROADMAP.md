@@ -780,3 +780,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Regression tests cover the policy denial and worker cancellation path.
 - Commits: `59a7712319ba6c6bdef1ff737144792c296ecdc1`, `f967433dde02d21ea07c28478405afabf9489e98`, `fc50131ec0719820264dad102f67c3d4859f0490`, `33586327c1ed3ec5f06988d4a174da8384e9c746`.
 - Verification pending CI; no live provider call occurred. Finance reminders remain guarded/default-disabled.
+
+
+## M7b-4 rollback test — CI verification (2026-12-02)
+
+- CI #855 passed all three jobs (static, API Maven/PostgreSQL, web unit/build) for the commit containing the PostgreSQL rollback regression.
+- CI #859 also passed all three jobs on the branch checkpoint.
+- The rollback contract is verified in CI: publication failure rolls back the dedupe ledger and retry can persist both ledger and outbox event.
+- This does not eliminate the payment-versus-provider-send race. Finance reminders remain guarded and worker sending remains default-disabled.
