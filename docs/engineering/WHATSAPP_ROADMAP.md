@@ -755,3 +755,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Removed the duplicate while retaining a single transactional boundary. Correction commit: `2d3429725287aa3fd01e3efab95103b01d81f01f`.
 - Static and web jobs from #843 passed; API job failed at compilation. Fresh verification is pending.
 - M7b-4 remains incomplete: PostgreSQL rollback coverage and payment-versus-dispatch synchronization are outstanding. Finance due/overdue reminders remain fail-closed; the worker remains default-disabled.
+
+
+## Attendance source audit checkpoint (2026-12-02)
+
+- Source review verified that closing an OPEN attendance session publishes `attendance.session.closed` and per-student `attendance.absent`/`attendance.late` events for active enrollments with explicit ABSENT/LATE records. Payloads include student IDs and attendance/session linkage, not phone numbers.
+- The controller and V10 schema source audit found no new reproducible defect in this pass. Session/roster/batch queries remain tenant-scoped; recipient lookup belongs in the WhatsApp resolver.
+- **Not verified:** end-to-end event→Automation rule→queue→dispatch integration, PostgreSQL concurrency tests for session close/marking, or live Meta delivery. The worker is default-disabled.
