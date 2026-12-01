@@ -345,3 +345,9 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #674–#676 failed before tests executed because the duplicate-invoice regression in FinanceControllerTest referenced Mockito `ArgumentCaptor` without an import. This was unrelated to WhatsApp mapping logic.
 - Added the missing import in commit `e75893daf70fb8213b24f437d1c29f0596c103ad`. CI #678/#679 is pending.
 - M3d remains **in progress, verification pending**; M2b worker and outbound sending remain gated.
+
+
+## M3d direct-varargs matcher follow-up (2026-12-01)
+
+- CI #678 confirmed the template-mapping persistence test still failed on the tenant-not-found guard despite the explicit-array matcher correction. The current source now uses the natural expanded tenant/template varargs call and direct typed matchers/captors in the helper/positive test. One negative-test helper call remained on the old signature and was corrected in commit `b08e9a75bf629a568c65fd2c06e2c4210f31f92a`.
+- **Verification:** pending next CI; M3d remains unverified. No schema/data change; M2b and sending remain gated.
