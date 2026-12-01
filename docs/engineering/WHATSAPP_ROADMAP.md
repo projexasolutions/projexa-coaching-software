@@ -366,3 +366,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 ### CI #683 module recheck
 
 - API logs confirmed FinanceControllerTest 10/10, AttendanceControllerTest 13/13, and AutomationControllerTest 8/8 passed. Overall CI #683 was still red solely on the mapping persistence mock path; the replacement PostgreSQL integration tests are awaiting a fresh run.
+
+
+## Admissions/CRM event readiness — audit checkpoint (2026-12-01)
+
+- Admissions controller and frontend source reviewed with tenant-scoped SQL, transactional lead conversion, follow-up/activity endpoints and validation. CI #683 reported AdmissionsControllerTest 9/9 passed.
+- No transactional Admissions outbox event was verified for lead creation, stage changes, follow-ups or conversion. CRM WhatsApp automation is not wired; event publication will be considered after M2b dispatch is stable. The missing follow-up/activity UI is a tracked product-scope gap, not a confirmed bug.
+- PostgreSQL mapping integration test safety was tightened: it requires both the dedicated `projexa_phase1` database name and a local host (`localhost`/ `127.0.0.1`), uses Flyway with clean disabled and removes only its uniquely created tenant.
