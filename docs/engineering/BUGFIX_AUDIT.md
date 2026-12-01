@@ -1079,3 +1079,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #748: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46594411087
 - CI #750 verified the follow-up documentation commit `152ebc45ab7bf00b77099c3e6330a0c80b5aa4c0` (static, API, web unit and build jobs all successful): https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46594434334
 - **Status:** Reports audit fix is verified. Remaining product limitations are date-range filtering/export and live-browser accessibility verification.
+
+
+## WhatsApp M2b-2 claim/fencing primitive — CI pending (2026-12-01)
+
+- Added a bounded claim primitive using `FOR UPDATE SKIP LOCKED`, due-time and five-attempt checks, and per-claim UUID tokens. The primitive is not scheduled or wired to provider dispatch.
+- Result transitions are fenced by message ID, `PROCESSING` status and the claim token. A stale token cannot persist a result.
+- Stale `PROCESSING` rows are dead-lettered for manual review rather than automatically resent, because provider acceptance may be ambiguous after a crash.
+- PostgreSQL regression tests cover distinct claims, stale-token rejection, fenced transition, stale-claim dead-letter, due-time and attempt-limit checks. Fresh CI is pending; local execution was not available.
+- **Scope limitation:** no provider send, dispatch-time policy evaluation, mapping payload construction, tenant rate-limit reservation, retry/backoff or scheduler is wired by this checkpoint. Outbound sending remains disabled.

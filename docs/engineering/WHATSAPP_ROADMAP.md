@@ -516,3 +516,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Reports module regression fix is verified in CI #748: static checks, API 214/214, frontend unit tests and build passed.
 - Reports is closed for this audit checkpoint; no migration was added. CI #750 also verified the follow-up documentation commit.
 - **Next milestone:** M2b-2b durable dispatch worker. The queue claim/fencing, dispatch-time policy revalidation, mapped component construction, tenant rate reservation, guarded persistence, retry/backoff and ambiguous-send dead-letter behavior are not yet implemented. Keep the global send gate off until verified.
+
+
+## M2b-2 claim/fencing submilestone — CI pending (2026-12-01)
+
+- Added `WhatsAppMessageClaimService`: due-row claiming via `SKIP LOCKED`, attempt-limit/due-time filters, unique claim tokens and fenced result transitions.
+- Stale PROCESSING claims go to DEAD_LETTER/manual review; they are not blindly requeued, since the provider outcome may be ambiguous.
+- PostgreSQL regression tests cover claim separation, stale-token fencing, successful fenced status update, stale-claim reaping, due time and attempt limits.
+- **Status:** code/tests pushed; CI pending. This is a claim/fencing submilestone only, not a sender or scheduled worker.
+- **Remaining:** dispatch-time tenant settings/consent/template/mapping checks, Meta component construction, tenant rate reservation, provider send, explicit retry/backoff, ambiguous-send dead-letter handling and worker scheduling. Sending stays disabled.
