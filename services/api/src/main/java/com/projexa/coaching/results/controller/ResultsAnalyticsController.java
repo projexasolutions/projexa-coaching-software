@@ -78,6 +78,7 @@ public class ResultsAnalyticsController {
   @PreAuthorize("hasAuthority('results.manage') or hasRole('INSTITUTE_OWNER')")
   public Map<String,Object> generate(@PathVariable UUID examId){
     UUID t=TenantContextHolder.getRequired(); Map<String,Object> examRow=db.queryForMap("select status,ends_at from exams where id=? and tenant_id=? for update",examId,t); String examStatus=String.valueOf(examRow.get("status")); if(!Set.of("SCHEDULED","LIVE").contains(examStatus)) throw new IllegalArgumentException("Results can only be generated before an exam is completed or archived"); Object examEndsAt=examRow.get("ends_at"); if(examEndsAt instanceof LocalDateTime dt && LocalDateTime.now().isBefore(dt)) throw new IllegalArgumentException("Exam has not ended yet"); if(examEndsAt instanceof java.sql.Timestamp ts && LocalDateTime.now().isBefore(ts.toLocalDateTime())) throw new IllegalArgumentException("Exam has not ended yet");
+    if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=? and status='IN_PROGRESS'",t,examId)>0) throw new IllegalArgumentException("Results cannot be generated while attempts are in progress");
     Double maxValue=db.queryForObject("select coalesce(sum(max_marks),0) from exam_subjects where tenant_id=? and exam_id=?",Double.class,t,examId); double max=maxValue==null?0:maxValue;
     if(max<=0) throw new IllegalArgumentException("Configure exam subjects and maximum marks before generating results");
     List<Map<String,Object>> attempts=db.queryForList("select id attempt_id,student_id,score from exam_attempts where tenant_id=? and exam_id=? and status='SUBMITTED'",t,examId);
@@ -129,6 +130,7 @@ public class ResultsAnalyticsController {
     Object endsAt=examRow.get("ends_at");
     if(endsAt instanceof LocalDateTime dt && LocalDateTime.now().isBefore(dt)) throw new IllegalArgumentException("Exam has not ended yet");
     if(endsAt instanceof java.sql.Timestamp ts && LocalDateTime.now().isBefore(ts.toLocalDateTime())) throw new IllegalArgumentException("Exam has not ended yet");
+    if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=? and status='IN_PROGRESS'",t,examId)>0) throw new IllegalArgumentException("Results cannot be published while attempts are in progress");
     int draft=count("select count(*) from results where tenant_id=? and exam_id=? and status='DRAFT'",t,examId);
     if(draft==0) throw new IllegalArgumentException("No generated draft results to publish");
     int n=db.update("update results set status='PUBLISHED',published_at=? where tenant_id=? and exam_id=? and status='DRAFT'",LocalDateTime.now(),t,examId);
