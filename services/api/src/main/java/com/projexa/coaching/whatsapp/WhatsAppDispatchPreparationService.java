@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,10 +30,20 @@ public class WhatsAppDispatchPreparationService {
     private final ObjectMapper mapper;
     private final WhatsAppTemplatePayloadBuilder builder;
 
+    private final FinanceInvoiceReminderPreflightService financePreflight;
+
+    @Autowired
     public WhatsAppDispatchPreparationService(JdbcTemplate db, WhatsAppCredentialCipher cipher,
-            WhatsAppDispatchPolicyService policy, ObjectMapper mapper) {
+            WhatsAppDispatchPolicyService policy, ObjectMapper mapper,
+            FinanceInvoiceReminderPreflightService financePreflight) {
         this.db=db; this.cipher=cipher; this.policy=policy; this.mapper=mapper;
         this.builder=new WhatsAppTemplatePayloadBuilder(mapper);
+        this.financePreflight=financePreflight;
+    }
+
+    public WhatsAppDispatchPreparationService(JdbcTemplate db, WhatsAppCredentialCipher cipher,
+            WhatsAppDispatchPolicyService policy, ObjectMapper mapper) {
+        this(db,cipher,policy,mapper,new FinanceInvoiceReminderPreflightService(db));
     }
 
     /** A preflight result only; this service does not call Meta or persist delivery status. */
@@ -84,6 +95,11 @@ public class WhatsAppDispatchPreparationService {
                         ||entry.getValue()==null||entry.getValue().length()>1024) return PreparationResult.denied("INVALID_PARAMETERS");
             }
         } catch (Exception invalidJson) { return PreparationResult.denied("INVALID_PARAMETERS"); }
+
+        FinanceInvoiceReminderPreflightService.Result invoicePreflight =
+                financePreflight.revalidate(claim,recipient,parameters);
+        if (!invoicePreflight.allowed()) return PreparationResult.denied(invoicePreflight.reasonCode());
+        parameters=invoicePreflight.parameters();
 
         List<Map<String,Object>> settings=db.queryForList(SETTINGS_SQL,claim.tenantId());
         if (settings.isEmpty()) return PreparationResult.denied("SETTINGS_DISABLED");

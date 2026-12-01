@@ -1341,3 +1341,15 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Safety boundary:** the FinanceInvoiceReminderQueueGuard remains unchanged and still blocks DUE/OVERDUE automation queueing. The new metadata extraction/wiring is not a dispatch authorization and has not been exercised through a queue insertion for finance reminders.
 - **Verification status:** code/test commits f9c57692fe3e278b024af207f41ff9bf291eb88d and 88712ba01b4f4db012c1134755ddb0c384d8e4b4 are pushed; fresh CI for M7b-2 is pending. No local Maven run was possible.
 - **Next:** implement live invoice preflight in the dispatch preparation layer—tenant-scoped invoice lookup, current unpaid/partial status and balance, active student, due/reminder date/offset/timezone checks, and refresh of reserved logical template variables—then add PostgreSQL regressions. Do not lift the guard until this preflight is CI-verified. No migration or live provider delivery is claimed.
+
+
+## M7b-2 CI #836 verification and M7b-3 preflight implementation checkpoint (2026-12-02)
+
+- CI #836 for commit \`b4eb24d0914ff93324d4bce38a97e99e74ccc9e8\` passed all three jobs: static checks, API Maven/PostgreSQL tests and frontend unit/build.
+- Source audit of dispatch preparation confirmed the queued invoice metadata was available but live invoice/student/contact/date/balance eligibility and mapped-variable refresh were still absent.
+- M7b-3 adds a tenant-scoped read-only dispatch preflight: current invoice and active-student lookup, status/amount/paid/balance eligibility, tenant-local reminder-date and due/overdue-offset revalidation, current student or unique primary-guardian recipient linkage, and refresh of a bounded set of invoice-derived variables. Unsupported financial-template variables fail closed.
+- Preflight is wired into dispatch preparation before policy evaluation and template payload construction; existing consent/template/settings checks remain in place and are repeated by the worker's second preparation.
+- Regression tests cover partial payment balance refresh, paid suppression, missing tenant-scoped invoice, stale date/offset, primary-guardian linkage and unsupported variables, plus the preparation integration ordering.
+- **Status:** implementation checkpoint; fresh CI is pending. The finance queue guard is intentionally not removed, so finance reminder queueing remains blocked until verification and race/operational limitations are reviewed. No external provider send is enabled or claimed.
+- **Limitations:** preflight is a snapshot check and does not hold an invoice lock across the provider call; payment can still race the final external side effect. The guard remains in place. Live provider credentials, Meta delivery and browser tests are not available.
+- **Next:** CI verification of M7b-3, review test failures conservatively, then decide whether to implement a transaction/outbox synchronization strategy before lifting the queue guard.

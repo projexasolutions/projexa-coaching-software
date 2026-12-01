@@ -24,7 +24,7 @@
 | M5 automation action | **In progress (SEND_WHATSAPP_TEMPLATE queue action, payload mapping and UI builder implemented; fresh CI pending; source-event recipient enrichment/wiring not verified)** | Integrate the queue action with the existing run/action ledger, idempotency and dispatch-time revalidation without synchronous provider sending |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts and payment confirmation wiring; live dispatch revalidation remains required |
 | M7 finance due/overdue reminder producer | **Verified by CI #804** | Tenant-local scheduler, offsets, idempotent outbox events, active-rule gating and migration tests |
-| M7b dispatch-time invoice balance suppression | **In progress: metadata wiring committed; guard remains fail-closed; live preflight not started** | Link queue messages to invoice metadata; revalidate status/balance/date and live mapped balance variables immediately before send |
+| M7b dispatch-time invoice balance suppression | **In progress: live preflight implementation committed; guard remains fail-closed; CI pending** | Verify tenant-scoped invoice/status/balance/date/contact preflight, mapped variable refresh, retry behavior and payment-race mitigation before lifting guard |
 | M8 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
 | Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
 
@@ -720,3 +720,13 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - M7b-2 code now extracts invoice ID, reminder kind, reminder date and days-overdue metadata from finance reminder payloads and passes it into the existing queue-request linkage fields. Tests cover valid linkage, incomplete/invalid offsets, and unrelated payloads.
 - The finance queue guard remains fail-closed; extraction is not authorization, and no finance reminder queue insert/provider send is enabled. Fresh CI for the M7b-2 commits is pending.
 - **Next:** live tenant-scoped invoice status/balance/date/timezone preflight and reserved template-variable refresh with PostgreSQL regression tests; do not lift the guard before verification.
+
+
+## M7b-3 — live invoice preflight (implementation checkpoint, 2026-12-02)
+
+- Dispatch preparation now invokes a tenant-scoped finance preflight before consent/template policy evaluation and provider component construction.
+- Eligible invoice snapshots must be active-student, UNPAID or PARTIALLY_PAID, positive outstanding balance and internally consistent paid/status values.
+- Tenant-local reminder date and DUE/OVERDUE offset are recalculated. Current student phone or a unique current primary-guardian phone must still match the recipient.
+- Supported reserved invoice variables are refreshed from the current snapshot; unsupported variables suppress the message.
+- Tests added for partial payments, paid suppression, missing invoice, stale date/offset, primary-guardian linkage and unsupported variables. Fresh CI pending.
+- Queue guard remains fail-closed. The read-only preflight is not atomic with the external provider side effect, so the final payment race is not eliminated; a synchronization/outbox decision is required before lifting the guard.

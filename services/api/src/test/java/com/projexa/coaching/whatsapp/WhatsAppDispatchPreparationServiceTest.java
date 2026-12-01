@@ -150,6 +150,43 @@ class WhatsAppDispatchPreparationServiceTest {
         assertFalse(diagnostic.contains("https://example.test"));
     }
 
+
+    @Test void invoicePreflightRefreshesParametersBeforePolicyAndPayloadBuild() throws Exception {
+        JdbcTemplate db=mock(JdbcTemplate.class);
+        var policy=mock(WhatsAppDispatchPolicyService.class);
+        var financePreflight=mock(FinanceInvoiceReminderPreflightService.class);
+        var service=new WhatsAppDispatchPreparationService(db,cipher,policy,mapper,financePreflight);
+        String recipient="+919876543210";
+        String parameterJson=mapper.writeValueAsString(new TreeMap<>(PARAMETERS));
+        String mappingJson=mapper.writeValueAsString(new TreeMap<>(MAPPING));
+        String tokenCipher=cipher.encrypt(tenant,"access-token-test-value-1234567890");
+        Map<String,Object> providerSettings=Map.of("phone_number_id","12345678901","graph_api_version","v27.0","access_token_ciphertext",tokenCipher);
+        Map<String,Object> templatePayload=Map.of("components_json",COMPONENTS,"variable_mapping_json",mappingJson);
+        Map<String,String> liveParameters=new TreeMap<>(PARAMETERS);
+        liveParameters.put("balance","₹400");
+        liveParameters.put("due_date","2026-12-02");
+        liveParameters.put("student_name","Asha Patel");
+        var invoiceClaim=new WhatsAppMessageClaimService.ClaimedMessage(UUID.randomUUID(),tenant,null,
+            cipher.fingerprint(tenant,recipient),cipher.encrypt(tenant,recipient),"fee_reminder","en",
+            cipher.encrypt(tenant,parameterJson),digest(parameterJson),1,UUID.randomUUID(),
+            UUID.randomUUID(),"DUE",java.time.LocalDate.of(2026,12,2),0);
+        when(financePreflight.revalidate(eq(invoiceClaim),eq(recipient),anyMap()))
+            .thenReturn(new FinanceInvoiceReminderPreflightService.Result(true,"READY",liveParameters));
+        when(db.queryForList(contains("phone_number_id,graph_api_version"),any(Object[].class))).thenReturn(List.of(providerSettings));
+        when(db.queryForList(contains("select components_json::text as components_json,variable_mapping_json"),any(Object[].class)))
+            .thenReturn(List.of(templatePayload));
+        when(policy.evaluate(eq(tenant),eq(recipient),eq("fee_reminder"),eq("en"),eq(liveParameters)))
+            .thenReturn(new WhatsAppDispatchPolicyService.PolicyDecision(true,"ELIGIBLE"));
+
+        var result=service.prepare(invoiceClaim);
+        assertTrue(result.ready(),result.reasonCode());
+        assertEquals("₹400",result.prepared().components().get(1).path("parameters").get(0).path("text").asText());
+        assertEquals("2026-12-02",result.prepared().components().get(1).path("parameters").get(1).path("text").asText());
+        assertEquals("Asha Patel",result.prepared().components().get(0).path("parameters").get(0).path("text").asText());
+        verify(financePreflight).revalidate(eq(invoiceClaim),eq(recipient),anyMap());
+        verify(policy).evaluate(eq(tenant),eq(recipient),eq("fee_reminder"),eq("en"),eq(liveParameters));
+    }
+
     private String digest(String json) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.getBytes(StandardCharsets.UTF_8)));
     }
