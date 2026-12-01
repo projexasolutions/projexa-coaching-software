@@ -1106,3 +1106,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - `WhatsAppMessageClaimPostgresTest` passed **3/3**, covering distinct claim tokens, stale-token rejection, fenced transition, stale-claim dead-letter, due time and attempt-limit checks.
 - **Verified:** claim/fencing/recovery primitive only. It is not scheduled and does not send. Dispatch-time policy checks, mapped components, tenant rate reservation, Meta sending, retry/backoff and delivery persistence remain gated.
 - CI #752: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46600801238
+
+
+## WhatsApp M2b-2c — dispatch preflight and component payload construction (2026-12-01)
+
+- Added a preflight service that rejects legacy plaintext-only recipient/payload records, decrypts protected data, verifies the tenant recipient fingerprint and parameter SHA-256 digest, checks the current enabled/connected tenant configuration, decrypts the provider token internally, and re-evaluates the current approved template, exact mapping and consent/revocation policy before constructing any payload.
+- Added component payload construction for dynamic text HEADER/BODY slots and one dynamic URL variable per URL button. Unsupported dynamic component shapes and mismatched slot/logical-variable sets fail closed.
+- Added unit regressions for header/body/button construction, mapping/parameter mismatch, protected-recipient rejection, digest mismatch, current-consent preflight and revoked-consent suppression.
+- **Limitations:** this is preparation only. It is not scheduled, does not call Meta, does not reserve rate capacity, and does not persist delivery state. Live sending remains disabled. Local clone/build was blocked by DNS/network access; fresh GitHub CI is the verification gate.
+- **Next:** tenant rate-limit reservation and worker orchestration with explicit provider-result persistence/retry/dead-letter rules, followed by worker integration tests and CI.

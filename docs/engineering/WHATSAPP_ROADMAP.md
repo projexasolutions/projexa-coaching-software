@@ -542,3 +542,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Verified due-row claim SQL with `SKIP LOCKED`, attempt limit, claim-token fencing, guarded result transition and stale-claim dead-letter/manual-review behavior. No migration was added.
 - **Not implemented:** dispatch-time policy revalidation, provider payload construction, tenant rate reservation, send/retry/dead-letter delivery worker and scheduling. Sending remains disabled.
 - CI: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46600801238
+
+
+## M2b-2c — dispatch preflight and component payload construction (2026-12-01)
+
+- Added a preflight service that rejects legacy plaintext-only recipient/payload records, decrypts protected data, verifies the tenant recipient fingerprint and parameter SHA-256 digest, checks the current enabled/connected tenant configuration, decrypts the provider token internally, and re-evaluates the current approved template, exact mapping and consent/revocation policy before constructing any payload.
+- Payload builder supports dynamic text HEADER/BODY parameters and a single dynamic URL variable per URL button; unsupported component shapes, missing slot mapping and logical-variable mismatch fail closed.
+- Regression tests cover supported payload shape, mapping mismatch, legacy recipient suppression, digest mismatch, current-consent preflight and revoked-consent suppression.
+- **Status:** code committed; CI verification pending. No local Maven test was run because the repository clone attempt could not resolve GitHub DNS. This preflight does not send, schedule, rate-limit or persist delivery state.
+- **Next milestone:** rate-limit reservation and worker orchestration, with explicit retry classification and fenced persistence. Keep outbound sending disabled.
