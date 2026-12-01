@@ -331,3 +331,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #664 failed one API test: `WhatsAppTemplateServiceTest.persistsValidatedComponentSlotMappings` reached the tenant-scoped not-found guard because the test stub for the fixed `queryForList(String,Object[],int[])` overload still did not match in the CI mock invocation. Fresh V47 migration validation and the other 192 API tests passed; static and web jobs passed.
 - **Conservative correction:** mapping lookup returns to the simpler `queryForList(String,Object...)` binding form with tenant/template UUIDs. The test helper now stubs that varargs-array overload, and the positive test captures/asserts the exact UUID array plus tenant predicate. The update predicate remains tenant/template scoped. No schema or data changes.
 - **Verification:** pending CI on this correction. M3d remains unverified until the API test and complete workflow pass; M2b dispatch remains gated and sending disabled.
+
+
+## M3d follow-up — explicit varargs-array query (2026-12-01)
+
+- CI #665–#668 repeatedly failed the single mapping persistence test with a tenant-scoped not-found guard. The API suite otherwise completed 192 tests; static/web checks passed.
+- The mapping query now passes an explicit two-element `Object[]` to the varargs overload so the service invocation matches the test's array stub/capture shape. Tenant-scoped SQL predicates and validation remain unchanged.
+- **Verification:** pending CI #674–#676. M3d remains in progress, not verified; M2b worker and outbound sending remain gated/disabled.
