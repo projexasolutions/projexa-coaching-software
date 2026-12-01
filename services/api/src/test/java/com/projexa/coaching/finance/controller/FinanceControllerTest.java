@@ -114,6 +114,21 @@ class FinanceControllerTest {
     assertThrows(RuntimeException.class,()->controller.createInvoice(request));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
+  @Test void duplicateInvoiceNumberDoesNotPublishInvoiceCreatedEvent(){
+    TenantContextHolder.set(tenant);
+    UUID student=UUID.randomUUID();
+    when(db.queryForObject(eq("select count(*) from students where id=? and tenant_id=?"),eq(Integer.class),eq(student),eq(tenant))).thenReturn(1);
+    when(db.update(anyString(),any(Object[].class))).thenReturn(0);
+    var request=new FinanceController.InvoiceRequest(student,null,"DUPLICATE-INV",new BigDecimal("500.00"),LocalDate.of(2026,12,1));
+    var error=assertThrows(com.projexa.coaching.common.exceptions.ApiException.class,()->controller.createInvoice(request));
+    assertEquals("INVOICE_NUMBER_CONFLICT",error.getCode());
+    ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+    verify(db).update(sql.capture(),any(Object[].class));
+    assertTrue(sql.getValue().contains("on conflict(tenant_id,invoice_number) do nothing"));
+    verify(db,never()).queryForMap(anyString(),any(Object[].class));
+    verify(eventPublisher,never()).publish(any(DomainEvent.class));
+  }
+
   @Test void invoiceCreationPublishesTransactionalEvent(){
     TenantContextHolder.set(tenant);
     UUID student=UUID.randomUUID(),invoiceId=UUID.randomUUID();
