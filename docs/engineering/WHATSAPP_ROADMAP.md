@@ -587,3 +587,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Backend source review verified tenant-scoped assignment/submission access, active batch/teacher/enrollment checks, grading upsert and row-lock guards. No new backend defect was identified in this pass.
 - Frontend submission-list state now clears stale rows and fences overlapping requests; Retry is available on failure. New helper tests and the web test-script inclusion are pending CI verification.
 - Homework reminder event wiring is not implemented. The source event/outbox contract and dispatch-time student/batch/assignment state checks still need a separate implementation milestone before messages are sent.
+
+
+## Homework reminder event readiness — audit checkpoint (2026-12-01)
+
+- The Homework source audit found no new backend defect. The frontend stale-submission/race fix and its tests passed CI #767 (API **224**, web unit **24**, static checks/build all successful).
+- This audit does not implement homework reminders or event publication. Assignment lifecycle events, eligible recipients/guardian mapping, consent and event-time assignment/batch checks remain required before wiring WhatsApp reminders.
+- CI #767: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46620046200
