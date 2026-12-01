@@ -34,7 +34,8 @@ public class WhatsAppMessageClaimService {
         FROM candidate
         WHERE m.id=candidate.id
         RETURNING m.id,m.tenant_id,m.recipient_e164,m.recipient_hash,m.recipient_ciphertext,
-            m.template_name,m.template_language,m.parameters_ciphertext,m.parameters_digest,m.attempt_count
+            m.template_name,m.template_language,m.parameters_ciphertext,m.parameters_digest,m.attempt_count,
+            m.invoice_id,m.reminder_kind,m.reminder_date,m.days_overdue
         """;
     private static final String FENCED_TRANSITION_SQL = """
         UPDATE whatsapp_messages
@@ -69,7 +70,15 @@ public class WhatsAppMessageClaimService {
     public record ClaimedMessage(UUID id, UUID tenantId, String recipientE164, String recipientHash,
                                 String recipientCiphertext, String templateName, String templateLanguage,
                                 String parametersCiphertext, String parametersDigest, int attemptCount,
-                                UUID claimToken) {}
+                                UUID claimToken, UUID invoiceId, String reminderKind,
+                                java.time.LocalDate reminderDate, Integer daysOverdue) {
+        public ClaimedMessage(UUID id, UUID tenantId, String recipientE164, String recipientHash,
+                String recipientCiphertext, String templateName, String templateLanguage,
+                String parametersCiphertext, String parametersDigest, int attemptCount, UUID claimToken) {
+            this(id,tenantId,recipientE164,recipientHash,recipientCiphertext,templateName,templateLanguage,
+                parametersCiphertext,parametersDigest,attemptCount,claimToken,null,null,null,null);
+        }
+    }
 
     @Transactional
     public Optional<ClaimedMessage> claimNext() {
@@ -80,7 +89,8 @@ public class WhatsAppMessageClaimService {
         return Optional.of(new ClaimedMessage(uuid(row,"id"),uuid(row,"tenant_id"),
             text(row,"recipient_e164"),text(row,"recipient_hash"),text(row,"recipient_ciphertext"),
             text(row,"template_name"),text(row,"template_language"),text(row,"parameters_ciphertext"),
-            text(row,"parameters_digest"),number(row,"attempt_count"),token));
+            text(row,"parameters_digest"),number(row,"attempt_count"),token,nullableUuid(row,"invoice_id"),
+            text(row,"reminder_kind"),nullableDate(row,"reminder_date"),nullableNumber(row,"days_overdue")));
     }
 
     /** Persist only while this worker still owns the processing claim. */
@@ -122,6 +132,18 @@ public class WhatsAppMessageClaimService {
         return db.update(REAP_SQL,Timestamp.from(cutoff));
     }
 
+    private UUID nullableUuid(Map<String,Object> row,String key) {
+        Object value=row.get(key);return value==null?null:value instanceof UUID id?id:UUID.fromString(value.toString());
+    }
+    private java.time.LocalDate nullableDate(Map<String,Object> row,String key) {
+        Object value=row.get(key);if(value==null)return null;
+        if(value instanceof java.time.LocalDate d)return d;
+        if(value instanceof java.sql.Date d)return d.toLocalDate();
+        return java.time.LocalDate.parse(value.toString());
+    }
+    private Integer nullableNumber(Map<String,Object> row,String key) {
+        Object value=row.get(key);return value==null?null:value instanceof Number n?n.intValue():Integer.valueOf(value.toString());
+    }
     private UUID uuid(Map<String,Object> row,String key) {
         Object value=row.get(key); if(value==null) throw new IllegalStateException("Claimed message is missing "+key+".");
         return value instanceof UUID id?id:UUID.fromString(value.toString());
