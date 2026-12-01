@@ -1399,3 +1399,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Frontend:** overlapping session-list loads are request-fenced; roster/summary loads are cancellation-fenced; errors expose retry; save/close are guarded while loading/error/saving; inactive batches/subjects are filtered. Browser/runtime testing was not available.
 - **Limitations:** controller tests are mocked/structural; no fresh PostgreSQL concurrency test for attendance session create/close/bulk, no browser test, and no tenant-composite FK review for the manual restriction table beyond this source checkpoint.
 - **WhatsApp checkpoint:** attendance absent/late source events and student IDs are available at session close; end-to-end action-to-queue-to-provider delivery remains unverified and default-disabled.
+
+
+## M7b-4 — PostgreSQL rollback regression (implementation checkpoint, 2026-12-02)
+
+- Added `FinanceInvoiceReminderEventRollbackPostgresTest` on the dedicated audit branch. The test runs against the isolated `PHASE1_TEST_DATABASE_URL` PostgreSQL database and applies migrations with Flyway (clean disabled).
+- It exercises the actual Spring transaction annotation through an explicit class proxy and `DataSourceTransactionManager`: a simulated outbox publisher failure after the reminder-ledger insert must roll back the ledger record; a retry with `JdbcDomainEventPublisher` must then commit both the ledger record and outbox event.
+- Test commit: `1aea4b2b0acf9c35294baa74927095049555962d`.
+- **Verification pending:** this test has been pushed; CI is required to confirm compile, fresh PostgreSQL execution and web/static checks. No local Maven run is available in this session.
+- **Race boundary remains unresolved:** this rollback test does not serialize invoice payment verification with the external WhatsApp provider side effect. Finance DUE/OVERDUE reminder queueing remains guarded and the dispatch worker remains default-disabled.
+- **Next:** review a reservation/state design and its payment-verification counterpart, then add concurrency tests only after the ordering semantics and failure recovery are reviewed. Do not hold a long database transaction across the provider request without an explicit operational design.
