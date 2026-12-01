@@ -15,13 +15,13 @@ public class WhatsAppMessageQueueService {
     private static final String SETTINGS_SQL =
         "select enabled,connection_status from tenant_whatsapp_settings where tenant_id=?";
     private static final String INSERT_SQL = """
-        insert into whatsapp_messages(tenant_id,recipient_e164,template_name,template_language,
-            parameters_ciphertext,parameters_digest,idempotency_key,status)
-        values(?,?,?,?,?,?,?,'PENDING_POLICY')
+        insert into whatsapp_messages(tenant_id,recipient_e164,recipient_hash,recipient_ciphertext,
+            template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,status)
+        values(?,null,?,?,?,?,?,?,?,'PENDING_POLICY')
         on conflict (tenant_id,idempotency_key) do nothing
         """;
     private static final String LOOKUP_SQL = """
-        select id,recipient_e164,template_name,template_language,parameters_digest,status
+        select id,recipient_e164,recipient_hash,recipient_ciphertext,template_name,template_language,parameters_digest,status
         from whatsapp_messages where tenant_id=? and idempotency_key=?
         """;
     private static final int MAX_PARAMETERS = 20;
@@ -50,6 +50,8 @@ public class WhatsAppMessageQueueService {
         }
         String payloadDigest = digest(parameterJson);
         String payloadCiphertext = cipher.encrypt(tenantId, parameterJson);
+        String recipientHash = cipher.fingerprint(tenantId, request.recipientE164());
+        String recipientCiphertext = cipher.encrypt(tenantId, request.recipientE164());
 
         Map<String,Object> settings;
         try {
@@ -61,10 +63,10 @@ public class WhatsAppMessageQueueService {
             throw new IllegalArgumentException("WhatsApp must be enabled and connected before enqueueing.");
         }
 
-        int inserted = db.update(INSERT_SQL, tenantId, request.recipientE164(), request.templateName(),
+        int inserted = db.update(INSERT_SQL, tenantId, recipientHash, recipientCiphertext, request.templateName(),
             request.templateLanguage(), payloadCiphertext, payloadDigest, request.idempotencyKey());
         Map<String,Object> existing = db.queryForMap(LOOKUP_SQL, tenantId, request.idempotencyKey());
-        if (inserted == 0 && !matches(existing, request, payloadDigest)) {
+        if (inserted == 0 && !matches(existing, request, payloadDigest, recipientHash)) {
             throw new IllegalArgumentException("The idempotency key is already used for a different message.");
         }
         Object id = existing.get("id");
@@ -101,8 +103,12 @@ public class WhatsAppMessageQueueService {
         return normalized;
     }
 
-    private boolean matches(Map<String,Object> row, EnqueueRequest request, String payloadDigest) {
-        return Objects.equals(String.valueOf(row.get("recipient_e164")), request.recipientE164())
+    private boolean matches(Map<String,Object> row, EnqueueRequest request, String payloadDigest, String recipientHash) {
+        Object storedHash = row.get("recipient_hash");
+        boolean recipientMatches = storedHash != null
+            ? Objects.equals(String.valueOf(storedHash), recipientHash)
+            : Objects.equals(String.valueOf(row.get("recipient_e164")), request.recipientE164());
+        return recipientMatches
             && Objects.equals(String.valueOf(row.get("template_name")), request.templateName())
             && Objects.equals(String.valueOf(row.get("template_language")), request.templateLanguage())
             && Objects.equals(String.valueOf(row.get("parameters_digest")), payloadDigest);
