@@ -802,3 +802,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #873 and #874 passed static checks, API Maven/PostgreSQL tests, and frontend unit/build.
 - The dispatch policy now requires ACTIVE tenant status and the worker cancels inactive-tenant records before rate reservation/provider send; regression tests and dispatch-preparation fixture corrections are verified.
 - No live provider send was performed. Finance reminder queueing remains guarded; payment-vs-send synchronization remains the next M7b-4 blocker.
+
+
+## M7b-4 — bounded invoice-lock dispatch design (checkpoint, 2026-12-02)
+
+- Added `docs/engineering/FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md` (commit `82523c86f1c2a0efc82ca85495d117d0d1d28511`) documenting a candidate per-invoice lock boundary shared with `FinanceController.verifyPayment`.
+- Candidate: separate Spring transaction service, invoice `FOR UPDATE`, final preflight/claim fence inside the lock, provider send bounded by the existing 10-second timeout, and PostgreSQL concurrency tests. Lock timeout should defer without send.
+- **Design only:** no code/concurrency test implemented; finance reminder queueing remains guarded and worker default-disabled.
+- This design does not eliminate opt-out, tenant suspension, settings-disable or template-change races.
