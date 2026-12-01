@@ -465,3 +465,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 - Implement claim-token fenced `SKIP LOCKED` claiming, dispatch-time settings/consent/approved-template/mapping checks, provider payload construction, per-tenant rate-limit reservation, guarded persistence, bounded retry/backoff for explicit retryable responses, dead-letter/manual-review for ambiguous transport outcomes and recovery tests.
 - Meta provider idempotency remains unproven; do not blindly retry ambiguous sends or enable live dispatch before verification.
+
+
+
+## M2b-2a — Meta template-send interface scaffold (2026-12-01)
+
+- Added the provider abstraction method for sending a template with already-built components, plus a bounded HTTPS POST implementation against the Cloud API phone-number `/messages` endpoint.
+- Provider response classification: successful response requires a usable provider message ID; explicit HTTP 429/5xx responses are marked retryable; transport exceptions and unconfirmed 2xx responses are marked ambiguous and **not automatically retryable**. Provider error bodies are not copied into stored error text.
+- Regression tests cover the successful request shape, explicit rate-limit response, ambiguous transport outcome and invalid request rejection.
+- **Status:** implementation and CI verification pending. This is only the provider-send interface/client submilestone. Queue claiming, policy revalidation at dispatch, component-mapping payload builder, rate-limit reservation, fenced persistence, retries/dead-letter recovery and live sending remain unimplemented and gated.

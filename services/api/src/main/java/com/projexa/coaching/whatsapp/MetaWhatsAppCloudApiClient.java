@@ -40,6 +40,77 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
         } catch(InterruptedException ex){Thread.currentThread().interrupt();return ConnectionResult.failure("Meta connection check was interrupted.");}
         catch(Exception ex){return ConnectionResult.failure("Meta connection check failed.");}
     }
+    @Override public SendResult sendTemplate(String phoneId,String token,String version,String recipient,
+                                             String templateName,String language,JsonNode components) {
+        if(phoneId==null||!phoneId.matches("[0-9]{5,32}")||token==null||token.isBlank()
+                ||version==null||!version.matches("v[0-9]{1,3}\\.[0-9]{1,2}")
+                ||recipient==null||!recipient.matches("^\\\\+[1-9][0-9]{7,14}$")
+                ||templateName==null||!templateName.matches("^[a-z0-9_]{1,128}$")
+                ||language==null||!language.matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")
+                ||components==null||!components.isArray()||components.size()>MAX_COMPONENTS) {
+            return SendResult.failure("Meta template send request is invalid.",false,false,null);
+        }
+        ObjectNode payload=mapper.createObjectNode();
+        payload.put("messaging_product","whatsapp");
+        payload.put("to",recipient);
+        payload.put("type","template");
+        ObjectNode template=mapper.createObjectNode();
+        template.put("name",templateName);
+        ObjectNode locale=mapper.createObjectNode();
+        locale.put("code",language);
+        template.set("language",locale);
+        ArrayNode safeComponents=mapper.createArrayNode();
+        for(JsonNode component:components)safeComponents.add(component.deepCopy());
+        template.set("components",safeComponents);
+        payload.set("template",template);
+
+        String json;
+        HttpRequest request;
+        try {
+            json=mapper.writeValueAsString(payload);
+            if(json.getBytes(StandardCharsets.UTF_8).length>MAX_COMPONENT_JSON+2048)
+                return SendResult.failure("Meta template send payload exceeds the supported limit.",false,false,null);
+            URI uri=URI.create(graphBaseUrl.replaceAll("/+$","")+"/"+version+"/"+phoneId+"/messages");
+            request=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10))
+                .header("Authorization","Bearer "+token).header("Accept","application/json")
+                .header("Content-Type","application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json,StandardCharsets.UTF_8)).build();
+        } catch(Exception invalidRequest) {
+            return SendResult.failure("Meta template send request could not be prepared.",false,false,null);
+        }
+        HttpResponse<String> response;
+        try {
+            response=http.send(request,HttpResponse.BodyHandlers.ofString());
+        } catch(InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return SendResult.failure("Meta template send was interrupted.",false,true,null);
+        } catch(java.io.IOException ex) {
+            return SendResult.failure("Meta template send outcome is ambiguous after a transport error.",false,true,null);
+        } catch(Exception ex) {
+            return SendResult.failure("Meta template send outcome is ambiguous after a transport error.",false,true,null);
+        }
+        int status=response.statusCode();
+        if(status>=200&&status<300) {
+            try {
+                JsonNode body=mapper.readTree(response.body());
+                JsonNode messages=body.path("messages");
+                String id=messages.isArray()&&!messages.isEmpty()?messages.get(0).path("id").asText(null):null;
+                if(id==null||id.isBlank()||id.length()>128)
+                    return SendResult.failure("Meta accepted a request without a usable message ID.",false,true,null);
+                return SendResult.success(id);
+            } catch(Exception invalidResponse) {
+                return SendResult.failure("Meta template send response could not be confirmed.",false,true,null);
+            }
+        }
+        String code=null;
+        try {
+            JsonNode error=mapper.readTree(response.body()).path("error").path("code");
+            if(error.isNumber()||error.isTextual())code=error.asText();
+        } catch(Exception ignored) {}
+        boolean retryable=status==429||status>=500&&status<=599;
+        return SendResult.failure("Meta template send failed with HTTP "+status+".",retryable,false,code);
+    }
+
     @Override public TemplateSyncResult listTemplates(String wabaId,String token,String version) {
         if(wabaId==null||!wabaId.matches("[0-9]{5,32}"))return TemplateSyncResult.failure("WhatsApp Business Account ID is invalid.");
         List<ProviderTemplate> templates=new ArrayList<>();String cursor=null;

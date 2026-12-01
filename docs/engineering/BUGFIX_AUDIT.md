@@ -1017,3 +1017,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression coverage:** dependency-free Node tests verify list-start clearing, failure clearing/fallback and create-error extraction. The web unit-test script includes the new tests.
 - **Verification:** code and docs committed; CI verification pending. No local browser or live PostgreSQL test was performed in this remote-only cycle.
 - **Limitations:** ticket-message table is present but no conversation/message API/UI was verified; no ticket-create idempotency contract was verified, so ambiguous client retries can still create duplicates. The support controller is source-reviewed, not runtime-tested here.
+
+
+
+## WhatsApp M2b-2a provider send interface checkpoint (2026-12-01)
+
+- Added a Cloud API template-send method to the provider abstraction and HTTP client. The client requires HTTPS, bounded request components/payload, valid phone/template/language inputs and a successful provider message ID.
+- Explicit HTTP 429 and 5xx responses are classified as retryable; transport errors and unconfirmed successful responses are ambiguous and are not automatically retryable. No provider error body is copied into error text.
+- Regression tests cover success/request shape, explicit rate-limit response, transport ambiguity and validation rejection. CI is pending.
+- This does not implement or enable the durable worker. Queue claim fencing, dispatch-time policy/consent checks, mapping-to-components construction, rate-limit reservation, persistence/recovery and delivery status remain gated.
