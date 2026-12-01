@@ -1121,3 +1121,19 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 - CI #755 static checks and frontend unit/build passed, but API test compilation failed because the legacy-recipient test called the checked-exception digest helper without declaring `throws Exception`. The test declaration was corrected; no assertions were removed or weakened.
 - **Verification:** correction committed; fresh CI pending. The API job stopped at test compilation before running the Maven suite.
+
+
+## WhatsApp M2b-2c — CI #756 verified (2026-12-01)
+
+- CI #756 on commit `63e3462cdb949ff186e4c96562c66bce5c829789` completed successfully across static checks, API Maven/PostgreSQL tests, frontend unit tests and frontend build.
+- API suite: **223 tests, 0 failures/errors/skips**. `WhatsAppDispatchPreparationServiceTest` passed **6/6**; `WhatsAppMessageClaimPostgresTest` passed **3/3**.
+- The preflight/payload-construction milestone is verified; the earlier test compilation defect from CI #755 was corrected without removing assertions.
+- No live Meta send, worker scheduling, tenant rate reservation or delivery persistence was exercised. Sending remains disabled.
+- CI #756: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46607401200
+
+## WhatsApp preflight diagnostic redaction audit (2026-12-01)
+
+- **Finding:** Java record-generated `PreparedDispatch.toString()` would include its bearer access token, recipient phone number and component payload. If the internal record were accidentally logged, diagnostic logging could expose credentials and personal/message data.
+- **Fix:** Override `toString()` to redact token and recipient, omit component contents, and report only a component count. A regression test asserts the token, phone and component payload strings are absent.
+- **Status:** code and regression test committed; CI pending. No dispatch or provider integration is enabled by this change.
+- **Limitation:** redaction of this record does not replace application-wide log review or secure log configuration.
