@@ -1097,3 +1097,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification baseline:** CI #748 API suite passed **214 tests**; `FinanceControllerTest` ran **10/10**, `ReportsControllerTest` 2/2. Fresh PostgreSQL migrations to V48 also passed in that CI. Finance source review is recorded; no new finance code was changed.
 - **Transactional event path:** `JdbcDomainEventPublisher` persists the events to the tenant-scoped outbox in the transaction; the existing `OutboxPublisher` publishes them. This provides a confirmed integration point for payment-confirmation automation after the WhatsApp worker is stable.
 - **Not verified/implemented:** no scheduled due/overdue WhatsApp reminder event producer was found in the reviewed FinanceController path. Future reminders must re-read the invoice balance and suppress paid/changed invoices at dispatch; partial payment must use the live remaining balance. No live payment-provider/browser test was performed.
+
+
+## WhatsApp M2b-2 claim/fencing primitive — verified (CI #752) (2026-12-01)
+
+- CI #752 on commit `2dd3a30e84759db19e271c4ce3e7e61d74853353` passed all three jobs: static, web unit/build and API Maven/PostgreSQL.
+- API: **217 tests, 0 failures/errors/skips**. Fresh PostgreSQL migration verification remained at V48; no migration was added.
+- `WhatsAppMessageClaimPostgresTest` passed **3/3**, covering distinct claim tokens, stale-token rejection, fenced transition, stale-claim dead-letter, due time and attempt-limit checks.
+- **Verified:** claim/fencing/recovery primitive only. It is not scheduled and does not send. Dispatch-time policy checks, mapped components, tenant rate reservation, Meta sending, retry/backoff and delivery persistence remain gated.
+- CI #752: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46600801238

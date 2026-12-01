@@ -534,3 +534,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Ready event:** payment-confirmation automation can later consume `finance.payment.confirmed`, but must revalidate consent/template/settings and ensure the payload is tenant-scoped and minimized.
 - **Gap:** due/overdue reminders need a new reliable scheduled producer or outbox event and live balance revalidation; no such reminder event was verified in the FinanceController path. Partial payments must use current outstanding balance, and fully paid invoices suppress reminders.
 - Do not wire financial WhatsApp actions until M2b durable dispatch is verified.
+
+
+## M2b-2 claim/fencing primitive — verified by CI #752 (2026-12-01)
+
+- CI #752 passed static, API and web jobs. API suite: **217 tests, 0 failures/errors**; `WhatsAppMessageClaimPostgresTest` 3/3 on fresh PostgreSQL migration state V48.
+- Verified due-row claim SQL with `SKIP LOCKED`, attempt limit, claim-token fencing, guarded result transition and stale-claim dead-letter/manual-review behavior. No migration was added.
+- **Not implemented:** dispatch-time policy revalidation, provider payload construction, tenant rate reservation, send/retry/dead-letter delivery worker and scheduling. Sending remains disabled.
+- CI: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46600801238
