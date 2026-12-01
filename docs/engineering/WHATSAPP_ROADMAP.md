@@ -24,7 +24,7 @@
 | M5 automation action | **In progress (SEND_WHATSAPP_TEMPLATE queue action, payload mapping and UI builder implemented; fresh CI pending; source-event recipient enrichment/wiring not verified)** | Integrate the queue action with the existing run/action ledger, idempotency and dispatch-time revalidation without synchronous provider sending |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts and payment confirmation wiring; live dispatch revalidation remains required |
 | M7 finance due/overdue reminder producer | **Verified by CI #804** | Tenant-local scheduler, offsets, idempotent outbox events, active-rule gating and migration tests |
-| M7b dispatch-time invoice balance suppression | **Not started** | Link queue messages to invoice metadata; revalidate status/balance/date and live mapped balance variables immediately before send |
+| M7b dispatch-time invoice balance suppression | **Fail-closed queue guard verified; full linkage not started** | Link queue messages to invoice metadata; revalidate status/balance/date and live mapped balance variables immediately before send |
 | M8 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
 | Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
 

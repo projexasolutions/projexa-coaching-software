@@ -1287,4 +1287,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Added a fail-closed Automation Engine guard: WhatsApp template actions triggered by DUE/OVERDUE reminder payloads cannot enqueue messages until invoice-linked dispatch-time balance/date revalidation is implemented.
 - The action fails permanently without queue insertion, preventing a snapshot-balance reminder from being sent if the worker gate is enabled prematurely. Other WhatsApp automation event types remain unchanged.
 - Regression test verifies the finance reminder action fails before queueing and does not record action completion.
-- CI pending for this guard.
+- CI #808 passed: static checks, API **262/262**, frontend unit tests and production build. CI #807 exposed a test-only JSON-string escaping defect; the test literal was corrected in #808 without changing production guard behavior.
+
+
+## Finance reminder queue guard — CI #808 verified (2026-12-01)
+
+- CI #808 passed all jobs: static checks, API **262 tests, 0 failures/errors/skips**, frontend unit tests and production build.
+- Regression test confirms a DUE/OVERDUE WhatsApp automation action fails before queue insertion or action-ledger completion.
+- CI #807 failed at test compilation because of escaping in the newly added test JSON string; #808 corrected that test fixture. No production assertions were weakened.
+- CI run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46670256023
+
