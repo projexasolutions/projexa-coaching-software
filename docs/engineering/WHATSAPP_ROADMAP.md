@@ -429,3 +429,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #728 passed static, frontend unit/build and fresh PostgreSQL API migration tests: **205 API tests, 0 failures/errors**. Migration V48 was applied and the smoke test verified recipient protection columns/constraint. `WhatsAppMessageQueueServiceTest` 6/6 and `PhaseOnePostgresMigrationTest` 1/1 passed.
 - M2b-1 recipient protection is **verified**. New queued recipients use tenant-bound ciphertext/hash; legacy plaintext rows remain unchanged.
 - M2b-2 dispatch worker is the next milestone and has not started. No outbound send/provider delivery is enabled.
+
+
+## M2b-2 integration-point review — dispatch worker not started (2026-12-01)
+
+- Queue schema V42 already has statuses, `attempt_count` (max 5), `next_attempt_at`, `claimed_at`, `claim_token`, provider message ID, error text and due/stale indexes. A worker/claim routine is not present.
+- Queue service currently enqueues only (`PENDING_POLICY`), and policy service rechecks enabled/connected settings, approved template, variable count and consent. It does not yet construct provider component payloads from the saved variable mapping.
+- Meta API interface/client currently provides connection test and template sync only; template send is not implemented.
+- M2b-2 implementation order: fenced `SKIP LOCKED` claim; dispatch-time tenant/settings/template/mapping/consent revalidation; build mapped Meta template payload; per-tenant rate-limit reservation; send result/status persistence guarded by claim token; retry/backoff for explicit retryable provider responses; dead-letter and manual-review for ambiguous transport outcomes to avoid blind duplicate sends; cancellation/disable checks and recovery tests.
+- Meta Cloud API has no proven idempotency guarantee in this codebase; worker tests and docs must distinguish internal queue idempotency from possible provider duplicate delivery after an ambiguous response. Sending stays disabled until worker verification.
