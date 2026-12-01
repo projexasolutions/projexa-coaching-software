@@ -826,3 +826,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #664 failed one API test: `WhatsAppTemplateServiceTest.persistsValidatedComponentSlotMappings` reached the tenant-scoped not-found guard because the test stub for the fixed `queryForList(String,Object[],int[])` overload still did not match in the CI mock invocation. Fresh V47 migration validation and the other 192 API tests passed; static and web jobs passed.
 - **Conservative correction:** mapping lookup returns to the simpler `queryForList(String,Object...)` binding form with tenant/template UUIDs. The test helper now stubs that varargs-array overload, and the positive test captures/asserts the exact UUID array plus tenant predicate. The update predicate remains tenant/template scoped. No schema or data changes.
 - **Verification:** pending CI on this correction. M3d remains unverified until the API test and complete workflow pass; M2b dispatch remains gated and sending disabled.
+
+
+## Finance — whole-module audit and duplicate invoice-number correction (2026-12-01)
+
+- **Reviewed together:** invoice/payment/receipt controller routes; tenant access and parent/student invoice/payment guards; amount/date/gateway/idempotency validation; invoice creation and payment verification transactions/locks; receipt idempotency; domain outbox event publication; V1 foundation finance tables, V3 invoice uniqueness, V6 payment idempotency index, V17 sequence; Finance workspace loading/error/retry/empty states and invoice/payment dialogs; Portal student fee display; controller regression tests.
+- **Finding:** a duplicate custom invoice number violated the existing `(tenant_id,invoice_number)` unique constraint and could surface as a generic database error. Concurrent requests could race even if a pre-check were added.
+- **Fix:** invoice insert now uses `ON CONFLICT(tenant_id,invoice_number) DO NOTHING` and raises `INVOICE_NUMBER_CONFLICT` when no row was inserted. This preserves the unique constraint, returns a clear domain error, and prevents invoice-created event publication on conflict. No migration/data change.
+- **Regression test:** duplicate invoice number asserts the conflict code, conflict-safe SQL, no invoice read-back and no domain event.
+- **Verification:** source review completed; CI is pending on this change. Finance payment idempotency and balance locking remain source-reviewed; no live gateway, browser or concurrent-payment runtime test was performed.
+- **Limitations:** payment gateway integrations are still scaffolds/manual verification; fee-due/overdue reminder scheduling is not verified. No live payment, database or browser test was performed in this audit cycle.
