@@ -67,9 +67,11 @@ class WhatsAppMessageClaimPostgresTest {
             assertNotEquals(a.get().claimToken(),b.get().claimToken());
             assertEquals(1,a.get().attemptCount());assertEquals(1,b.get().attemptCount());
             assertEquals("PROCESSING",db.queryForObject("select status from whatsapp_messages where id=?",String.class,a.get().id()));
+            assertTrue(claims.isClaimCurrent(a.get().id(),tenant,a.get().claimToken()));
             assertFalse(claims.transition(a.get().id(),UUID.randomUUID(),"SENT",null,"provider-id",null));
             assertTrue(claims.transition(a.get().id(),a.get().claimToken(),"SENT",null,"provider-id",null));
             assertEquals("SENT",db.queryForObject("select status from whatsapp_messages where id=?",String.class,a.get().id()));
+            assertFalse(claims.isClaimCurrent(a.get().id(),tenant,a.get().claimToken()));
             assertNull(db.queryForObject("select claim_token from whatsapp_messages where id=?",UUID.class,a.get().id()));
             assertEquals("PROCESSING",db.queryForObject("select status from whatsapp_messages where id=?",String.class,second));
         } finally { db.update("delete from tenants where id=?",tenant); }
@@ -99,6 +101,21 @@ class WhatsAppMessageClaimPostgresTest {
             assertTrue(claims.claimNext().isEmpty());
             assertEquals("RETRY_WAIT",db.queryForObject("select status from whatsapp_messages where id=?",String.class,future));
             assertEquals("RETRY_WAIT",db.queryForObject("select status from whatsapp_messages where id=?",String.class,maxed));
+        } finally { db.update("delete from tenants where id=?",tenant); }
+    }
+
+    @Test void rateLimitDeferralReleasesClaimAndDoesNotConsumeAttempt() throws Exception {
+        JdbcTemplate db=database();UUID tenant=tenant(db);
+        try {
+            UUID id=message(db,tenant);
+            WhatsAppMessageClaimService claims=new WhatsAppMessageClaimService(db);
+            var claimed=claims.claimNext().orElseThrow();
+            Instant retry=Instant.now().plusSeconds(60);
+            assertTrue(claims.deferRateLimited(id,tenant,claimed.claimToken(),retry));
+            assertEquals("RETRY_WAIT",db.queryForObject("select status from whatsapp_messages where id=?",String.class,id));
+            assertEquals(0,db.queryForObject("select attempt_count from whatsapp_messages where id=?",Integer.class,id));
+            assertNull(db.queryForObject("select claim_token from whatsapp_messages where id=?",UUID.class,id));
+            assertFalse(claims.isClaimCurrent(id,tenant,claimed.claimToken()));
         } finally { db.update("delete from tenants where id=?",tenant); }
     }
 }

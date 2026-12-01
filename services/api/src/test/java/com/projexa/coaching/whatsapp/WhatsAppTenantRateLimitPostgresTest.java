@@ -113,4 +113,17 @@ class WhatsAppTenantRateLimitPostgresTest {
             db.update("delete from tenants where id=?",tenant);
         }
     }
+
+    @Test void oldReservationLedgerEntriesArePrunedPerTenant() {
+        JdbcTemplate db=database();UUID tenant=tenant(db);
+        var tx=tx(db);var service=new WhatsAppTenantRateLimitService(db,1);
+        try {
+            UUID oldToken=UUID.randomUUID(),newToken=UUID.randomUUID();
+            assertEquals(WhatsAppTenantRateLimitService.Outcome.RESERVED,reserve(tx,service,tenant,oldToken).outcome());
+            db.update("update whatsapp_dispatch_rate_limit_reservations set reserved_at=now()-interval '3 minutes' where tenant_id=? and claim_token=?",tenant,oldToken);
+            assertEquals(1,db.queryForObject("select count(*) from whatsapp_dispatch_rate_limit_reservations where tenant_id=?",Integer.class,tenant));
+            assertEquals(WhatsAppTenantRateLimitService.Outcome.RESERVED,reserve(tx,service,tenant,newToken).outcome());
+            assertEquals(0,db.queryForObject("select count(*) from whatsapp_dispatch_rate_limit_reservations where tenant_id=? and claim_token=?",Integer.class,tenant,oldToken));
+        } finally { db.update("delete from tenants where id=?",tenant); }
+    }
 }

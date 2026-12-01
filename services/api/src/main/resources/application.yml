@@ -49,6 +49,9 @@ app:
   whatsapp:
     encryption-key: ${WHATSAPP_ENCRYPTION_KEY:}
     graph-base-url: ${WHATSAPP_GRAPH_BASE_URL:https://graph.facebook.com}
+    dispatch:
+      enabled: ${WHATSAPP_DISPATCH_ENABLED:false}
+      poll-ms: ${WHATSAPP_DISPATCH_POLL_MS:5000}
   signup:
     verification-url: ${SIGNUP_VERIFICATION_URL:http://localhost:5173/verify-institute}
     verification-minutes: ${SIGNUP_VERIFICATION_MINUTES:30}

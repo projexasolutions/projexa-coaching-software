@@ -1201,3 +1201,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - The two new notification state tests passed; the list clears stale unread rows during refresh and on failed refresh and exposes a retry/error state.
 - **Verification scope:** CI only; no browser/runtime test was performed. The communication backend/schema/authorization review remains source-level; no new backend defect was found.
 - CI #772: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46628658927
+## WhatsApp M2b worker orchestration — implementation checkpoint (2026-12-01)
+
+- Added a scheduled worker behind a global send-enable gate (default false). It reaps stale claims to manual-review dead letter, claims one message, performs dispatch preflight, reserves tenant capacity, revalidates current settings/template/mapping/consent, fences ownership immediately before the provider call, and persists the result using the claim token.
+- Explicit retryable non-ambiguous provider responses receive bounded backoff; ambiguous outcomes, duplicate reservations and confirmed responses without usable provider IDs are dead-lettered rather than resent. Non-retryable rejection fails; settings/consent suppression cancels.
+- Rate-limit deferral now releases the claim and decrements the provider attempt counter. The reservation ledger is pruned per tenant after two minutes.
+- Added worker unit regressions and PostgreSQL claim/deferral and reservation-ledger retention tests. CI verification pending; no live Meta delivery or production credentials are verified.
+- **Limitations:** the queue remains unlinked to Automation rule IDs/events and lacks message cancellation UI/API. This checkpoint does not wire `SEND_WHATSAPP_TEMPLATE` into the automation engine or attendance/finance events. Sending remains default-disabled.
+- **Next:** CI verification, then tenant-scoped cancellation/API controls and reliable automation-event-to-queue wiring. Avoid enabling live sending before external Meta setup, template approval and operational review.

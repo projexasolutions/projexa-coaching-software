@@ -12,9 +12,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Small, fenced queue-claim primitive. It intentionally does not dispatch messages.
- * A stale PROCESSING record is moved to manual-review dead letter rather than resent,
- * because the provider may have accepted a request before a worker crashed.
+ * Fenced queue claim and result primitive. Stale PROCESSING records are moved to
+ * manual-review dead letter rather than resent after an ambiguous crash.
  */
 @Service
 public class WhatsAppMessageClaimService {
@@ -43,6 +42,16 @@ public class WhatsAppMessageClaimService {
             provider_message_id=COALESCE(?,provider_message_id),last_error=?,
             claimed_at=NULL,claim_token=NULL,updated_at=now()
         WHERE id=? AND status='PROCESSING' AND claim_token=?
+        """;
+    private static final String RATE_LIMIT_DEFER_SQL = """
+        UPDATE whatsapp_messages
+        SET status='RETRY_WAIT',next_attempt_at=?,attempt_count=GREATEST(attempt_count-1,0),
+            last_error='TENANT_RATE_LIMITED',claimed_at=NULL,claim_token=NULL,updated_at=now()
+        WHERE id=? AND tenant_id=? AND status='PROCESSING' AND claim_token=?
+        """;
+    private static final String CURRENT_CLAIM_SQL = """
+        SELECT EXISTS(SELECT 1 FROM whatsapp_messages
+                     WHERE id=? AND tenant_id=? AND status='PROCESSING' AND claim_token=?)
         """;
     private static final String REAP_SQL = """
         UPDATE whatsapp_messages
@@ -74,7 +83,7 @@ public class WhatsAppMessageClaimService {
             text(row,"parameters_digest"),number(row,"attempt_count"),token));
     }
 
-    /** Status persistence must be fenced by the token returned from claimNext. */
+    /** Persist only while this worker still owns the processing claim. */
     @Transactional
     public boolean transition(UUID messageId, UUID claimToken, String status, Instant nextAttemptAt,
                              String providerMessageId, String lastError) {
@@ -89,6 +98,21 @@ public class WhatsAppMessageClaimService {
             throw new IllegalArgumentException("Message error text is invalid.");
         Timestamp retry=nextAttemptAt==null?null:Timestamp.from(nextAttemptAt);
         return db.update(FENCED_TRANSITION_SQL,status,retry,providerMessageId,lastError,messageId,claimToken)==1;
+    }
+
+    /** Throttled claims are deferred without consuming a provider-attempt budget. */
+    @Transactional
+    public boolean deferRateLimited(UUID messageId, UUID tenantId, UUID claimToken, Instant retryAt) {
+        if(messageId==null||tenantId==null||claimToken==null||retryAt==null)
+            throw new IllegalArgumentException("Message, tenant, claim token and retry time are required.");
+        return db.update(RATE_LIMIT_DEFER_SQL,Timestamp.from(retryAt),messageId,tenantId,claimToken)==1;
+    }
+
+    @Transactional(readOnly=true)
+    public boolean isClaimCurrent(UUID messageId, UUID tenantId, UUID claimToken) {
+        if(messageId==null||tenantId==null||claimToken==null)return false;
+        Boolean current=db.queryForObject(CURRENT_CLAIM_SQL,Boolean.class,messageId,tenantId,claimToken);
+        return Boolean.TRUE.equals(current);
     }
 
     /** Stale claims are never automatically resent; their provider outcome is ambiguous. */

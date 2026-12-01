@@ -11,14 +11,14 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Atomic per-tenant dispatch capacity reservation. This is a foundation for a worker;
- * callers must reserve once per claim token and must not send when the reservation is
- * duplicate or throttled.
+ * Atomic per-tenant dispatch capacity reservation. Duplicate reservations are suppressed,
+ * and the short-lived reservation ledger is pruned per tenant.
  */
 @Service
 public class WhatsAppTenantRateLimitService {
     public static final int DEFAULT_LIMIT_PER_MINUTE = 30;
     public static final Duration WINDOW = Duration.ofSeconds(60);
+    private static final Duration RESERVATION_RETENTION = Duration.ofMinutes(2);
 
     public enum Outcome { RESERVED, THROTTLED, DUPLICATE }
 
@@ -56,6 +56,12 @@ public class WhatsAppTenantRateLimitService {
         Map<String,Object> window = db.queryForMap("""
             SELECT window_started_at,reserved_count
             FROM whatsapp_dispatch_rate_limits WHERE tenant_id=? FOR UPDATE
+            """, tenantId);
+
+        // Claim tokens are UUIDs and only needed for short-lived duplicate suppression.
+        db.update("""
+            DELETE FROM whatsapp_dispatch_rate_limit_reservations
+            WHERE tenant_id=? AND reserved_at < now()-interval '2 minutes'
             """, tenantId);
 
         Boolean duplicate = db.queryForObject("""
