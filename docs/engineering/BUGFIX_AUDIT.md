@@ -962,3 +962,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - `WhatsAppMessageQueueServiceTest` 6/6 passed; `PhaseOnePostgresMigrationTest` 1/1 passed; the full API suite passed. M2b-1 is **verified**.
 - CI #728: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46564047722
 - M2b-2 durable dispatch worker remains not started; new messages are protected, but legacy recipient plaintext is retained and no outbound sending is enabled.
+
+
+## WhatsApp dispatch-policy mapping guard — 2026-12-01
+
+- **Source finding:** The policy scaffold verified approved template status and parameter count but did not read the saved component-slot mapping. A tenant could receive an `ELIGIBLE` decision for an approved template whose mapping was empty or incomplete; the worker was not yet wired, so this was a policy-validation gap rather than a live-send defect.
+- **Fix:** The policy now parses persisted provider component slots, requires the mapping keys to match those slots, and validates the supplied logical parameter-key set against the mapping values. Repeated component slots may map to the same logical parameter. A shared slot parser is used by template mapping save and dispatch-policy evaluation.
+- **Regression coverage:** Incomplete mapping rejection, repeated slot-to-logical mapping, parameter-key mismatch, approval status, consent and tenant-scoped fingerprint lookup.
+- **Verification status:** Remote commit created for CI verification; no local Maven/browser run was possible because the container could not resolve GitHub DNS. Dispatch-worker and live sending remain disabled until CI and subsequent worker tests verify the milestone.

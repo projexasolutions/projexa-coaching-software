@@ -438,3 +438,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Meta API interface/client currently provides connection test and template sync only; template send is not implemented.
 - M2b-2 implementation order: fenced `SKIP LOCKED` claim; dispatch-time tenant/settings/template/mapping/consent revalidation; build mapped Meta template payload; per-tenant rate-limit reservation; send result/status persistence guarded by claim token; retry/backoff for explicit retryable provider responses; dead-letter and manual-review for ambiguous transport outcomes to avoid blind duplicate sends; cancellation/disable checks and recovery tests.
 - Meta Cloud API has no proven idempotency guarantee in this codebase; worker tests and docs must distinguish internal queue idempotency from possible provider duplicate delivery after an ambiguous response. Sending stays disabled until worker verification.
+
+
+## M2b-2 policy guard follow-up — 2026-12-01
+
+- The policy scaffold now validates the persisted component-slot mapping before returning `ELIGIBLE`: component-slot count must match template metadata; mapping keys must exactly cover the parsed slots; and the supplied parameter keys must equal the unique logical variables referenced by the mapping.
+- Repeated component slots may intentionally reuse one logical parameter. Incomplete/corrupt mappings and mismatched logical parameter sets fail closed.
+- Regression tests cover incomplete mappings and repeated slot-to-logical-variable reuse, alongside approval, consent and tenant checks.
+- **Status:** CI pending. This does not implement queue claiming or provider send. M2b-2 remains in progress and outbound sending remains disabled.
