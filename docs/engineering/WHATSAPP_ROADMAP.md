@@ -695,3 +695,13 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Fix:** tenant-local polling now starts at 09:00 and continues through the rest of the local day. The idempotent reminder ledger remains the duplicate-suppression boundary; event offsets and eligibility were not broadened.
 - **Regression tests:** 08:55 local is still skipped; a delayed 11:30 local poll emits a due candidate.
 - **Status:** source/test commit pending CI verification. No provider dispatch is enabled.
+
+
+## M7b-1 — invoice linkage foundation (implementation checkpoint, 2026-12-01)
+
+- Forward-only migration V52 adds optional tenant-composite-FK invoice linkage and reminder kind/date/offset columns to WhatsApp queue records. Existing rows remain NULL and untouched; no backfill/deletion is performed.
+- Queue requests validate metadata completeness and DUE/OVERDUE offsets and persist the linkage. Fenced claims now return the same metadata to the dispatch-preflight layer.
+- Regression coverage added for metadata persistence/validation and claim mapping; fresh-schema migration smoke assertions advance to V52.
+- **Status:** code pushed; fresh CI verification pending. Finance reminders remain fail-closed in the Automation Engine; this milestone does not yet link rule payloads to queue records or revalidate live invoice balances at provider preflight.
+- **Next:** wire event payload metadata into queue actions, then implement live invoice status/balance/date validation and refresh reserved template variables before policy evaluation and provider payload construction. Keep the dispatch gate disabled until that work is verified.
+
