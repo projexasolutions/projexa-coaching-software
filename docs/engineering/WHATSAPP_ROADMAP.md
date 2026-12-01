@@ -551,3 +551,9 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Regression tests cover supported payload shape, mapping mismatch, legacy recipient suppression, digest mismatch, current-consent preflight and revoked-consent suppression.
 - **Status:** code committed; CI verification pending. No local Maven test was run because the repository clone attempt could not resolve GitHub DNS. This preflight does not send, schedule, rate-limit or persist delivery state.
 - **Next milestone:** rate-limit reservation and worker orchestration, with explicit retry classification and fenced persistence. Keep outbound sending disabled.
+
+
+## M2b-2c CI compile correction (2026-12-01)
+
+- CI #755 static checks and frontend unit/build passed, but API test compilation failed because the legacy-recipient test called the checked-exception digest helper without declaring `throws Exception`. The test declaration was corrected; no assertions were removed or weakened.
+- **Verification:** correction committed; fresh CI pending. The API job stopped at test compilation before running the Maven suite.

@@ -1115,3 +1115,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Added unit regressions for header/body/button construction, mapping/parameter mismatch, protected-recipient rejection, digest mismatch, current-consent preflight and revoked-consent suppression.
 - **Limitations:** this is preparation only. It is not scheduled, does not call Meta, does not reserve rate capacity, and does not persist delivery state. Live sending remains disabled. Local clone/build was blocked by DNS/network access; fresh GitHub CI is the verification gate.
 - **Next:** tenant rate-limit reservation and worker orchestration with explicit provider-result persistence/retry/dead-letter rules, followed by worker integration tests and CI.
+
+
+## M2b-2c CI compile correction (2026-12-01)
+
+- CI #755 static checks and frontend unit/build passed, but API test compilation failed because the legacy-recipient test called the checked-exception digest helper without declaring `throws Exception`. The test declaration was corrected; no assertions were removed or weakened.
+- **Verification:** correction committed; fresh CI pending. The API job stopped at test compilation before running the Maven suite.

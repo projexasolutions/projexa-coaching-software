@@ -49,7 +49,7 @@ class WhatsAppDispatchPreparationServiceTest {
         assertThrows(IllegalArgumentException.class,()->builder.build(COMPONENTS,MAPPING,Map.of("student_name","Narayan")));
     }
 
-    @Test void preflightRejectsLegacyUnprotectedRecipientBeforeDatabaseAccess() {
+    @Test void preflightRejectsLegacyUnprotectedRecipientBeforeDatabaseAccess() throws Exception {
         JdbcTemplate db=mock(JdbcTemplate.class);
         var policy=mock(WhatsAppDispatchPolicyService.class);
         var service=new WhatsAppDispatchPreparationService(db,cipher,policy,mapper);
