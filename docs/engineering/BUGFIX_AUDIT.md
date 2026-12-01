@@ -1306,3 +1306,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression coverage:** before-09:00 suppression remains; a delayed 11:30 tenant-local poll is now explicitly verified to emit a due reminder candidate.
 - **Verification:** source and test edits committed on the audit branch; GitHub Actions verification pending. No live invoice database or WhatsApp delivery was exercised.
 - **Next:** M7b remains fail-closed until queue messages carry invoice metadata and dispatch preflight revalidates tenant, invoice status, outstanding balance, due date and reminder date/offset.
+
+
+## WhatsApp M7b-1 — invoice linkage foundation (2026-12-01)
+
+- V52 adds optional invoice ID/reminder kind/date/offset fields to queue messages with a tenant-composite FK, bounded reminder-kind/offset check and lookup index. Existing queue rows are not backfilled or rewritten.
+- Queue service now validates complete metadata and persists it; the fenced claim primitive returns invoice linkage for the next dispatch-preflight step.
+- Added queue unit tests for metadata persistence/incomplete metadata/invalid offset and claim metadata mapping. Fresh PostgreSQL smoke checks now require V52 and the metadata constraint/index.
+- **Status:** implementation pushed; CI verification pending. Automation-event payload linkage and live invoice status/balance/date revalidation remain unimplemented; the finance reminder guard still blocks queueing. No provider sending is enabled.
+- **Next:** wire finance reminder payload metadata to queue action, implement dispatch-time invoice revalidation and current balance parameter refresh, then test paid/partial/stale/tenant-mismatch suppression.
+
