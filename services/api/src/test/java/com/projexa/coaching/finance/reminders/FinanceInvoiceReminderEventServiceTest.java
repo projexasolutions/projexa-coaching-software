@@ -3,6 +3,7 @@ package com.projexa.coaching.finance.reminders;
 import com.projexa.coaching.common.events.DomainEvent;
 import com.projexa.coaching.common.events.DomainEventPublisher;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
@@ -55,6 +56,14 @@ class FinanceInvoiceReminderEventServiceTest {
         assertFalse(service.publishReminder(dueRequest()));
         verify(db,never()).update(anyString(),any(Object[].class));
         verify(publisher,never()).publish(any(DomainEvent.class));
+    }
+
+
+    @Test void reminderLedgerAndOutboxPublicationUseOneSpringTransaction() throws Exception {
+        var method=FinanceInvoiceReminderEventService.class.getMethod(
+                "publishReminder", FinanceInvoiceReminderEventService.ReminderRequest.class);
+        assertTrue(method.isAnnotationPresent(Transactional.class),
+                "The reminder ledger insert and outbox publication must share a transaction");
     }
 
     @Test void invalidReminderOffsetIsRejectedBeforeDatabaseWrites() {
