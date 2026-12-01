@@ -8,7 +8,7 @@ class PhaseOnePostgresMigrationTest {
  @Test void allMigrationsIncludingPhaseOneAuthMigrationsApplyToFreshPostgres()throws Exception{
   String url=System.getenv("PHASE1_TEST_DATABASE_URL");assumeTrue(url!=null&&!url.isBlank(),"PostgreSQL integration service is configured in CI.");
   String username=System.getenv().getOrDefault("PHASE1_TEST_DATABASE_USERNAME","projexa"),password=System.getenv().getOrDefault("PHASE1_TEST_DATABASE_PASSWORD","integration-test-only");
-  Flyway flyway=Flyway.configure().dataSource(url,username,password).locations("classpath:db/migration").cleanDisabled(true).load();var result=flyway.migrate();assertTrue(result.success);assertTrue(flyway.info().applied().length>=49);assertEquals("49",flyway.info().current().getVersion().getVersion());
+  Flyway flyway=Flyway.configure().dataSource(url,username,password).locations("classpath:db/migration").cleanDisabled(true).load();var result=flyway.migrate();assertTrue(result.success);assertTrue(flyway.info().applied().length>=50);assertEquals("50",flyway.info().current().getVersion().getVersion());
   try(var connection=DriverManager.getConnection(url,username,password);var statement=connection.createStatement()){
    assertTrue(exists(statement,"select exists(select 1 from information_schema.tables where table_schema='public' and table_name='institute_signup_verifications')"));
    assertTrue(exists(statement,"select exists(select 1 from information_schema.tables where table_schema='public' and table_name='account_invitations')"));
@@ -53,6 +53,10 @@ class PhaseOnePostgresMigrationTest {
    assertTrue(exists(statement,"select exists(select 1 from information_schema.tables where table_schema='public' and table_name='whatsapp_dispatch_rate_limit_reservations')"));
    assertTrue(exists(statement,"select exists(select 1 from pg_constraint where conname='chk_whatsapp_dispatch_rate_count')"));
    assertTrue(exists(statement,"select exists(select 1 from pg_indexes where schemaname='public' and indexname='idx_whatsapp_rate_reservations_reserved_at')"));
+   assertTrue(exists(statement,"select exists(select 1 from permissions where code='whatsapp.messages.manage')"));
+   assertTrue(exists(statement,"select exists(select 1 from role_permissions rp join roles r on r.id=rp.role_id join permissions p on p.id=rp.permission_id where r.code='INSTITUTE_OWNER' and p.code='whatsapp.messages.manage')"));
+   assertTrue(exists(statement,"select exists(select 1 from role_permissions rp join roles r on r.id=rp.role_id join permissions p on p.id=rp.permission_id where r.code='INSTITUTE_ADMIN' and p.code='whatsapp.messages.manage')"));
+
   }
  }
  private boolean exists(java.sql.Statement statement,String sql)throws Exception{try(var result=statement.executeQuery(sql)){assertTrue(result.next());return result.getBoolean(1);}}
