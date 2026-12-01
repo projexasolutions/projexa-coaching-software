@@ -14,8 +14,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class WhatsAppTemplateMappingPostgresTest {
     private JdbcTemplate database() {
         String url = System.getenv("PHASE1_TEST_DATABASE_URL");
-        assumeTrue(url != null && url.contains("projexa_phase1"),
-                "Mapping integration tests require the dedicated projexa_phase1 database.");
+        assumeTrue(url != null && url.contains("projexa_phase1")
+                        && (url.contains("localhost") || url.contains("127.0.0.1")),
+                "Mapping integration tests require the dedicated local projexa_phase1 database.");
         String username = System.getenv().getOrDefault("PHASE1_TEST_DATABASE_USERNAME", "projexa");
         String password = System.getenv().getOrDefault("PHASE1_TEST_DATABASE_PASSWORD", "integration-test-only");
         Flyway.configure().dataSource(url, username, password).locations("classpath:db/migration")
