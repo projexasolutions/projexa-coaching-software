@@ -986,3 +986,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 - CI #736 static checks passed and the API job was still running at this correction checkpoint. Web unit tests reported 8/8 because the newly added communication state test was not yet included in the test script; the build failed with TS7016 because the JavaScript helper lacked a declaration file.
 - **Correction:** Added `communicationLoadState.d.ts` and included `communicationLoadState.test.js` in the web unit-test command. CI #737 is pending; the Communication module remains in progress until build and expanded tests pass.
+
+
+## Communication test matcher correction — CI #736 (2026-12-01)
+
+- CI #736 static checks passed, but API test compilation failed because the new no-query assertion used an invalid `JdbcTemplate.queryForObject(String,Object[])` overload. The assertion now uses the typed `queryForObject(String,Class<T>,Object...)` signature used by the controller.
+- Web unit/build also exposed the missing declaration for the new helper; the declaration and test-script inclusion were committed separately. CI #738 is pending for the corrected API test and expanded web unit/build.

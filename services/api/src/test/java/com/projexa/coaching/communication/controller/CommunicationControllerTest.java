@@ -24,7 +24,7 @@ class CommunicationControllerTest {
   @Test void directConversationCannotContainMoreThanTwoParticipants(){
     List<UUID> others=List.of(UUID.randomUUID(),UUID.randomUUID());
     assertThrows(IllegalArgumentException.class,()->controller.create(new CommunicationController.CreateConversation("DIRECT",null,others),auth));
-    verify(db,never()).queryForObject(anyString(),any(Object[].class));
+    verify(db,never()).queryForObject(anyString(),eq(Integer.class),any(Object[].class));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
   @Test void rejectsOversizedConversationTitleAndParticipantListBeforeWrites(){assertThrows(IllegalArgumentException.class,()->controller.create(new CommunicationController.CreateConversation("GROUP","T".repeat(201),List.of(USER)),auth));List<UUID> tooMany=new ArrayList<>();for(int i=0;i<101;i++)tooMany.add(UUID.randomUUID());assertThrows(IllegalArgumentException.class,()->controller.create(new CommunicationController.CreateConversation("GROUP",null,tooMany),auth));verify(db,never()).update(anyString(),any(Object[].class));}
