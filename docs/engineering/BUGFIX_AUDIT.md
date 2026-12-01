@@ -1450,3 +1450,43 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - The design includes lock-timeout deferral and PostgreSQL concurrency tests for payment-first, dispatch-first, partial payment, retryable/ambiguous outcomes, claim fencing, and tenant mismatch.
 - **Not implemented or verified:** no new transaction boundary or concurrency test has been committed. Finance queueing remains fail-closed/default-disabled.
 - **Residual races:** consent opt-out, tenant suspension, settings disable and template changes are not serialized by this invoice-only design and remain separately outstanding.
+
+
+## Automation execution and WhatsApp consent-boundary audit (2026-12-02)
+
+### Automation module checklist
+
+- [x] Controller tenant scoping and `automation.manage` authorization for list/create/activate/preview.
+- [x] Rule, condition, action count and configuration validation; WhatsApp template action path/variable validation.
+- [x] Engine operators, numeric fail-closed behavior, BETWEEN, IN/NOT_IN, and null/empty handling.
+- [x] Event execution, rule depth, event idempotency, action snapshot and action ledger.
+- [x] Retry/stale-claim recovery and action transaction/claim-token fencing.
+- [x] WhatsApp action recipient resolution, active-student and tenant checks, idempotent queue request.
+- [x] Automation UI list, create, activate, loading/error/retry and empty state source review.
+- [ ] Fresh browser-level test of AutomationPage.
+- [ ] PostgreSQL concurrency tests for cooldown reservation and rule execution.
+- [ ] Full event-source-to-WhatsApp-delivery verification.
+
+### Source finding: cooldown race (unfixed)
+
+`cooldownActive` counts only prior SUCCESS runs and is checked before a new automation run is inserted. There is no transactional per-rule reservation/lock spanning the cooldown check and initial RUNNING insert. Two different event IDs arriving concurrently for the same tenant/rule can both observe no recent successful run and start actions, bypassing a non-zero cooldown. The event/rule uniqueness constraint prevents duplicate processing of the same event, but does not serialize different event IDs.
+
+- **Status:** reproduced from source-level ordering; not yet demonstrated in a PostgreSQL concurrency test.
+- **Impact:** a non-zero rule cooldown can be bypassed by concurrent distinct events.
+- **Fix plan:** introduce a short transactional per-rule reservation boundary around the cooldown decision and RUNNING-run creation; include in-flight runs in the cooldown/reservation decision without holding that transaction across action execution.
+- **Regression plan:** PostgreSQL two-session test with different event IDs, one rule and a non-zero cooldown; assert at most one run reservation passes. Also test zero cooldown and failed/retryable runs to preserve intended semantics.
+- **Limitations:** no source change was made in this cycle because local checkout/test execution is unavailable; the repository CI is available for verification after a focused implementation.
+
+### WhatsApp consent race boundary
+
+The worker performs policy preparation twice, including after rate reservation, and checks claim ownership immediately before the provider call. However, the policy/consent transaction ends before the provider side effect. A revocation can therefore commit after the final consent read and before/during the external send. The double-check narrows but does not serialize this gap.
+
+- **Status:** documented design limitation; no claim that opt-out is atomic with send.
+- **Next:** consider a bounded final-send boundary that locks the tenant/recipient consent row and revalidates settings/tenant/claim before provider invocation; prove revocation-first and send-first ordering with PostgreSQL tests. Avoid holding a transaction across a network call unless bounded timeouts and operational implications are reviewed.
+
+### Verification and limitations
+
+- CI run #885 passed static checks, API Maven tests against PostgreSQL, and frontend unit/build.
+- Source reviewed: automation controller, enum/operator/action types, condition engine, execution/retry service, AutomationPage, automation idempotency/retry migrations, WhatsApp queue, consent service/controller, policy, worker, and message claim/management paths.
+- No local test run was performed in this cycle: the runtime could not resolve GitHub during clone. No source changes, migration, live send, secret change, or data mutation was made.
+- Next milestone: address the cooldown reservation race with a focused source/test change, then CI; keep finance reminder sending fail-closed while payment/dispatch synchronization and consent race boundaries remain unresolved.
