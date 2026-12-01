@@ -21,6 +21,6 @@ class WhatsAppTemplateServiceTest {
  """;stubTemplateQuery(tenant,template,List.of(Map.of("expected_variable_count",1,"components_json",components)));assertThrows(IllegalArgumentException.class,()->service.saveVariableMapping(tenant,template,Map.of("BODY_2","student_name")));assertThrows(IllegalArgumentException.class,()->service.saveVariableMapping(tenant,template,Map.of("BODY_1","Student Name")));verify(db,never()).update(anyString(),any(Object[].class));}
  @Test void rejectsMappingWhenSlotCountDoesNotMatchSyncedTemplate(){UUID tenant=UUID.randomUUID(),template=UUID.randomUUID();String components="""
  [{"type":"BODY","text":"{{1}}"}]
- """;stubTemplateQuery(List.of(Map.of("expected_variable_count",2,"components_json",components)));assertThrows(IllegalArgumentException.class,()->service.saveVariableMapping(tenant,template,Map.of("BODY_1","student_name")));verify(db,never()).update(anyString(),any(Object[].class));}
+ """;stubTemplateQuery(tenant,template,List.of(Map.of("expected_variable_count",2,"components_json",components)));assertThrows(IllegalArgumentException.class,()->service.saveVariableMapping(tenant,template,Map.of("BODY_1","student_name")));verify(db,never()).update(anyString(),any(Object[].class));}
  @Test void tenantMismatchReturnsNotFoundAndDoesNotWrite(){UUID tenant=UUID.randomUUID(),template=UUID.randomUUID();stubTemplateQuery(tenant,template,List.of());assertThrows(IllegalArgumentException.class,()->service.saveVariableMapping(tenant,template,Map.of()));verify(db,never()).update(anyString(),any(Object[].class));}
 }
