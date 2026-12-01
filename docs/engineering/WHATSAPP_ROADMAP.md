@@ -687,3 +687,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 - Finance DUE/OVERDUE reminder payloads are fail-closed in the Automation Engine: the WhatsApp action cannot queue them until M7b invoice-linked dispatch-time balance/date revalidation is implemented.
 - This prevents snapshot-balance reminder delivery even if the worker send gate is manually enabled. CI verification pending.
+
+
+## M7 scheduler resilience follow-up (2026-12-01)
+
+- **Finding:** the producer's original 09:00–09:14 poll window could miss the current day's due/offset events if the application restarted or polling was delayed past 09:14.
+- **Fix:** tenant-local polling now starts at 09:00 and continues through the rest of the local day. The idempotent reminder ledger remains the duplicate-suppression boundary; event offsets and eligibility were not broadened.
+- **Regression tests:** 08:55 local is still skipped; a delayed 11:30 local poll emits a due candidate.
+- **Status:** source/test commit pending CI verification. No provider dispatch is enabled.

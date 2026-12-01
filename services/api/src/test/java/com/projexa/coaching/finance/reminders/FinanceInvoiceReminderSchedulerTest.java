@@ -43,11 +43,20 @@ class FinanceInvoiceReminderSchedulerTest {
         assertEquals(List.of(0,1,3,7),captor.getAllValues().stream().map(FinanceInvoiceReminderEventService.ReminderRequest::daysOverdue).toList());
     }
 
-    @Test void doesNotQueryInvoicesOutsideLocalWindow() {
+    @Test void doesNotQueryInvoicesBeforeLocalReminderWindow() {
         when(db.queryForList(anyString())).thenReturn(List.of(Map.of("id",tenant,"timezone","Asia/Kolkata")));
-        assertEquals(0,at(Instant.parse("2026-12-01T04:00:00Z")).runOnce()); // 09:30 local
+        assertEquals(0,at(Instant.parse("2026-12-01T03:25:00Z")).runOnce()); // 08:55 local
         verify(db,never()).queryForList(anyString(),any(Object[].class));
         verify(events,never()).publishReminder(any());
+    }
+
+    @Test void delayedPollStillEmitsWithinTenantLocalDay() {
+        LocalDate today=LocalDate.of(2026,12,1);
+        when(db.queryForList(anyString())).thenReturn(List.of(Map.of("id",tenant,"timezone","Asia/Kolkata")));
+        when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(invoice(today,0)));
+        when(events.publishReminder(any(FinanceInvoiceReminderEventService.ReminderRequest.class))).thenReturn(true);
+        assertEquals(1,at(Instant.parse("2026-12-01T06:00:00Z")).runOnce()); // 11:30 local
+        verify(events).publishReminder(any(FinanceInvoiceReminderEventService.ReminderRequest.class));
     }
 
     @Test void invalidTenantTimezoneIsSkipped() {

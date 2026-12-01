@@ -1297,3 +1297,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #807 failed at test compilation because of escaping in the newly added test JSON string; #808 corrected that test fixture. No production assertions were weakened.
 - CI run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46670256023
 
+
+
+## Finance reminder scheduler reliability — delayed-poll catch-up (2026-12-01)
+
+- **Finding:** the tenant-local reminder scheduler previously queried invoices only during a narrow 09:00–09:14 window. A delayed deployment, restart, or missed tick after 09:14 could suppress that day's due/offset events even though the scheduler was running later.
+- **Fix:** the scheduler now polls from 09:00 until the end of the tenant-local day. The reminder-event ledger's unique tenant/invoice/kind/date key continues to prevent duplicate events during repeated polls. No reminder offsets, invoice eligibility, timezone handling or migration data were changed.
+- **Regression coverage:** before-09:00 suppression remains; a delayed 11:30 tenant-local poll is now explicitly verified to emit a due reminder candidate.
+- **Verification:** source and test edits committed on the audit branch; GitHub Actions verification pending. No live invoice database or WhatsApp delivery was exercised.
+- **Next:** M7b remains fail-closed until queue messages carry invoice metadata and dispatch preflight revalidates tenant, invoice status, outstanding balance, due date and reminder date/offset.

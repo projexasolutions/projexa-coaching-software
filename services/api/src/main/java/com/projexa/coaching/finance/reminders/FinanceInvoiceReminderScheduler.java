@@ -61,7 +61,7 @@ public class FinanceInvoiceReminderScheduler {
             try { zone=ZoneId.of(timezone); }
             catch (RuntimeException invalidTimezone) { continue; }
             ZonedDateTime localNow=clock.instant().atZone(zone);
-            if (localNow.getHour()!=9 || localNow.getMinute()>=15) continue;
+            if (localNow.getHour()<9) continue;
             LocalDate today=localNow.toLocalDate();
             List<Map<String,Object>> candidates=db.queryForList(CANDIDATES_SQL,tenantId,
                     today,today.minusDays(1),today.minusDays(3),today.minusDays(7));
