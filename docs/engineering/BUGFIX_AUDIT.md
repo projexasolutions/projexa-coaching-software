@@ -924,3 +924,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification:** source/migration review and test wiring are committed; fresh CI verification is pending. Local clone/build was unavailable because the environment could not resolve `github.com`.
 - **Limitations:** no live browser or controlled PostgreSQL deletion-versus-grade concurrency test. The page lists submissions but does not provide complete grading-edit controls. No transactional homework/assignment outbox events were verified; WhatsApp homework reminders are deferred until event publication and outbound dispatch are stable.
 - **Next:** verify CI, then add a controlled PostgreSQL race test for assignment delete versus grade/submission; audit event publication before Homework WhatsApp automation.
+
+
+## M3d checked-exception compile correction — 2026-12-01
+
+- CI #702–#713 checked the JSONB parse assertion correction but still compiled an earlier test method signature. API logs showed the checked Jackson `JsonProcessingException` was not declared in the test method.
+- **Correction:** the mapping regression method now declares `throws Exception` (commit `19259725`). CI #714 static and web jobs passed; API Maven verification is running.
+- The Homework concurrency recheck also confirmed the student portal submit endpoint locks the assignment row `FOR UPDATE` before its submission upsert. The new homework grade/delete paths use the same assignment-row lock, so these paths serialize at the assignment row. This is source verification, not a controlled concurrency test.
