@@ -911,3 +911,16 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Correction:** the integration test now deserializes the persisted JSONB string into `Map<String,String>` using Jackson and asserts the logical slot values, rather than relying on JSON formatting.
 - **Commit:** `2d39c578`.
 - **Verification:** correction pushed; fresh API CI is pending. No production mapping logic, migration or data was changed.
+
+
+## Homework — whole-module audit and submission-preservation hardening (2026-12-01)
+
+- **Reviewed together:** homework list/create/update/delete/submissions/grade/resources routes; tenant-scoped SQL; active batch/teacher validation; assignment row locking on update; active enrollment/students validation; tenant-guarded submission upsert; V13 indexes/status/score constraints; V36 permission grant; HomeworkPage request fencing, filter/loading/error/empty states and CRUD/submission dialogs; controller tests.
+- **Finding — deleting homework cascaded student submissions:** assignments use a submission FK with `ON DELETE CASCADE`, while the delete endpoint previously removed assignments without checking for submissions. This could permanently remove student work/feedback.
+- **Fix:** delete now runs transactionally, locks the assignment row, and refuses deletion when tenant-scoped submissions exist. Grade now also locks the assignment row inside a transaction, serializing submission writes with deletion. No migration or data deletion was performed.
+- **Regression tests:** deletion rejected when submissions exist; delete allowed only when none exist; delete/grade transaction annotations; grade lookup asserts row-lock SQL. The existing assignment-update lock remains.
+- **Frontend finding — stale filtered rows:** the page retained prior batch rows during a new request and after a request error. Load now clears items immediately, and failure state remains empty with the error message; request sequence fencing remains.
+- **Frontend regression coverage:** added Node tests for the start/failure empty-state helpers and wired them into `test:unit` alongside the timetable helper tests.
+- **Verification:** source/migration review and test wiring are committed; fresh CI verification is pending. Local clone/build was unavailable because the environment could not resolve `github.com`.
+- **Limitations:** no live browser or controlled PostgreSQL deletion-versus-grade concurrency test. The page lists submissions but does not provide complete grading-edit controls. No transactional homework/assignment outbox events were verified; WhatsApp homework reminders are deferred until event publication and outbound dispatch are stable.
+- **Next:** verify CI, then add a controlled PostgreSQL race test for assignment delete versus grade/submission; audit event publication before Homework WhatsApp automation.
