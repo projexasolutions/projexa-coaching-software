@@ -944,3 +944,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Limitations:** no controlled PostgreSQL attempt-start/submit/result-publication concurrency test. ExamManagement lifecycle/configuration and ResultsAnalytics paths still have limited direct test coverage. Live grader is fail-closed for unsupported question types (MATCH, ASSERTION_REASON, IMAGE, CASE_PASSAGE); full grading UI for those types is a product gap.
 - **WhatsApp event readiness:** no transactional exam/result outbox event for exam submission, result generation or result publication was verified. M8 results notifications remain deferred until the event contract and outbound dispatch are stable.
 - **Next:** add concurrency tests for exam start/submit/result publication; preflight V26 duplicate detection before any production migration; add transactional exam/result events before M8 notification wiring.
+
+
+## WhatsApp M2b-1 — recipient protection for new queue records (2026-12-01)
+
+- **Forward-only migration V48:** adds recipient HMAC and ciphertext columns, relaxes the plaintext E.164 column for new protected records, enforces a protected/plaintext-legacy pair constraint and adds a tenant/hash index. No existing message rows were backfilled, rewritten or deleted.
+- **Queue service:** new enqueue records store the recipient as tenant-bound ciphertext plus fingerprint and leave `recipient_e164` NULL. Idempotency matching supports both protected new records and preserved legacy plaintext rows. Parameter encryption remains unchanged.
+- **Regression coverage:** `WhatsAppMessageQueueServiceTest` ran 6/6 successfully in CI #727, covering protected recipient storage, encrypted parameter storage, protected and legacy idempotency, mismatched payload rejection, disabled settings and validation.
+- **CI status:** CI #727 static/web passed and the queue tests passed, but the API job failed because the fresh-migration smoke test still expected schema version 47. Commit `92104d15` updates it to 48 and asserts the recipient-protection columns/constraint; CI #728 is queued. This submilestone is not yet marked verified.
+- **Privacy limitation:** pre-existing queue records retain plaintext recipients until an explicitly approved migration strategy is developed; no backfill or deletion was performed. New outbound sending is still disabled and the dispatch worker is not yet implemented.
+- **Next:** verify V48 on fresh PostgreSQL, then implement M2b-2 claim-token worker, dispatch-time policy checks, provider send API, retries/dead-letter and ambiguous-timeout handling.
