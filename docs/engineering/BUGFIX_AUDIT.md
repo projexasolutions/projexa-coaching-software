@@ -866,3 +866,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 - CI #678 confirmed the template-mapping persistence test still failed on the tenant-not-found guard despite the explicit-array matcher correction. The current source now uses the natural expanded tenant/template varargs call and direct typed matchers/captors in the helper/positive test. One negative-test helper call remained on the old signature and was corrected in commit `b08e9a75bf629a568c65fd2c06e2c4210f31f92a`.
 - **Verification:** pending next CI; M3d remains unverified. No schema/data change; M2b and sending remain gated.
+
+
+## M3d — repeated CI matcher failure replaced with PostgreSQL regression coverage (2026-12-01)
+
+- **Verified failure pattern:** CI runs #683–#685 all checked out commit `b08e9a75bf629a568c65fd2c06e2c4210f31f92a`. Static and frontend unit/build jobs passed in all three; API each reported 197 tests, zero assertion failures and one error in `WhatsAppTemplateServiceTest.persistsValidatedComponentSlotMappings`, where the mock query returned no rows and triggered the tenant-scoped not-found guard.
+- **Finding:** the mapping persistence test repeatedly relied on fragile Mockito matching of `JdbcTemplate.queryForList(String,Object...)`. The mock boundary did not faithfully exercise the actual JDBC query and produced repeated false failure paths.
+- **Test correction:** removed the brittle varargs mapping tests from the mock-only service suite and added `WhatsAppTemplateMappingPostgresTest`, using the dedicated CI PostgreSQL 17 database and actual migrations/query/update. Coverage includes successful mapping persistence/read-back, invalid slot/logical-key rejection, component-count mismatch, and tenant mismatch.
+- **Safety:** the integration test requires the dedicated `projexa_phase1` database URL, runs Flyway with `cleanDisabled(true)`, creates unique test tenants/templates and deletes only its exact test tenant ID in cleanup. No migration or application data is deleted or reset.
+- **Commit:** `dc2987bc3466feda44e041361005cb741210e538` (integration test) plus `d66fff9bb18d8bdc7c3304a5a11473c90f5baa45` (remove mock-only mapping cases).
+- **Verification:** the new test has been pushed and awaits CI execution. CI #683–#685 are failure evidence, not passes. M3d remains pending; M2b worker and outbound delivery stay gated.
