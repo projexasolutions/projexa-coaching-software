@@ -2,6 +2,7 @@ package com.projexa.coaching.automation.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.projexa.coaching.automation.domain.AutomationEnums;
+import com.projexa.coaching.whatsapp.WhatsAppMessageQueueService;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,23 +35,37 @@ public class AutomationExecutionService {
     private final ObjectMapper mapper;
     private final AutomationEngine conditionEngine;
     private final TransactionTemplate actionTransaction;
+    private final WhatsAppMessageQueueService whatsappQueue;
 
     @Autowired
     public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,
+                                     PlatformTransactionManager transactionManager,
+                                     WhatsAppMessageQueueService whatsappQueue) {
+        this(db, mapper, conditionEngine, new TransactionTemplate(transactionManager), whatsappQueue);
+    }
+
+    public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,
                                      PlatformTransactionManager transactionManager) {
-        this(db, mapper, conditionEngine, new TransactionTemplate(transactionManager));
+        this(db, mapper, conditionEngine, new TransactionTemplate(transactionManager), null);
+    }
+
+    public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,
+                                     WhatsAppMessageQueueService whatsappQueue) {
+        this(db, mapper, conditionEngine, (TransactionTemplate) null, whatsappQueue);
     }
 
     public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine) {
-        this(db, mapper, conditionEngine, (TransactionTemplate) null);
+        this(db, mapper, conditionEngine, (TransactionTemplate) null, null);
     }
 
     private AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,
-                                       TransactionTemplate actionTransaction) {
+                                       TransactionTemplate actionTransaction,
+                                       WhatsAppMessageQueueService whatsappQueue) {
         this.db = db;
         this.mapper = mapper;
         this.conditionEngine = conditionEngine;
         this.actionTransaction = actionTransaction;
+        this.whatsappQueue = whatsappQueue;
     }
 
     @RabbitListener(queues="projexa.automation")
@@ -142,7 +157,7 @@ public class AutomationExecutionService {
 
                 Runnable executeAndRecord = () -> {
                     if (actionTransaction != null) assertClaimOwnership(runId, claimToken);
-                    perform(tenant, type, config, payload);
+                    perform(tenant, type, config, payload, "automation-" + runId + "-" + actionOrder);
                     db.update("insert into automation_run_actions(run_id,action_order,action_type) values(?,?,?)",
                               runId, actionOrder, type);
                 };
@@ -310,7 +325,7 @@ public class AutomationExecutionService {
         return true;
     }
 
-    private void perform(UUID tenant, String type, Object raw, Object payload) {
+    private void perform(UUID tenant, String type, Object raw, Object payload, String idempotencyKey) {
         try {
             AutomationEnums.Action.valueOf(type);
         } catch (IllegalArgumentException unknownAction) {
@@ -324,7 +339,11 @@ public class AutomationExecutionService {
         UUID assignee = uuid(config.get("assignedUserId"));
         String title = String.valueOf(config.getOrDefault("title", "Automation"));
         String body = String.valueOf(config.getOrDefault("body", String.valueOf(payload)));
-        if (type.equals("SEND_WHATSAPP")) throw new UnsupportedOperationException("WhatsApp delivery is not configured; action is intentionally disabled");
+        if (type.equals("SEND_WHATSAPP_TEMPLATE")) {
+            enqueueWhatsAppTemplate(tenant, config, payload, idempotencyKey);
+            return;
+        }
+        if (type.equals("SEND_WHATSAPP")) throw new UnsupportedOperationException("Legacy WhatsApp action is intentionally disabled");
         if (type.startsWith("SEND_") || type.equals("CREATE_ALERT") || type.equals("GENERATE_REPORT") || type.equals("SEND_REPORT")) {
             if (user != null && !userBelongsToTenant(tenant, user)) user = null;
             if (student != null && !studentBelongsToTenant(tenant, student)) student = null;
@@ -367,6 +386,62 @@ public class AutomationExecutionService {
             db.update("insert into staff_tasks(id,tenant_id,assigned_to,student_id,lead_id,title,due_at,status) values(?,?,?,?,?,?,?,'OPEN')", UUID.randomUUID(), tenant, assignee, student, lead, title, LocalDateTime.now().plusDays(1)); return;
         }
         throw new UnsupportedOperationException("Automation action is not implemented: " + type);
+    }
+
+    private void enqueueWhatsAppTemplate(UUID tenant, Map<String,Object> config, Object payload,
+                                        String idempotencyKey) {
+        if (whatsappQueue == null) throw new UnsupportedOperationException("WhatsApp queue is not configured for this automation worker");
+        String recipientPath = requiredString(config.get("recipientPath"), "recipientPath");
+        String recipient = scalarString(resolvePath(payload, recipientPath), "recipient");
+        if (!recipient.matches("^\\+[1-9][0-9]{7,14}$")) throw new IllegalArgumentException("WhatsApp recipient must be E.164");
+        String templateName = requiredString(config.get("templateName"), "templateName");
+        String language = requiredString(config.get("language"), "language");
+        Object rawParameters = config.get("parameters");
+        if (!(rawParameters instanceof Map<?,?> parameterMap) || parameterMap.size() > 20) {
+            throw new IllegalArgumentException("WhatsApp parameters must be a map with at most 20 entries");
+        }
+        Map<String,String> parameters = new TreeMap<>();
+        for (Map.Entry<?,?> entry : parameterMap.entrySet()) {
+            if (!(entry.getKey() instanceof String key) || !key.matches("^[a-z][a-z0-9_]{0,63}$")
+                    || !(entry.getValue() instanceof String path)) {
+                throw new IllegalArgumentException("WhatsApp parameter mapping is invalid");
+            }
+            parameters.put(key, scalarString(resolvePath(payload, path), "parameter"));
+        }
+        if (!templateName.matches("^[a-z0-9_]{1,128}$")
+                || !language.matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")) {
+            throw new IllegalArgumentException("WhatsApp template name or language is invalid");
+        }
+        whatsappQueue.enqueue(tenant, new WhatsAppMessageQueueService.EnqueueRequest(
+                recipient, templateName, language, parameters, idempotencyKey));
+    }
+
+    private String requiredString(Object value, String field) {
+        if (!(value instanceof String text) || text.isBlank()) throw new IllegalArgumentException(field + " is required");
+        return text.trim();
+    }
+
+    private String scalarString(Object value, String field) {
+        if (value == null || value instanceof Map<?,?> || value instanceof Collection<?> || value.getClass().isArray()) {
+            throw new IllegalArgumentException("WhatsApp " + field + " mapping must resolve to a scalar value");
+        }
+        String text = String.valueOf(value);
+        if (text.isBlank() || text.length() > 1024) throw new IllegalArgumentException("WhatsApp " + field + " mapping is empty or too long");
+        return text;
+    }
+
+    private Object resolvePath(Object payload, String path) {
+        if (path == null || !path.matches("^[A-Za-z0-9_]{1,64}(\\.[A-Za-z0-9_]{1,64}){0,5}$")) {
+            throw new IllegalArgumentException("WhatsApp payload path is invalid");
+        }
+        Object current = payload;
+        for (String segment : path.split("\\.")) {
+            if (!(current instanceof Map<?,?> map) || !map.containsKey(segment)) {
+                throw new IllegalArgumentException("WhatsApp payload path is missing");
+            }
+            current = map.get(segment);
+        }
+        return current;
     }
 
     private boolean userBelongsToTenant(UUID tenant, UUID user) {
