@@ -117,10 +117,21 @@ public class AutomationController {
 
     @PostMapping("/{id}/activate")
     @PreAuthorize("hasAuthority('automation.manage')")
+    @Transactional
     public Map<String, Object> activate(@PathVariable UUID id, @RequestParam boolean active) {
+        UUID tenant = TenantContextHolder.getRequired();
+        Integer exists = db.queryForObject("select count(*) from automation_rules where id=? and tenant_id=?",
+                Integer.class, id, tenant);
+        if (exists == null || exists == 0) return Map.of("updated", false, "active", false);
+        if (active) {
+            Integer actions = db.queryForObject("select count(*) from automation_actions a join automation_rules r on r.id=a.rule_id where r.id=? and r.tenant_id=?",
+                    Integer.class, id, tenant);
+            if (actions == null || actions == 0)
+                throw new com.projexa.coaching.common.exceptions.ApiException("AUTOMATION_ACTION_REQUIRED","An automation rule must contain at least one action before activation.");
+        }
         int n = db.update("update automation_rules set active=?,updated_at=now() where id=? and tenant_id=?",
-                active, id, TenantContextHolder.getRequired());
-        return Map.of("updated", n > 0, "active", active);
+                active, id, tenant);
+        return Map.of("updated", n > 0, "active", n > 0 && active);
     }
 
     @PostMapping("/{id}/test")
