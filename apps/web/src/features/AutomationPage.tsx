@@ -25,7 +25,7 @@ export default function AutomationPage(){
    await api.post('/automations',{name:name.trim(),triggerEvent:event.trim(),cooldownSeconds:300,maxDepth:3,conditions:[],actions:[{type:'SEND_WHATSAPP_TEMPLATE',config:JSON.stringify(config)}]});
    setOpen(false);setName('');await load();
   }
-  catch(e:any){setError(e?.response?.data?.message||'Unable to create automation');}
+  catch(e:any){setError(e?.response?.data?.message||e?.message||'Unable to create automation');}
   finally{setCreating(false);}
  }
  async function toggle(x:any){
