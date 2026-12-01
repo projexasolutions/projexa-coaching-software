@@ -134,6 +134,22 @@ class WhatsAppDispatchPreparationServiceTest {
         verify(db,times(4)).queryForList(anyString(),any(Object[].class));
     }
 
+    @Test void preparedDispatchDiagnosticTextRedactsTokenRecipientAndComponentPayload() throws Exception {
+        String secretToken="super-secret-access-token";
+        String recipient="+919876543210";
+        JsonNode components=mapper.readTree(COMPONENTS);
+        var prepared=new WhatsAppDispatchPreparationService.PreparedDispatch(UUID.randomUUID(),tenant,
+            "12345678901","v27.0",secretToken,recipient,"fee_reminder","en",components);
+
+        String diagnostic=prepared.toString();
+        assertTrue(diagnostic.contains("[REDACTED]"));
+        assertTrue(diagnostic.contains("componentCount=3"));
+        assertFalse(diagnostic.contains(secretToken));
+        assertFalse(diagnostic.contains(recipient));
+        assertFalse(diagnostic.contains("Hi {{1}}"));
+        assertFalse(diagnostic.contains("https://example.test"));
+    }
+
     private String digest(String json) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.getBytes(StandardCharsets.UTF_8)));
     }
