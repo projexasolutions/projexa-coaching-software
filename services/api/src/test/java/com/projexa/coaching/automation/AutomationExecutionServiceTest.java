@@ -449,4 +449,31 @@ class AutomationExecutionServiceTest {
         verify(db,never()).update(startsWith("insert into automation_run_actions"),any(Object[].class));
     }
 
+    @Test
+    void extractsCompleteFinanceReminderLinkageWithoutAuthorizingDispatch() {
+        UUID invoiceId=UUID.randomUUID();
+        Map<String,Object> payload=Map.of("invoiceId",invoiceId.toString(),"reminderKind","OVERDUE",
+                "reminderDate","2026-12-01","daysOverdue",3);
+        AutomationExecutionService.ReminderMetadata metadata=AutomationExecutionService.reminderMetadata(payload);
+        assertEquals(invoiceId,metadata.invoiceId());
+        assertEquals("OVERDUE",metadata.reminderKind());
+        assertEquals(java.time.LocalDate.of(2026,12,1),metadata.reminderDate());
+        assertEquals(3,metadata.daysOverdue());
+    }
+
+    @Test
+    void incompleteOrInvalidFinanceReminderLinkageFailsClosed() {
+        assertThrows(IllegalArgumentException.class,()->AutomationExecutionService.reminderMetadata(
+                Map.of("reminderKind","DUE","invoiceId",UUID.randomUUID().toString())));
+        assertThrows(IllegalArgumentException.class,()->AutomationExecutionService.reminderMetadata(
+                Map.of("invoiceId",UUID.randomUUID().toString(),"reminderKind","OVERDUE",
+                        "reminderDate","2026-12-01","daysOverdue",2)));
+    }
+
+    @Test
+    void unrelatedEventPayloadHasNoInvoiceReminderMetadata() {
+        assertNull(AutomationExecutionService.reminderMetadata(Map.of("invoiceId",UUID.randomUUID().toString())));
+    }
+
+
 }
