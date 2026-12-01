@@ -1215,3 +1215,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #774 static checks and web unit/build jobs passed. API tests exposed two test-only defects: the retention test expired ledger timestamps but not the associated rate-window counter, so the new reservation was correctly throttled; the worker fencing test mixed Mockito matchers with a literal argument.
 - Corrected the retention fixture to expire both ledger record and rate-window counter, and used `eq("SENT")` consistently in the Mockito verification. Production worker/rate-limit code and assertions were not weakened.
 - Fresh CI pending. API #774 reported 239 tests with 1 failure and 1 error; no production code failure was reported.
+
+## M2b worker orchestration — CI #775 verified (2026-12-01)
+
+- CI #775 on commit `dba1e056d695468ccec3ee0659e6b1374e563767` passed static checks, API Maven/PostgreSQL tests, web unit tests and the production frontend build.
+- API: **239 tests, 0 failures/errors/skips**. `WhatsAppDispatchWorkerTest` **10/10**, `WhatsAppTenantRateLimitPostgresTest` **4/4**, and `WhatsAppMessageClaimPostgresTest` **4/4**. Fresh PostgreSQL verified migrations V1–V49.
+- Web: **26/26** unit tests and production build passed; static source/migration checks passed.
+- CI #774 exposed two test fixture/matcher defects; both were corrected without changing production logic or weakening assertions. CI #775 is the passing verification.
+- **Verified scope:** gated worker orchestration, claim/rate-limit/consent/template preflight, explicit retry classification, ambiguous-result dead-letter, fenced provider-result persistence, and rate-ledger retention. Sending is default-disabled; no live Meta credential/account/template or delivery evidence is claimed.
+- CI #775: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46635001528
