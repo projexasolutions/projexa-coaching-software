@@ -1137,3 +1137,22 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Fix:** Override `toString()` to redact token and recipient, omit component contents, and report only a component count. A regression test asserts the token, phone and component payload strings are absent.
 - **Status:** code and regression test committed; CI pending. No dispatch or provider integration is enabled by this change.
 - **Limitation:** redaction of this record does not replace application-wide log review or secure log configuration.
+
+
+## WhatsApp M2b-2c — preflight verified and diagnostics redacted (2026-12-01)
+
+- CI #756 verified preflight/payload construction on commit 63e3462cdb949ff186e4c96562c66bce5c829789: API **223 tests**, static checks, frontend unit tests/build passed.
+- CI #757 verified the PreparedDispatch.toString() redaction change. CI #758 verified its regression test: API **224 tests, 0 failures/errors/skips**; WhatsAppDispatchPreparationServiceTest **7/7**. Static checks, frontend unit tests/build also passed.
+- Generated diagnostic text no longer prints bearer token, recipient phone or component values; it reports a component count. The regression test confirms those sensitive strings are absent.
+- No worker scheduling, tenant rate reservation, provider sending or delivery persistence is enabled/verified.
+- CI #757: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46619647276
+- CI #758: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46619674842
+
+## Homework — whole-module audit and stale submission correction (2026-12-01)
+
+- **Scope reviewed:** Homework list/create/update/delete, batch and teacher validation, tenant-scoped assignment/submission queries, active enrollment/teacher-batch checks, grade upsert and row-lock transactions, V13/V36 schema/permission changes, controller regression tests, frontend API wiring/loading/error/dialog states, and the submission-list request lifecycle.
+- **Backend checklist:** tenant context/predicates; active batch and teacher checks; active student enrollment before grading; tenant-guarded submission upsert; nonnegative score; assignment row lock for update/delete/grade; prevent moving/deleting assignments after submissions exist; homework.manage write permission; test coverage. Source review found no new backend defect in this pass.
+- **Finding — stale submissions and race:** the frontend did not clear previous assignment rows when opening a new submission dialog and did not fence overlapping requests. A slower response for assignment A could overwrite the list after assignment B was selected; a failed B request could also leave A's rows visible under B's title.
+- **Fix:** clear rows/errors on request start; guard response/error/finally updates with a monotonically increasing request ID; invalidate outstanding requests when the dialog closes; expose a Retry action for submission-list failures.
+- **Regression coverage:** new dependency-free helper tests for start-state clearing, failure-state clearing/message extraction and stale-request rejection. Included in the web unit-test script. Fresh CI pending.
+- **Limitations:** source-level audit and CI are the verification path; no local browser, live database or student portal runtime test was performed. The existing submissions route lists active students and their submission/grade state; no file-upload/student submission workflow was verified in this pass.
