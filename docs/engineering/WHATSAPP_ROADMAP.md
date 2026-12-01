@@ -650,3 +650,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Verification limitation:** the fresh-schema migration test was updated to assert V50 and the owner/admin message-management grants. The GitHub combined commit-status endpoint returned no status entries for the latest commit at this checkpoint; CI results therefore remain pending/unverified here.
 - **Source-only structural check:** brace/parenthesis balance and public class/file naming checks passed for the changed Java main sources; brace/parenthesis balance also passed for the changed Java test files. This is not compilation or test execution.
 - **Next:** CI verify the action/cancellation implementation; then wire attendance and payment-confirmation sources only after the source event payloads and tenant-safe recipient resolution are audited. Finance due/overdue reminders require their own scheduler and live outstanding-balance suppression.
+
+
+## M6 recipient resolution — implementation checkpoint (2026-12-01)
+
+- **Status: IN PROGRESS — CI pending.** WhatsApp automation actions now resolve recipient mode \`PAYLOAD_PATH\`, tenant-scoped \`STUDENT_PHONE\`, or \`PRIMARY_GUARDIAN_PHONE\` using the student ID in attendance/payment event payloads. Primary guardian resolution fails closed unless exactly one primary guardian phone is present. Raw phone numbers remain out of outbox events.
+- Added bounded special parameter paths \`student.name\`, \`student.firstName\`, \`student.lastName\`, and \`student.admissionNumber\`; the tenant-scoped active-student lookup supplies these variables when the event payload lacks them. The UI configures recipient mode and student ID path.
+- Added regression tests for primary-guardian/student-phone lookup, missing guardian suppression, tenant predicates, variable resolution and action-config validation. No migration was added.
+- **Next:** CI verify the recipient resolver; then exercise the minimized attendance.absent/late and finance.payment.confirmed payloads in dry-run test rules, without enabling delivery. Finance due/overdue reminders require a separate reliable producer and current-balance suppression.

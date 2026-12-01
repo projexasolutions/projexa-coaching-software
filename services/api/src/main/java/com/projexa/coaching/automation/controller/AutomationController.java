@@ -119,11 +119,17 @@ public class AutomationController {
     }
 
     private void validateWhatsAppTemplateAction(JsonNode config) {
+        JsonNode recipientMode = config.get("recipientMode");
+        String mode = recipientMode == null ? "PAYLOAD_PATH" : recipientMode.isTextual() ? recipientMode.asText() : "";
         JsonNode recipientPath = config.get("recipientPath");
+        JsonNode studentIdPath = config.get("studentIdPath");
+        boolean recipientValid = "PAYLOAD_PATH".equals(mode) ? validPath(recipientPath)
+                : ("STUDENT_PHONE".equals(mode) || "PRIMARY_GUARDIAN_PHONE".equals(mode))
+                    && validPath(studentIdPath == null ? mapper.valueToTree("studentId") : studentIdPath);
         JsonNode templateName = config.get("templateName");
         JsonNode language = config.get("language");
         JsonNode parameters = config.get("parameters");
-        if (!validPath(recipientPath) || templateName == null || !templateName.isTextual()
+        if (!recipientValid || templateName == null || !templateName.isTextual()
                 || !templateName.asText().matches("^[a-z0-9_]{1,128}$")
                 || language == null || !language.isTextual() || !language.asText().matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")
                 || parameters == null || !parameters.isObject() || parameters.size() > 20) {
@@ -132,10 +138,17 @@ public class AutomationController {
         Iterator<Map.Entry<String,JsonNode>> fields = parameters.fields();
         while (fields.hasNext()) {
             Map.Entry<String,JsonNode> field = fields.next();
-            if (!field.getKey().matches("^[a-z][a-z0-9_]{0,63}$") || !validPath(field.getValue())) {
+            if (!field.getKey().matches("^[a-z][a-z0-9_]{0,63}$") || !validWhatsAppParameterPath(field.getValue())) {
                 throw new IllegalArgumentException("WhatsApp template parameter mapping is invalid");
             }
         }
+    }
+
+    private boolean validWhatsAppParameterPath(JsonNode node) {
+        if (!validPath(node)) return false;
+        String path = node.asText();
+        if (!path.startsWith("student.")) return true;
+        return Set.of("student.name","student.firstName","student.lastName","student.admissionNumber").contains(path);
     }
 
     private boolean validPath(JsonNode node) {

@@ -391,8 +391,29 @@ public class AutomationExecutionService {
     private void enqueueWhatsAppTemplate(UUID tenant, Map<String,Object> config, Object payload,
                                         String idempotencyKey) {
         if (whatsappQueue == null) throw new UnsupportedOperationException("WhatsApp queue is not configured for this automation worker");
-        String recipientPath = requiredString(config.get("recipientPath"), "recipientPath");
-        String recipient = scalarString(resolvePath(payload, recipientPath), "recipient");
+        String mode = String.valueOf(config.getOrDefault("recipientMode", "PAYLOAD_PATH"));
+        String studentIdPath = config.get("studentIdPath") == null ? "studentId" : requiredString(config.get("studentIdPath"), "studentIdPath");
+        UUID resolvedStudentId = null;
+        Map<String,Object> studentContext = null;
+        String recipient;
+        if ("PAYLOAD_PATH".equals(mode)) {
+            String recipientPath = requiredString(config.get("recipientPath"), "recipientPath");
+            recipient = scalarString(resolvePath(payload, recipientPath), "recipient");
+        } else if ("STUDENT_PHONE".equals(mode) || "PRIMARY_GUARDIAN_PHONE".equals(mode)) {
+            resolvedStudentId = studentIdFromPayload(payload, studentIdPath);
+            studentContext = activeStudentContext(tenant, resolvedStudentId);
+            if ("STUDENT_PHONE".equals(mode)) {
+                recipient = scalarString(studentContext.get("phone"), "recipient");
+            } else {
+                List<Map<String,Object>> guardians = db.queryForList(
+                    "select p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=? join parents p on p.id=sp.parent_id and p.tenant_id=s.tenant_id where s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null",
+                    tenant, resolvedStudentId);
+                if (guardians.size() != 1) throw new IllegalArgumentException("Exactly one primary guardian phone is required");
+                recipient = scalarString(guardians.get(0).get("phone"), "recipient");
+            }
+        } else {
+            throw new IllegalArgumentException("WhatsApp recipient mode is invalid");
+        }
         if (!recipient.matches("^\\+[1-9][0-9]{7,14}$")) throw new IllegalArgumentException("WhatsApp recipient must be E.164");
         String templateName = requiredString(config.get("templateName"), "templateName");
         String language = requiredString(config.get("language"), "language");
@@ -406,7 +427,8 @@ public class AutomationExecutionService {
                     || !(entry.getValue() instanceof String path)) {
                 throw new IllegalArgumentException("WhatsApp parameter mapping is invalid");
             }
-            parameters.put(key, scalarString(resolvePath(payload, path), "parameter"));
+            Object value = resolveWhatsAppParameter(tenant, payload, path, studentIdPath, resolvedStudentId, studentContext);
+            parameters.put(key, scalarString(value, "parameter"));
         }
         if (!templateName.matches("^[a-z0-9_]{1,128}$")
                 || !language.matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")) {
@@ -414,6 +436,42 @@ public class AutomationExecutionService {
         }
         whatsappQueue.enqueue(tenant, new WhatsAppMessageQueueService.EnqueueRequest(
                 recipient, templateName, language, parameters, idempotencyKey));
+    }
+
+    private UUID studentIdFromPayload(Object payload, String path) {
+        String value = scalarString(resolvePath(payload, path), "student id");
+        try { return UUID.fromString(value); }
+        catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("Student ID mapping is invalid"); }
+    }
+
+    private Map<String,Object> activeStudentContext(UUID tenant, UUID studentId) {
+        try {
+            return db.queryForMap("select first_name,last_name,admission_number,phone from students where id=? and tenant_id=? and status='ACTIVE'",
+                    studentId, tenant);
+        } catch (EmptyResultDataAccessException missingOrInactive) {
+            throw new IllegalArgumentException("Active student was not found for this institute");
+        }
+    }
+
+    private Object resolveWhatsAppParameter(UUID tenant, Object payload, String path, String studentIdPath,
+                                           UUID studentId, Map<String,Object> studentContext) {
+        try { return resolvePath(payload, path); }
+        catch (IllegalArgumentException missingPayloadPath) {
+            if (!Set.of("student.name","student.firstName","student.lastName","student.admissionNumber").contains(path)) {
+                throw missingPayloadPath;
+            }
+            UUID id = studentId == null ? studentIdFromPayload(payload, studentIdPath) : studentId;
+            Map<String,Object> context = studentContext == null ? activeStudentContext(tenant, id) : studentContext;
+            String first = String.valueOf(context.getOrDefault("first_name", ""));
+            String last = String.valueOf(context.getOrDefault("last_name", ""));
+            return switch (path) {
+                case "student.name" -> (first + " " + last).trim();
+                case "student.firstName" -> first;
+                case "student.lastName" -> last;
+                case "student.admissionNumber" -> context.get("admission_number");
+                default -> throw missingPayloadPath;
+            };
+        }
     }
 
     private String requiredString(Object value, String field) {

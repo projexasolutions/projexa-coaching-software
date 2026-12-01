@@ -163,6 +163,81 @@ class AutomationExecutionServiceTest {
     }
 
     @Test
+    void whatsappTemplateActionResolvesPrimaryGuardianAndStudentVariablesWithoutPhoneInEvent() {
+        JdbcTemplate db=mock(JdbcTemplate.class);
+        WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
+        UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID(),studentId=UUID.randomUUID();
+        String config="{\"recipientMode\":\"PRIMARY_GUARDIAN_PHONE\",\"studentIdPath\":\"studentId\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{\"student_name\":\"student.name\",\"amount\":\"amount\"}}";
+        String studentSql="select first_name,last_name,admission_number,phone from students where id=? and tenant_id=? and status='ACTIVE'";
+        String guardianSql="select p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=? join parents p on p.id=sp.parent_id and p.tenant_id=s.tenant_id where s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null";
+        when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("whatsapp.guardian"))).thenReturn(List.of(rule(ruleId,0,0)));
+        when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
+        when(db.queryForList(eq(ACTIONS_SQL),eq(ruleId))).thenReturn(List.of(Map.of("action_type","SEND_WHATSAPP_TEMPLATE","action_config",config)));
+        when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),any(UUID.class))).thenReturn(true);
+        when(db.queryForObject(eq(ACTION_LEDGER_SQL),eq(Integer.class),any(UUID.class),eq(0))).thenReturn(0);
+        when(db.queryForMap(eq(studentSql),any(Object[].class))).thenReturn(Map.of("first_name","Asha","last_name","Pote","admission_number","ADM-1","phone","+919000000001"));
+        when(db.queryForList(eq(guardianSql),any(Object[].class))).thenReturn(List.of(Map.of("phone","+919000000002")));
+        Map<String,Object> payload=Map.of("studentId",studentId.toString(),"amount","125.50","_automationDepth",0);
+
+        service(db,queue).executeEvent(tenant,"whatsapp.guardian","evt-whatsapp-guardian",payload);
+
+        var request=org.mockito.ArgumentCaptor.forClass(WhatsAppMessageQueueService.EnqueueRequest.class);
+        verify(queue).enqueue(eq(tenant),request.capture());
+        assertEquals("+919000000002",request.getValue().recipientE164());
+        assertEquals(Map.of("student_name","Asha Pote","amount","125.50"),request.getValue().parameters());
+        verify(db).queryForMap(eq(studentSql),any(Object[].class));
+        var guardianArgs=org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(db).queryForList(eq(guardianSql),guardianArgs.capture());
+        assertEquals(tenant,guardianArgs.getValue()[0]);
+        assertEquals(studentId,guardianArgs.getValue()[1]);
+        verify(db).update(startsWith("insert into automation_run_actions"),any(Object[].class));
+    }
+
+    @Test
+    void whatsappTemplateActionFailsClosedWhenPrimaryGuardianIsMissing() {
+        JdbcTemplate db=mock(JdbcTemplate.class);
+        WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
+        UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID(),studentId=UUID.randomUUID();
+        String config="{\"recipientMode\":\"PRIMARY_GUARDIAN_PHONE\",\"studentIdPath\":\"studentId\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{}}";
+        String studentSql="select first_name,last_name,admission_number,phone from students where id=? and tenant_id=? and status='ACTIVE'";
+        String guardianSql="select p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=? join parents p on p.id=sp.parent_id and p.tenant_id=s.tenant_id where s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null";
+        when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("whatsapp.guardian"))).thenReturn(List.of(rule(ruleId,0,0)));
+        when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
+        when(db.queryForList(eq(ACTIONS_SQL),eq(ruleId))).thenReturn(List.of(Map.of("action_type","SEND_WHATSAPP_TEMPLATE","action_config",config)));
+        when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),any(UUID.class))).thenReturn(true);
+        when(db.queryForObject(eq(ACTION_LEDGER_SQL),eq(Integer.class),any(UUID.class),eq(0))).thenReturn(0);
+        when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),any(UUID.class))).thenReturn(1);
+        when(db.queryForMap(eq(studentSql),any(Object[].class))).thenReturn(Map.of("first_name","Asha","last_name","Pote","admission_number","ADM-1","phone","+919000000001"));
+        when(db.queryForList(eq(guardianSql),any(Object[].class))).thenReturn(List.of());
+        service(db,queue).executeEvent(tenant,"whatsapp.guardian","evt-whatsapp-guardian-missing",Map.of("studentId",studentId.toString(),"_automationDepth",0));
+        verify(queue,never()).enqueue(any(),any());
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),eq("IllegalArgumentException"),any(UUID.class),any(UUID.class));
+    }
+
+    @Test
+    void whatsappStudentPhoneRecipientUsesTenantScopedActiveStudentLookup() {
+        JdbcTemplate db=mock(JdbcTemplate.class);
+        WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
+        UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID(),studentId=UUID.randomUUID();
+        String config="{\"recipientMode\":\"STUDENT_PHONE\",\"studentIdPath\":\"studentId\",\"templateName\":\"payment_confirmed\",\"language\":\"en\",\"parameters\":{}}";
+        String studentSql="select first_name,last_name,admission_number,phone from students where id=? and tenant_id=? and status='ACTIVE'";
+        when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("whatsapp.student"))).thenReturn(List.of(rule(ruleId,0,0)));
+        when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
+        when(db.queryForList(eq(ACTIONS_SQL),eq(ruleId))).thenReturn(List.of(Map.of("action_type","SEND_WHATSAPP_TEMPLATE","action_config",config)));
+        when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),any(UUID.class))).thenReturn(true);
+        when(db.queryForObject(eq(ACTION_LEDGER_SQL),eq(Integer.class),any(UUID.class),eq(0))).thenReturn(0);
+        when(db.queryForMap(eq(studentSql),any(Object[].class))).thenReturn(Map.of("first_name","Asha","last_name","Pote","admission_number","ADM-1","phone","+919000000001"));
+        service(db,queue).executeEvent(tenant,"whatsapp.student","evt-whatsapp-student",Map.of("studentId",studentId.toString(),"_automationDepth",0));
+        var request=org.mockito.ArgumentCaptor.forClass(WhatsAppMessageQueueService.EnqueueRequest.class);
+        verify(queue).enqueue(eq(tenant),request.capture());
+        assertEquals("+919000000001",request.getValue().recipientE164());
+        verify(db).queryForMap(eq(studentSql),any(Object[].class));
+    }
+
+    @Test
     void disabledLegacyWhatsAppActionFailsTerminally() {
         JdbcTemplate db=mock(JdbcTemplate.class); UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("whatsapp.trigger"))).thenReturn(List.of(rule(ruleId,0,0)));

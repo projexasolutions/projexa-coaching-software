@@ -134,6 +134,29 @@ class AutomationControllerTest {
     }
 
     @Test
+    void whatsappGuardianRecipientConfigurationIsAccepted() {
+        when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+        var request=new AutomationController.CreateRule("Guardian rule","attendance.absent",0,3,List.of(),
+            List.of(new AutomationController.Action("SEND_WHATSAPP_TEMPLATE",
+                "{\"recipientMode\":\"PRIMARY_GUARDIAN_PHONE\",\"studentIdPath\":\"studentId\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{\"student_name\":\"student.name\"}}")));
+        controller.create(request);
+        verify(db,times(2)).update(anyString(),any(Object[].class));
+    }
+
+    @Test
+    void invalidWhatsAppRecipientModeOrStudentIdPathIsRejectedBeforeAnyInsert() {
+        assertThrows(IllegalArgumentException.class,()->controller.create(new AutomationController.CreateRule(
+            "Invalid rule","attendance.absent",0,1,List.of(),
+            List.of(new AutomationController.Action("SEND_WHATSAPP_TEMPLATE",
+                "{\"recipientMode\":\"UNSUPPORTED\",\"recipientPath\":\"phone\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{}}")))));
+        assertThrows(IllegalArgumentException.class,()->controller.create(new AutomationController.CreateRule(
+            "Invalid rule","attendance.absent",0,1,List.of(),
+            List.of(new AutomationController.Action("SEND_WHATSAPP_TEMPLATE",
+                "{\"recipientMode\":\"PRIMARY_GUARDIAN_PHONE\",\"studentIdPath\":\"missing.path.too.deep.field.value.extra\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{}}")))));
+        verify(db,never()).update(anyString(),any(Object[].class));
+    }
+
+    @Test
     void invalidOperatorIsRejectedBeforeAnyInsert() {
         assertThrows(IllegalArgumentException.class, () -> controller.create(new AutomationController.CreateRule(
                 "Invalid rule", "test.event", 0, 1,
