@@ -3,6 +3,7 @@ package com.projexa.coaching.automation.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.projexa.coaching.automation.domain.AutomationEnums;
 import com.projexa.coaching.whatsapp.WhatsAppMessageQueueService;
+import com.projexa.coaching.finance.reminders.FinanceInvoiceReminderQueueGuard;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -340,6 +341,7 @@ public class AutomationExecutionService {
         String title = String.valueOf(config.getOrDefault("title", "Automation"));
         String body = String.valueOf(config.getOrDefault("body", String.valueOf(payload)));
         if (type.equals("SEND_WHATSAPP_TEMPLATE")) {
+            FinanceInvoiceReminderQueueGuard.assertQueueAllowed(payload);
             enqueueWhatsAppTemplate(tenant, config, payload, idempotencyKey);
             return;
         }

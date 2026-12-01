@@ -681,3 +681,9 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Verification:** CI #804 passed static checks, API **261/261**, frontend unit tests and production build. The fresh-PostgreSQL migration test verified V51 and the reminder ledger/index/constraint. This milestone does not implement queued-message invoice metadata or dispatch-time balance revalidation.
 - **Next milestone (M7b):** link queued reminder messages to the invoice and revalidate invoice status, outstanding balance, reminder date and mapped balance variables at final provider preflight. Live sending remains default-disabled.
 
+
+
+## M7 dispatch safety guard (2026-12-01)
+
+- Finance DUE/OVERDUE reminder payloads are fail-closed in the Automation Engine: the WhatsApp action cannot queue them until M7b invoice-linked dispatch-time balance/date revalidation is implemented.
+- This prevents snapshot-balance reminder delivery even if the worker send gate is manually enabled. CI verification pending.

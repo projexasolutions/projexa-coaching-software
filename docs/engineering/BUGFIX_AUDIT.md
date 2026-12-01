@@ -1280,3 +1280,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Not verified/implemented:** queue linkage to invoice ID, dispatch-time live-balance/date revalidation, WhatsApp delivery, live Meta credentials or approved templates.
 - CI run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46669587917
 
+
+
+## Finance reminder dispatch safety guard (2026-12-01)
+
+- Added a fail-closed Automation Engine guard: WhatsApp template actions triggered by DUE/OVERDUE reminder payloads cannot enqueue messages until invoice-linked dispatch-time balance/date revalidation is implemented.
+- The action fails permanently without queue insertion, preventing a snapshot-balance reminder from being sent if the worker gate is enabled prematurely. Other WhatsApp automation event types remain unchanged.
+- Regression test verifies the finance reminder action fails before queueing and does not record action completion.
+- CI pending for this guard.

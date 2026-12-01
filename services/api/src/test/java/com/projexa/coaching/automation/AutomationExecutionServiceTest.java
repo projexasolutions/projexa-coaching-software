@@ -424,4 +424,29 @@ class AutomationExecutionServiceTest {
         service(db).executeEvent(tenant,"user.trigger","evt-user",Map.of("_automationDepth",0));
         verify(db).queryForObject(contains("users where id=? and tenant_id=? and status='ACTIVE'"),eq(Integer.class),any(UUID.class),eq(tenant));
     }
+
+    @Test
+    void financeReminderEventsFailClosedBeforeWhatsAppQueueingUntilBalancePreflightExists() {
+        JdbcTemplate db=mock(JdbcTemplate.class);
+        WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
+        UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID();
+        String config="{\\"recipientMode\\":\\"PAYLOAD_PATH\\",\\"recipientPath\\":\\"contact.phone\\",\\"templateName\\":\\"fee_reminder\\",\\"language\\":\\"en\\",\\"parameters\\":{\\"balance\\":\\"remainingBalance\\"}}";
+        when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("finance.invoice.reminder_overdue"))).thenReturn(List.of(rule(ruleId,0,0)));
+        when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
+        when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
+        when(db.queryForList(eq(ACTIONS_SQL),eq(ruleId))).thenReturn(List.of(Map.of("action_type","SEND_WHATSAPP_TEMPLATE","action_config",config)));
+        when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),any(UUID.class))).thenReturn(true);
+        when(db.queryForObject(eq(ACTION_LEDGER_SQL),eq(Integer.class),any(UUID.class),eq(0))).thenReturn(0);
+        when(db.queryForObject(eq("select attempt_count from automation_runs where id=?"),eq(Integer.class),any(UUID.class))).thenReturn(1);
+        Map<String,Object> payload=Map.of("reminderKind","OVERDUE","invoiceId",UUID.randomUUID().toString(),
+                "remainingBalance","375.00","contact",Map.of("phone","+919876543210"),"_automationDepth",0);
+
+        service(db,queue).executeEvent(tenant,"finance.invoice.reminder_overdue","evt-finance-reminder",payload);
+
+        verify(queue,never()).enqueue(any(),any());
+        verify(db).update(startsWith("update automation_runs set status='FAILED'"),
+                eq("UnsupportedOperationException"),any(UUID.class),any(UUID.class));
+        verify(db,never()).update(startsWith("insert into automation_run_actions"),any(Object[].class));
+    }
+
 }
