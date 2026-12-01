@@ -705,3 +705,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Status:** code pushed; fresh CI verification pending. Finance reminders remain fail-closed in the Automation Engine; this milestone does not yet link rule payloads to queue records or revalidate live invoice balances at provider preflight.
 - **Next:** wire event payload metadata into queue actions, then implement live invoice status/balance/date validation and refresh reserved template variables before policy evaluation and provider payload construction. Keep the dispatch gate disabled until that work is verified.
 
+
+
+## M7b-1 CI #824 fixture correction (2026-12-01)
+
+- CI #824 static checks and frontend tests/build passed; API compilation failed in a test fixture because `Map.of` was used with more than ten key/value pairs.
+- Replaced the fixture with explicit `LinkedHashMap` population in commit `285a93bd9454d1d157c3647b1a1ff49fe3e41aa0`. No production code or assertions were weakened.
+- Fresh CI verification pending. M7b remains incomplete: event-to-queue invoice metadata wiring and dispatch-time live invoice/balance/date checks are not yet implemented. The finance reminder queue guard stays active and provider sending remains disabled.
