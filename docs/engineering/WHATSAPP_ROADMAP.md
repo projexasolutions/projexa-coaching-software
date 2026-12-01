@@ -324,3 +324,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 - CI #658 failed during API test compilation because one mapping test still called the old helper signature. The remaining call was corrected to the new fixed-overload stub helper.
 - **Commit:** `f7e8f0735500cd5a50ed7f88ff1e1ab14edd77c1`. Verification is pending; M3d remains unverified and outbound sending remains disabled.
+
+
+## M3d CI #664 — JDBC stub mismatch follow-up (2026-12-01)
+
+- CI #664 failed one API test: `WhatsAppTemplateServiceTest.persistsValidatedComponentSlotMappings` reached the tenant-scoped not-found guard because the test stub for the fixed `queryForList(String,Object[],int[])` overload still did not match in the CI mock invocation. Fresh V47 migration validation and the other 192 API tests passed; static and web jobs passed.
+- **Conservative correction:** mapping lookup returns to the simpler `queryForList(String,Object...)` binding form with tenant/template UUIDs. The test helper now stubs that varargs-array overload, and the positive test captures/asserts the exact UUID array plus tenant predicate. The update predicate remains tenant/template scoped. No schema or data changes.
+- **Verification:** pending CI on this correction. M3d remains unverified until the API test and complete workflow pass; M2b dispatch remains gated and sending disabled.
