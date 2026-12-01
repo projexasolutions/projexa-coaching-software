@@ -1052,3 +1052,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - The provider method is still not wired into the queue worker. No live sending, provider account, delivery, credential or idempotency verification is claimed.
 - **Next milestone:** M2b-2b durable worker — claim fencing, dispatch-time policy/settings/consent/mapping revalidation, component payload builder, rate-limit reservation, guarded persistence, retry/dead-letter/recovery tests. Keep the sending gate disabled until that milestone is verified.
 - CI #46575902795: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46575902795
+
+
+## Reports module — full audit and regression correction (2026-12-01)
+
+- **Whole-module coverage:** dashboard/attendance report routes and SQL; tenant-context scoping; method-level report/dashboard permissions; underlying students, invoices, leads, attendance records and attendance-session schema/indexes; frontend request wiring, loading/error/empty states and retry. The module has no dedicated service/repository layer or report-specific migration; report queries reside in `ReportsController`.
+- **Finding — attendance metrics inconsistent with the attendance engine:** the per-student report counted every attendance-record row, including unmarked/open-session records, and excluded `LATE` from the numerator. The batch attendance summary treats `LATE` as attended. The report query now counts only marked attendance in closed sessions and treats `PRESENT` plus `LATE` as attended, keeping the rate denominator to marked statuses (PRESENT, ABSENT, LATE, LEAVE).
+- **Finding — coupled frontend requests and missing retry/empty/loading states:** the dashboard and attendance calls were coupled by `Promise.all`; a failure in either hid both reports, and neither had a retry/empty/loading state. The page now loads independently, scopes errors and retry per report, clears stale data on retry, and presents a closed-session empty state.
+- **Regression tests:** added `ReportsControllerTest` to verify tenant-scoped closed-session query semantics and permission annotations; added dependency-free web state reducer tests for independent loading, success, failure, stale clearing, response-envelope handling and safe fallbacks. The web unit-test script includes the reports tests.
+- **Verification:** CI for this commit is pending. No local browser or production database was exercised. The report remains all-time (closed sessions); date-range filtering and export are not implemented.
+- **Limitations:** source-level SQL and unit verification cannot establish live tenant-data behavior or browser accessibility. No migration was added.

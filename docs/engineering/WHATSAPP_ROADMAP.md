@@ -496,3 +496,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Verified scope:** bounded HTTPS POST method, request validation, success message-ID confirmation, 429/5xx explicit-response retry classification and ambiguous transport handling. It is not wired into the durable worker and does not enable outbound sending.
 - Next: M2b-2b durable queue worker and its fencing, dispatch-time revalidation, component mapping, rate-limit reservation, status persistence and retry/dead-letter/recovery tests.
 - CI: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46575902795
+
+
+## Reports audit checkpoint — 2026-12-01
+
+- Reports audit identified and corrected the attendance denominator/numerator inconsistency at source level: the report now uses marked records from closed sessions and treats late as attended, matching the attendance summary semantics.
+- Frontend dashboard/attendance report loads, errors, retries and empty states are now independent. API and web regression tests are added; CI is pending.
+- This checkpoint does **not** advance M2b-2 worker implementation. Durable queue claiming, dispatch-time policy checks, mapped payload construction, tenant rate-limit reservation, fenced persistence and safe retry/dead-letter recovery remain the next WhatsApp milestone.
