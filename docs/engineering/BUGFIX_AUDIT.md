@@ -1007,3 +1007,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 - Communication module closes with CI #738 verification.
 - Next WhatsApp implementation milestone is M2b-2 durable dispatch worker; no worker or live sending is implemented yet. Continue only after source-level review of queue/schema/provider/settings/consent paths and preserve the disabled-send gate until tests verify claim fencing, dispatch-time consent/configuration/mapping revalidation, retry and ambiguous-outcome handling.
+
+
+## Support — scoped error/retry audit (2026-12-01)
+
+- **Source review:** `SupportController` list/create/status routes, tenant context and creator scoping, `support.manage` list/status authorization, ticket status transition lock, V3 ticket/ticket-message schema, V4 tenant/status index and V8 permission catalog; the controller suite contains 8 regression tests.
+- **Frontend finding:** a single page error state was shared by list loading and ticket creation. The page-level Retry action always reloaded the list, so it could silently clear a failed ticket-create message without retrying the create request. List loads also retained old ticket rows in state while the request was pending/failed.
+- **Correction:** list loading/failure helpers now clear rows and isolate list errors. Create errors are displayed inside the still-open dialog and remain separate from list retry; no automatic or ambiguous create retry was added because the create endpoint does not expose an idempotency contract.
+- **Regression coverage:** dependency-free Node tests verify list-start clearing, failure clearing/fallback and create-error extraction. The web unit-test script includes the new tests.
+- **Verification:** code and docs committed; CI verification pending. No local browser or live PostgreSQL test was performed in this remote-only cycle.
+- **Limitations:** ticket-message table is present but no conversation/message API/UI was verified; no ticket-create idempotency contract was verified, so ambiguous client retries can still create duplicates. The support controller is source-reviewed, not runtime-tested here.

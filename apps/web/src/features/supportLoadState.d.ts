@@ -1,0 +1,13 @@
+export interface SupportListStartState {
+  items: [];
+  loading: true;
+  error: '';
+}
+export interface SupportListFailureState {
+  items: [];
+  loading: false;
+  error: string;
+}
+export function createSupportListStartState(): SupportListStartState;
+export function createSupportListFailure(error: unknown): SupportListFailureState;
+export function createSupportCreateFailure(error: unknown): string;
