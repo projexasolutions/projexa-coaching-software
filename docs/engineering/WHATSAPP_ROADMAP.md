@@ -447,3 +447,21 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Regression tests cover incomplete mappings and repeated slot-to-logical-variable reuse, alongside approval, consent and tenant checks.
 - **Verification:** CI #734 passed static checks, web unit tests/build, and 207 API tests (0 failures/errors); the policy guard regression suite passed 7/7.
 - **Status:** Policy-mapping guard is verified. Queue claiming/provider send is not implemented; M2b-2 remains in progress and outbound sending remains disabled.
+
+
+## M2b-2 policy guard — verified (2026-12-01)
+
+- The dispatch-policy scaffold now validates stored component-slot mappings and logical-variable sets before returning `ELIGIBLE`, including repeated-slot reuse and fail-closed incomplete/corrupt mappings.
+- CI #734 verified static checks, web unit/build and 207 API tests; `WhatsAppDispatchPolicyServiceTest` 7/7.
+- **Verified scope:** policy eligibility guard only. Durable queue claiming, provider template sending, delivery persistence, retry/backoff, rate limiting, cancellation and dead-letter worker remain unimplemented. Sending remains disabled.
+
+## Communication audit — verified in CI #738 (2026-12-01)
+
+- DIRECT conversation participant cardinality guard and stale list/error/retry-state correction verified by CI #738.
+- API Maven tests, static/migration checks, web unit tests and frontend build passed.
+- CI #738: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46570639794
+
+## Next milestone: M2b-2 durable dispatch worker
+
+- Implement claim-token fenced `SKIP LOCKED` claiming, dispatch-time settings/consent/approved-template/mapping checks, provider payload construction, per-tenant rate-limit reservation, guarded persistence, bounded retry/backoff for explicit retryable responses, dead-letter/manual-review for ambiguous transport outcomes and recovery tests.
+- Meta provider idempotency remains unproven; do not blindly retry ambiguous sends or enable live dispatch before verification.
