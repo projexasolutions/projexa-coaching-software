@@ -52,6 +52,8 @@ public class ExamEngineController {
     if(!"IN_PROGRESS".equals(attempt.get("status"))) return ResponseEntity.badRequest().body(Map.of("code","ATTEMPT_CLOSED","message","Attempt is already submitted"));
     UUID studentId=(UUID)attempt.get("student_id"); access.requireOwnStudent(tenant, studentId, auth); UUID examId=(UUID)attempt.get("exam_id");
     Map<String,Object> examRow=exam(examId,tenant);
+    if(!Set.of("SCHEDULED","LIVE").contains(String.valueOf(examRow.get("status"))))
+      throw new IllegalArgumentException("Exam is no longer open for submission");
     LocalDateTime submitNow=LocalDateTime.now();
     if(examRow.get("ends_at")!=null && submitNow.isAfter(timestamp(examRow.get("ends_at")))) throw new IllegalArgumentException("Exam has ended; the attempt can no longer be submitted");
     double total=0;
