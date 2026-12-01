@@ -853,3 +853,10 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Regression tests:** empty action set rejected without update; populated rule activates with tenant predicate; deactivation remains allowed; missing tenant rule does not update.
 - **Verification:** source review complete; CI pending. No live RabbitMQ, concurrent-worker or browser test was performed.
 - **Limitations:** the frontend still only creates drafts and toggles activation; full condition/action visual builder, preview/activation validation UX, and `SEND_WHATSAPP_TEMPLATE` action are not implemented. Legacy `SEND_WHATSAPP` remains fail-closed. Worker/event delivery is source-reviewed only.
+
+
+## Finance regression-test compile correction — CI #674–#676 (2026-12-01)
+
+- CI #674–#676 failed at test compilation because the new duplicate-invoice regression used `ArgumentCaptor` without importing it. The production duplicate-number guard was not reached in those runs.
+- Added the missing Mockito `ArgumentCaptor` import. No product code or schema change in this correction.
+- **Verification:** pending the next CI run; the Finance duplicate-number regression and M3d mapping query still require green API verification.
