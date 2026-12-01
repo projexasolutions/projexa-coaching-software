@@ -5,7 +5,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
-import java.sql.Types;
 import java.time.Instant;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -46,7 +45,7 @@ public class WhatsAppTemplateService {
         List<Map<String,Object>> rows=db.queryForList("""
             select expected_variable_count,components_json::text as components_json
             from whatsapp_templates where tenant_id=? and id=?
-            """,new Object[]{tenantId,templateId},new int[]{Types.OTHER,Types.OTHER});
+            """,tenantId,templateId);
         if(rows.isEmpty())throw new IllegalArgumentException("Template was not found for this tenant.");
         Map<String,Object> row=rows.get(0);
         String components=row.get("components_json")==null?null:String.valueOf(row.get("components_json"));
