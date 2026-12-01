@@ -1069,3 +1069,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #747 failed during test compilation: the Reports permission-contract regression method used `Class.getMethod(...)` but did not declare/catch `NoSuchMethodException`. The production report SQL and frontend unit/build jobs were not implicated; web and static jobs passed.
 - Added `throws Exception` to that test method only. The test assertions and source implementation are unchanged.
 - Correction commit: `be9ec06797cc999c37c35d563d152720a9eedcf2`. Fresh API CI verification is pending; Reports remains unverified until the full run passes.
+
+
+## Reports — verified by CI #748 (2026-12-01)
+
+- The Reports attendance-query correction and independent dashboard/attendance load-state regressions were verified on commit `be9ec06797cc999c37c35d563d152720a9eedcf2` by CI run #748 (`46594411087`).
+- **API:** fresh PostgreSQL 17 service; all 48 migrations validated/applied on the fresh CI database; Maven suite **214 tests, 0 failures/errors**.
+- **Web:** unit tests and production build passed. **Static/migration checks:** passed.
+- CI #748: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46594411087
+- CI #750 verified the follow-up documentation commit `152ebc45ab7bf00b77099c3e6330a0c80b5aa4c0` (static, API, web unit and build jobs all successful): https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46594434334
+- **Status:** Reports audit fix is verified. Remaining product limitations are date-range filtering/export and live-browser accessibility verification.

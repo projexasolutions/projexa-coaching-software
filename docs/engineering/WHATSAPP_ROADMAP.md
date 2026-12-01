@@ -509,3 +509,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 
 - Reports CI #747 failed at compile-time in the reflection-based permission annotation test because it did not declare `NoSuchMethodException`. The test method now declares `throws Exception`; no assertions or production code were weakened or changed for this correction.
 - Correction commit `be9ec06797cc999c37c35d563d152720a9eedcf2`; fresh CI verification is pending. Reports remains unverified until all CI jobs pass.
+
+
+## Reports verified — CI #748 (2026-12-01)
+
+- Reports module regression fix is verified in CI #748: static checks, API 214/214, frontend unit tests and build passed.
+- Reports is closed for this audit checkpoint; no migration was added. CI #750 also verified the follow-up documentation commit.
+- **Next milestone:** M2b-2b durable dispatch worker. The queue claim/fencing, dispatch-time policy revalidation, mapped component construction, tenant rate reservation, guarded persistence, retry/backoff and ambiguous-send dead-letter behavior are not yet implemented. Keep the global send gate off until verified.
