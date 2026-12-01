@@ -954,3 +954,11 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **CI status:** CI #727 static/web passed and the queue tests passed, but the API job failed because the fresh-migration smoke test still expected schema version 47. Commit `92104d15` updates it to 48 and asserts the recipient-protection columns/constraint; CI #728 is queued. This submilestone is not yet marked verified.
 - **Privacy limitation:** pre-existing queue records retain plaintext recipients until an explicitly approved migration strategy is developed; no backfill or deletion was performed. New outbound sending is still disabled and the dispatch worker is not yet implemented.
 - **Next:** verify V48 on fresh PostgreSQL, then implement M2b-2 claim-token worker, dispatch-time policy checks, provider send API, retries/dead-letter and ambiguous-timeout handling.
+
+
+## M2b-1 recipient-protection verification — CI #728 (2026-12-01)
+
+- CI #728 passed static checks, frontend unit/build and fresh PostgreSQL API/migration suite: **205 API tests, 0 failures/errors**. V48 applied successfully on the fresh database and the migration smoke test verified recipient_hash, recipient_ciphertext and the protection constraint.
+- `WhatsAppMessageQueueServiceTest` 6/6 passed; `PhaseOnePostgresMigrationTest` 1/1 passed; the full API suite passed. M2b-1 is **verified**.
+- CI #728: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46564047722
+- M2b-2 durable dispatch worker remains not started; new messages are protected, but legacy recipient plaintext is retained and no outbound sending is enabled.
