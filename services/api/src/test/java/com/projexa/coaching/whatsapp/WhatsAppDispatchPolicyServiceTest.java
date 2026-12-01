@@ -18,7 +18,10 @@ class WhatsAppDispatchPolicyServiceTest {
     private final WhatsAppCredentialCipher cipher=new WhatsAppCredentialCipher(Base64.getEncoder().encodeToString(new byte[32]));
     private final WhatsAppDispatchPolicyService service=new WhatsAppDispatchPolicyService(db,cipher,new ObjectMapper());
 
-    private Map<String,Object> settings(){return Map.of("enabled",true,"connection_status","CONNECTED");}
+    private Map<String,Object> settings(){return settings("ACTIVE");}
+    private Map<String,Object> settings(String tenantStatus){
+        return Map.of("enabled",true,"connection_status","CONNECTED","tenant_status",tenantStatus);
+    }
     private Map<String,Object> template(String status,int count){
         Map<String,String> mapping=new LinkedHashMap<>();
         for(int i=1;i<=count;i++)mapping.put("BODY_"+i,i==1?"name":"field"+i);
@@ -34,6 +37,12 @@ class WhatsAppDispatchPolicyServiceTest {
     private String placeholders(int count){StringBuilder out=new StringBuilder();for(int i=1;i<=count;i++){if(i>1)out.append(' ');out.append("{{").append(i).append("}}");}return out.toString();}
     private Map<String,Object> consent(String status){Map<String,Object> row=new HashMap<>();row.put("consent_status",status);row.put("consented_at","2026-11-30T00:00:00Z");row.put("revoked_at",null);return row;}
 
+    @Test void inactiveTenantIsDeniedBeforeTemplateOrConsentLookup(){
+        when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(settings("SUSPENDED")));
+        var decision=service.evaluate(tenant,"+919876543210","fee_reminder","en",Map.of("name","Asha"));
+        assertFalse(decision.allowed());assertEquals("TENANT_INACTIVE",decision.reasonCode());
+        verify(db,times(1)).queryForList(anyString(),any(Object[].class));
+    }
     @Test void eligibleRequiresConnectedSettingsApprovedTemplateCompleteMappingAndConsent(){
         when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(settings()))
             .thenReturn(List.of(template("APPROVED",1))).thenReturn(List.of(consent("CONSENTED")));
