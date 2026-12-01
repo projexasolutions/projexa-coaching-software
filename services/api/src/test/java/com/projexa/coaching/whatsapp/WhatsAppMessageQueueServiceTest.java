@@ -20,10 +20,21 @@ class WhatsAppMessageQueueServiceTest {
     private final WhatsAppCredentialCipher cipher = new WhatsAppCredentialCipher(Base64.getEncoder().encodeToString(new byte[32]));
     private final WhatsAppMessageQueueService service = new WhatsAppMessageQueueService(db, new ObjectMapper(), cipher);
 
-    private Map<String,Object> existing(UUID id, String recipient, String template, String language,
+    private Map<String,Object> existingProtected(UUID id, String recipient, String template, String language,
                                        String digest, String status) {
-        return Map.of("id", id, "recipient_e164", recipient, "template_name", template,
-            "template_language", language, "parameters_digest", digest, "status", status);
+        Map<String,Object> row=new HashMap<>();
+        row.put("id",id);row.put("recipient_e164",null);row.put("recipient_hash",cipher.fingerprint(tenant,recipient));
+        row.put("recipient_ciphertext",cipher.encrypt(tenant,recipient));row.put("template_name",template);
+        row.put("template_language",language);row.put("parameters_digest",digest);row.put("status",status);
+        return row;
+    }
+    private Map<String,Object> existingLegacy(UUID id, String recipient, String template, String language,
+                                       String digest, String status) {
+        Map<String,Object> row=new HashMap<>();
+        row.put("id",id);row.put("recipient_e164",recipient);row.put("recipient_hash",null);
+        row.put("recipient_ciphertext",null);row.put("template_name",template);row.put("template_language",language);
+        row.put("parameters_digest",digest);row.put("status",status);
+        return row;
     }
 
     private void readyWithExisting(Map<String,Object> row) {
@@ -44,7 +55,7 @@ class WhatsAppMessageQueueServiceTest {
     void insertsTenantScopedMessageAndEncryptsParameterPayload() throws Exception {
         UUID id = UUID.randomUUID();
         String json = "{\"name\":\"Asha\"}";
-        readyWithExisting(existing(id, "+919876543210", "fee_reminder", "en", digest(json), "PENDING_POLICY"));
+        readyWithExisting(existingProtected(id, "+919876543210", "fee_reminder", "en", digest(json), "PENDING_POLICY"));
         when(db.update(anyString(), any(Object[].class))).thenReturn(1);
 
         var result = service.enqueue(tenant, request(Map.of("name", "Asha")));
@@ -54,9 +65,13 @@ class WhatsAppMessageQueueServiceTest {
         assertFalse(result.idempotent());
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
         verify(db).update(anyString(), args.capture());
-        assertNotEquals(json, args.getValue()[4]);
-        assertEquals(json, cipher.decrypt(tenant, String.valueOf(args.getValue()[4])));
-        assertEquals(digest(json), args.getValue()[5]);
+        assertTrue(sql.capture().contains("values(?,null,?"));
+        assertEquals(cipher.fingerprint(tenant,"+919876543210"),args.getValue()[1]);
+        assertEquals("+919876543210",cipher.decrypt(tenant,String.valueOf(args.getValue()[2])));
+        assertNotEquals(json,args.getValue()[5]);
+        assertEquals(json,cipher.decrypt(tenant,String.valueOf(args.getValue()[5])));
+        assertEquals(digest(json),args.getValue()[6]);
+        assertEquals("idem-key-001",args.getValue()[7]);
     }
 
     @Test
@@ -70,6 +85,16 @@ class WhatsAppMessageQueueServiceTest {
         assertEquals(id, result.messageId());
         assertTrue(result.idempotent());
         assertEquals("PENDING_POLICY", result.status());
+    }
+
+    @Test
+    void legacyPlaintextRecipientRecordRemainsIdempotent() throws Exception {
+        UUID id=UUID.randomUUID();
+        readyWithExisting(existingLegacy(id,"+919876543210","fee_reminder","en",digest("{\\\"name\\\":\\\"Asha\\\"}"),"PENDING_POLICY"));
+        when(db.update(anyString(),any(Object[].class))).thenReturn(0);
+        var result=service.enqueue(tenant,request(Map.of("name","Asha")));
+        assertEquals(id,result.messageId());
+        assertTrue(result.idempotent());
     }
 
     @Test
