@@ -891,3 +891,15 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification evidence:** CI #683 reported AdmissionsControllerTest **9/9 passed** (same run was overall API-red only on the unrelated WhatsApp mock mapping test). This is mocked controller coverage, not a live cross-tenant/concurrency test.
 - **Finding status:** no new reproducible defect identified in this source pass. The frontend currently displays next-follow-up metadata but does not provide follow-up/activity creation/completion/detail UX; tracked as a scope gap, not classified as a defect.
 - **WhatsApp integration limitation:** no transactional Admissions domain/outbox events for lead creation, stage change, follow-up scheduling/completion or conversion were verified. No CRM WhatsApp trigger was added; event wiring remains deferred until the outbound foundation is stable.
+
+
+## Timetable — whole-module source audit and stale-filter correction (2026-12-01)
+
+- **Reviewed together:** timetable list/week/resources/create/update/delete routes; tenant predicates and resource joins; batch/year/class/stream/subject/teacher/classroom validation; overlapping batch/teacher/room conflict queries; advisory resource-lock ordering; transaction/row-lock behavior; V11 index/check constraints; controller tests; TimetablePage filtering, request fencing, loading/error/empty states and CRUD dialog behavior.
+- **Finding — stale filtered timetable after request failure:** after changing batch/day filters, a failed list/resources request set the error banner but retained the previous entries. Once loading ended, the old schedule could be rendered under the new filters, misleading the user about the selected batch/day.
+- **Fix:** the current-request catch now uses `createTimetableLoadFailure` to clear entries and expose the API error/fallback. The sequence guard remains so stale requests cannot clear or overwrite the current request's state.
+- **Regression coverage:** added `timetableLoadState.test.js` for clearing rows and error/fallback behavior; added a declaration file and included the test in the web `test:unit` script.
+- **Commits:** helper `cd012ccd`; type declaration `fe25f2b8`; tests `3509a3af`; page correction `835e9429`; test script `d0394a57`.
+- **Verification:** source correction and test wiring are committed; local clone/build could not run because this environment cannot resolve `github.com`. Fresh CI verification is pending. This is not a claimed test pass.
+- **Limitations:** controller tests are mock-based; no controlled multi-worker PostgreSQL schedule-conflict test or live browser test was run. Timetable create/update/delete do not publish a transactional timetable-change outbox event in the reviewed controller; M7 timetable/class-change WhatsApp wiring remains deferred until outbound dispatch is stable.
+- **Next:** verify CI; then add controlled PostgreSQL overlap/concurrency tests for batch, teacher and classroom locking, and audit timetable event publication before considering change-alert automation.
