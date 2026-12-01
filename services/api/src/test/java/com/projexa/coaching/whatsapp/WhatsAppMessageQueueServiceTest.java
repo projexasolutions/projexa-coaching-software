@@ -52,7 +52,7 @@ class WhatsAppMessageQueueServiceTest {
     }
 
     @Test
-    void insertsTenantScopedMessageAndEncryptsParameterPayload() throws Exception {
+    void insertsTenantScopedMessageAndEncryptsRecipientAndParameterPayloads() throws Exception {
         UUID id = UUID.randomUUID();
         String json = "{\"name\":\"Asha\"}";
         readyWithExisting(existingProtected(id, "+919876543210", "fee_reminder", "en", digest(json), "PENDING_POLICY"));
@@ -63,9 +63,10 @@ class WhatsAppMessageQueueServiceTest {
         assertEquals(id, result.messageId());
         assertEquals("PENDING_POLICY", result.status());
         assertFalse(result.idempotent());
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(db).update(anyString(), args.capture());
-        assertTrue(sql.capture().contains("values(?,null,?"));
+        verify(db).update(sql.capture(), args.capture());
+        assertTrue(sql.getValue().contains("values(?,null,?"));
         assertEquals(cipher.fingerprint(tenant,"+919876543210"),args.getValue()[1]);
         assertEquals("+919876543210",cipher.decrypt(tenant,String.valueOf(args.getValue()[2])));
         assertNotEquals(json,args.getValue()[5]);
@@ -75,9 +76,9 @@ class WhatsAppMessageQueueServiceTest {
     }
 
     @Test
-    void sameIdempotencyKeyAndPayloadReturnsExistingRecord() throws Exception {
+    void sameIdempotencyKeyAndPayloadReturnsExistingProtectedRecord() throws Exception {
         UUID id = UUID.randomUUID();
-        readyWithExisting(existing(id, "+919876543210", "fee_reminder", "en", digest("{\"name\":\"Asha\"}"), "PENDING_POLICY"));
+        readyWithExisting(existingProtected(id, "+919876543210", "fee_reminder", "en", digest("{\"name\":\"Asha\"}"), "PENDING_POLICY"));
         when(db.update(anyString(), any(Object[].class))).thenReturn(0);
 
         var result = service.enqueue(tenant, request(Map.of("name", "Asha")));
@@ -90,7 +91,7 @@ class WhatsAppMessageQueueServiceTest {
     @Test
     void legacyPlaintextRecipientRecordRemainsIdempotent() throws Exception {
         UUID id=UUID.randomUUID();
-        readyWithExisting(existingLegacy(id,"+919876543210","fee_reminder","en",digest("{\\\"name\\\":\\\"Asha\\\"}"),"PENDING_POLICY"));
+        readyWithExisting(existingLegacy(id,"+919876543210","fee_reminder","en",digest("{\"name\":\"Asha\"}"),"PENDING_POLICY"));
         when(db.update(anyString(),any(Object[].class))).thenReturn(0);
         var result=service.enqueue(tenant,request(Map.of("name","Asha")));
         assertEquals(id,result.messageId());
@@ -99,7 +100,7 @@ class WhatsAppMessageQueueServiceTest {
 
     @Test
     void reusedIdempotencyKeyWithDifferentPayloadIsRejected() throws Exception {
-        readyWithExisting(existing(UUID.randomUUID(), "+919876543210", "fee_reminder", "en", digest("{\"name\":\"Old\"}"), "PENDING_POLICY"));
+        readyWithExisting(existingProtected(UUID.randomUUID(), "+919876543210", "fee_reminder", "en", digest("{\"name\":\"Old\"}"), "PENDING_POLICY"));
         when(db.update(anyString(), any(Object[].class))).thenReturn(0);
 
         assertThrows(IllegalArgumentException.class, () -> service.enqueue(tenant, request(Map.of("name", "New"))));
