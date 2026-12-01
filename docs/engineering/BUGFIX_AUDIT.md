@@ -1332,3 +1332,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Commit:** `285a93bd9454d1d157c3647b1a1ff49fe3e41aa0`. Fresh CI verification is pending.
 - V52 source review also confirms the CHECK constraint explicitly requires non-null invoice linkage/reminder kind/date/offset before evaluating the offset rules. PostgreSQL CHECK constraints accept UNKNOWN, so the explicit predicates are important. This migration has not been applied to any production database.
 - **Next:** verify the corrected API suite against fresh PostgreSQL; then continue M7b event-to-queue linkage and dispatch-time live invoice preflight. Finance reminders remain fail-closed.
+
+
+## M7b-1 CI #830 verified and M7b-2 metadata wiring checkpoint (2026-12-01)
+
+- CI #830 completed successfully: static checks, API/Maven/PostgreSQL tests, and frontend unit/build jobs all passed. This verifies the V52 metadata schema and corrected claim-test fixture as part of the fresh CI run; the previous CI #824 compile defect is closed.
+- **M7b-2 implementation:** the Automation Execution Service now extracts validated invoice reminder metadata (invoice ID, reminder kind, reminder date and overdue offset) from finance reminder payloads and passes it into the existing invoice-linked queue request shape. A public extraction helper is covered for complete metadata, incomplete/invalid metadata, and non-finance payloads.
+- **Safety boundary:** the FinanceInvoiceReminderQueueGuard remains unchanged and still blocks DUE/OVERDUE automation queueing. The new metadata extraction/wiring is not a dispatch authorization and has not been exercised through a queue insertion for finance reminders.
+- **Verification status:** code/test commits f9c57692fe3e278b024af207f41ff9bf291eb88d and 88712ba01b4f4db012c1134755ddb0c384d8e4b4 are pushed; fresh CI for M7b-2 is pending. No local Maven run was possible.
+- **Next:** implement live invoice preflight in the dispatch preparation layer—tenant-scoped invoice lookup, current unpaid/partial status and balance, active student, due/reminder date/offset/timezone checks, and refresh of reserved logical template variables—then add PostgreSQL regressions. Do not lift the guard until this preflight is CI-verified. No migration or live provider delivery is claimed.
