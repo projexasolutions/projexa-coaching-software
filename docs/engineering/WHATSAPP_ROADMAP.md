@@ -810,3 +810,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Candidate: separate Spring transaction service, invoice `FOR UPDATE`, final preflight/claim fence inside the lock, provider send bounded by the existing 10-second timeout, and PostgreSQL concurrency tests. Lock timeout should defer without send.
 - **Design only:** no code/concurrency test implemented; finance reminder queueing remains guarded and worker default-disabled.
 - This design does not eliminate opt-out, tenant suspension, settings-disable or template-change races.
+
+## Cycle 12 — automation cooldown and consent boundary review (2026-12-02)
+
+- CI #885 passed all three jobs on the audit branch.
+- Source review confirms tenant-scoped automation rules, action validation, event idempotency, retry snapshots, per-action transactional fencing, WhatsApp queue idempotency and double policy preparation.
+- Source finding: the non-zero cooldown check is not reserved transactionally with run creation; concurrent distinct event IDs can bypass cooldown. Implementation and PostgreSQL concurrency regression are the next focused milestone.
+- Consent revocation remains a race after final policy read and before the external send; the worker's two checks narrow but do not serialize this interval.
+- No live provider send or source-code change occurred in this cycle. Local checkout/test execution was blocked by unavailable DNS/network; CI remains the verification path for the next code change.
