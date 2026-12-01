@@ -52,7 +52,7 @@ class WhatsAppTemplateMappingPostgresTest {
                 """;
     }
 
-    @Test void persistsValidatedMappingAndReadsItBackFromPostgres() {
+    @Test void persistsValidatedMappingAndReadsItBackFromPostgres() throws Exception {
         JdbcTemplate db = database();
         UUID tenant = createTenant(db);
         try {
