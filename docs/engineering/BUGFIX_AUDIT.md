@@ -1409,3 +1409,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Verification pending:** this test has been pushed; CI is required to confirm compile, fresh PostgreSQL execution and web/static checks. No local Maven run is available in this session.
 - **Race boundary remains unresolved:** this rollback test does not serialize invoice payment verification with the external WhatsApp provider side effect. Finance DUE/OVERDUE reminder queueing remains guarded and the dispatch worker remains default-disabled.
 - **Next:** review a reservation/state design and its payment-verification counterpart, then add concurrency tests only after the ordering semantics and failure recovery are reviewed. Do not hold a long database transaction across the provider request without an explicit operational design.
+
+
+## WhatsApp dispatch — inactive-tenant suppression (implementation checkpoint, 2026-12-02)
+
+- **Finding:** dispatch-time policy checked tenant WhatsApp settings, template approval and consent, but did not require the owning tenant to remain ACTIVE. A background worker could therefore continue processing queued messages for a suspended/inactive tenant if its settings remained enabled/CONNECTED.
+- **Fix:** the policy settings lookup now joins the tenant record and requires `status='ACTIVE'` before template/consent evaluation. Inactive tenants are denied as `TENANT_INACTIVE`; the worker maps that denial to `CANCELLED` rather than a retry/failure loop.
+- **Regression tests:** policy-level suppression before template/consent lookup and worker cancellation without rate reservation or provider send.
+- **Commits:** policy `59a7712319ba6c6bdef1ff737144792c296ecdc1`; policy test `f967433dde02d21ea07c28478405afabf9489e98`; worker `fc50131ec0719820264dad102f67c3d4859f0490`; worker test `33586327c1ed3ec5f06988d4a174da8384e9c746`.
+- **Verification pending:** fresh CI is required; no local Maven execution or live provider send was performed.
