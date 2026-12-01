@@ -394,3 +394,9 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Homework controller writes assignments/submissions directly through JDBC and does not publish a transactional domain/outbox event for assignment creation, update, grading or deletion in the reviewed path. M7 homework-reminder wiring remains deferred until an event contract is added and outbound dispatch is stable.
 - The homework delete path was hardened to preserve submitted work: transactional row lock plus a tenant-scoped submission count prevents cascade deletion when submissions exist; grading uses the assignment row lock to serialize against deletion. No data/migration changes.
 - M3d test correction is pushed in commit `2d39c578`; CI #702/#703 and subsequent runs are pending. The exact CI #694/#699 failure was the JSONB text-spacing assertion, not a reported mapping write defect. Do not start M2b until the new API test run is green.
+
+
+## M3d compile correction and homework submission-lock review — 2026-12-01
+
+- CI #702–#713 showed the JSONB assertion correction still failed API test compilation because the Jackson readValue checked exception was undeclared. Commit `19259725` adds `throws Exception` to that test method. CI #714 static and web jobs passed; API remains in progress at this revision.
+- Homework event-readiness source review also confirmed the portal submit path locks the assignment row before its upsert. The hardened grade/delete paths use the same row lock. This is source-level serialization review, not a PostgreSQL concurrency test.
