@@ -1156,3 +1156,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Fix:** clear rows/errors on request start; guard response/error/finally updates with a monotonically increasing request ID; invalidate outstanding requests when the dialog closes; expose a Retry action for submission-list failures.
 - **Regression coverage:** new dependency-free helper tests for start-state clearing, failure-state clearing/message extraction and stale-request rejection. Included in the web unit-test script. Fresh CI pending.
 - **Limitations:** source-level audit and CI are the verification path; no local browser, live database or student portal runtime test was performed. The existing submissions route lists active students and their submission/grade state; no file-upload/student submission workflow was verified in this pass.
+
+
+## Homework submission-list race — CI #767 verified (2026-12-01)
+
+- CI #767 verified the complete branch revision across static checks, API Maven/PostgreSQL tests and web unit/build jobs. API suite **224 tests, 0 failures/errors/skips**; web unit suite **24/24**.
+- The three new homework-submission state tests passed: request-start clearing, failure clearing/message extraction, and stale-request fencing.
+- HomeworkPage compiled in the production web build. The fix clears stale submission rows on request start, guards overlapping response updates, invalidates a request on dialog close and exposes Retry on submission-load error.
+- CI #767: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46620046200
+- **Verification scope:** automated CI only; no local browser/live database runtime test was performed.
