@@ -123,9 +123,9 @@ public class AutomationController {
         JsonNode templateName = config.get("templateName");
         JsonNode language = config.get("language");
         JsonNode parameters = config.get("parameters");
-        if (!validPath(recipientPath) || !templateName.isTextual()
+        if (!validPath(recipientPath) || templateName == null || !templateName.isTextual()
                 || !templateName.asText().matches("^[a-z0-9_]{1,128}$")
-                || !language.isTextual() || !language.asText().matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")
+                || language == null || !language.isTextual() || !language.asText().matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")
                 || parameters == null || !parameters.isObject() || parameters.size() > 20) {
             throw new IllegalArgumentException("WhatsApp template action configuration is invalid");
         }
