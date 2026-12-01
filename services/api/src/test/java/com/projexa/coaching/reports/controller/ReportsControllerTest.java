@@ -34,7 +34,7 @@ class ReportsControllerTest {
     assertTrue(query.contains("count(ar.id) filter"));
   }
 
-  @Test void reportsEndpointsKeepTheirPermissionContracts(){
+  @Test void reportsEndpointsKeepTheirPermissionContracts() throws Exception {
     assertEquals("hasAnyAuthority('reports.read','dashboard.read')",
       ReportsController.class.getMethod("dashboard").getAnnotation(PreAuthorize.class).value());
     assertEquals("hasAuthority('reports.read')",
