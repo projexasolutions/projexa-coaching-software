@@ -106,6 +106,9 @@ public class AutomationController {
                 JsonNode parsed = mapper.readTree(config);
                 if (parsed == null || !parsed.isObject())
                     throw new IllegalArgumentException("Action configuration must be a JSON object");
+                if ("SEND_WHATSAPP_TEMPLATE".equals(action.type().trim())) {
+                    validateWhatsAppTemplateAction(parsed);
+                }
             } catch (Exception invalidConfig) {
                 if (invalidConfig instanceof IllegalArgumentException illegal) throw illegal;
                 throw new IllegalArgumentException("Action configuration must be valid JSON", invalidConfig);
@@ -113,6 +116,31 @@ public class AutomationController {
             normalizedConfigs.add(config);
         }
         return normalizedConfigs;
+    }
+
+    private void validateWhatsAppTemplateAction(JsonNode config) {
+        JsonNode recipientPath = config.get("recipientPath");
+        JsonNode templateName = config.get("templateName");
+        JsonNode language = config.get("language");
+        JsonNode parameters = config.get("parameters");
+        if (!validPath(recipientPath) || !templateName.isTextual()
+                || !templateName.asText().matches("^[a-z0-9_]{1,128}$")
+                || !language.isTextual() || !language.asText().matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")
+                || parameters == null || !parameters.isObject() || parameters.size() > 20) {
+            throw new IllegalArgumentException("WhatsApp template action configuration is invalid");
+        }
+        Iterator<Map.Entry<String,JsonNode>> fields = parameters.fields();
+        while (fields.hasNext()) {
+            Map.Entry<String,JsonNode> field = fields.next();
+            if (!field.getKey().matches("^[a-z][a-z0-9_]{0,63}$") || !validPath(field.getValue())) {
+                throw new IllegalArgumentException("WhatsApp template parameter mapping is invalid");
+            }
+        }
+    }
+
+    private boolean validPath(JsonNode node) {
+        return node != null && node.isTextual()
+                && node.asText().matches("^[A-Za-z0-9_]{1,64}(\\.[A-Za-z0-9_]{1,64}){0,5}$");
     }
 
     @PostMapping("/{id}/activate")
