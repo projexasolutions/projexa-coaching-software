@@ -747,3 +747,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **M7b-4 race review:** FinanceController.verifyPayment locks the invoice during payment verification, but WhatsApp preflight is read-only and ends before the provider request; the worker's claim-token check fences queue ownership, not invoice/payment concurrency. A send/payment race is therefore still possible if finance reminder queueing is ever enabled.
 - **Guard:** no change. Queueing of DUE/OVERDUE finance reminders remains blocked; worker sending remains default-disabled.
 - **Next:** CI verification and PostgreSQL rollback test; then design and test an explicit shared synchronization/reservation boundary before lifting the guard. Avoid holding long database transactions across provider calls unless a reviewed operational design justifies it.
+
+
+## CI #843 compile correction (2026-12-02)
+
+- API compilation found a duplicate `@Transactional` import and duplicate annotation on `FinanceInvoiceReminderEventService.publishReminder`. The annotation is not repeatable.
+- Removed the duplicate while retaining a single transactional boundary. Correction commit: `2d3429725287aa3fd01e3efab95103b01d81f01f`.
+- Static and web jobs from #843 passed; API job failed at compilation. Fresh verification is pending.
+- M7b-4 remains incomplete: PostgreSQL rollback coverage and payment-versus-dispatch synchronization are outstanding. Finance due/overdue reminders remain fail-closed; the worker remains default-disabled.
