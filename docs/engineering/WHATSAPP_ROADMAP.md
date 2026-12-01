@@ -422,3 +422,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #727 API failed only on the fresh migration smoke test's hardcoded schema version 47 (actual 48). Commit `92104d15` updates the test to version 48 and asserts the new columns/constraint; CI #728 is queued. M2b-1 remains in progress until that migration test passes.
 - Existing legacy queue records remain plaintext; no migration to rewrite/delete them is planned without approval. No provider dispatch or outbound send is enabled.
 - Next submilestone M2b-2: claim-token fenced dispatch worker, Meta template-send method, dispatch-time consent/settings/template/mapping checks, rate-limit reservation, retry/backoff, dead-letter and ambiguous transport-failure policy.
+
+
+## M2b-1 verified — CI #728 (2026-12-01)
+
+- CI #728 passed static, frontend unit/build and fresh PostgreSQL API migration tests: **205 API tests, 0 failures/errors**. Migration V48 was applied and the smoke test verified recipient protection columns/constraint. `WhatsAppMessageQueueServiceTest` 6/6 and `PhaseOnePostgresMigrationTest` 1/1 passed.
+- M2b-1 recipient protection is **verified**. New queued recipients use tenant-bound ciphertext/hash; legacy plaintext rows remain unchanged.
+- M2b-2 dispatch worker is the next milestone and has not started. No outbound send/provider delivery is enabled.
