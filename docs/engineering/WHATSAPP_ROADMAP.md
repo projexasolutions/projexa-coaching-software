@@ -604,3 +604,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Status:** implementation pushed; CI pending. Worker integration and provider sending remain disabled.
 - **Operational limitation:** reservation records are indexed by timestamp but no retention/cleanup job is implemented yet; review retention before high-volume production.
 - **Next:** worker orchestration (dispatch-time preflight, rate reservation, Meta send, fenced result persistence and explicit retry/dead-letter policy) after CI verification.
+
+
+## M2b-2d — CI verified (run #770, 2026-12-01)
+
+- CI #770 verified V49 and the tenant rate-limit reservation foundation: static checks, API Maven/PostgreSQL suite **227 tests, 0 failures/errors/skips**, web unit tests and build all passed.
+- `WhatsAppTenantRateLimitPostgresTest` passed **3/3**, including concurrent reservations (the default test scenario uses a 3-slot limit and 8 concurrent claim tokens), duplicate-token suppression, tenant isolation and window reset. `PhaseOnePostgresMigrationTest` verified fresh migration state V49.
+- **Verified scope:** rate reservation primitive only. No worker consumes it; sending, scheduling, delivery-state persistence and provider-result retries remain disabled/not implemented.
+- CI #770: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46628127495

@@ -1175,3 +1175,13 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - **Status:** implementation pushed; CI pending. Local PostgreSQL/Maven tests were not run in this environment.
 - **Limitations:** this is the reservation primitive only. No worker invokes it yet, and no Meta send, retry transition, scheduling, or delivery persistence is enabled. The reservation ledger has an indexed timestamp but no automatic retention job yet; operational retention must be designed before high-volume production.
 - **Next:** connect claim → preflight → reservation → provider call with bounded outcome classification and fenced persistence, keeping ambiguous transport outcomes in manual review.
+
+
+## Communication and Notifications — whole-module source audit (2026-12-01)
+
+- **Scope:** CommunicationController create/list/detail/messages/read routes, NotificationController list/unread-count/read/broadcast, tenant/member/active-user checks, authorization and transaction boundaries, V3 schema/indexes, communication.send permission catalog, frontend conversation/message load fencing, send/read state, notification list/read state, empty/loading/error/retry paths.
+- **Backend findings:** source review confirmed tenant-scoped conversation access, membership checks, active-user checks, direct-conversation participant cardinality, message body limits, broadcast recipient validation before inserts and transactional writes. No new backend defect was identified in this pass. The V3 schema is tenant-scoped at conversation/message/notification rows; conversation membership is enforced through the conversation ID and controller predicates.
+- **Finding — stale notification list on refresh failure:** NotificationsPage retained old rows while a refresh was pending and after a failed refresh. A successful mark-read followed by a failed list refresh could display stale unread state.
+- **Fix:** clear notification rows at load start and on failure, fence list requests by sequence, and display a retry/error state instead of stale data.
+- **Regression tests:** dependency-free helper tests verify start-state clearing and failure-state clearing/error extraction. Web test script includes the new tests.
+- **Verification:** implementation committed; CI pending. No live browser/runtime session was performed. This module audit does not implement per-recipient message-read receipts or WhatsApp inbox behavior.

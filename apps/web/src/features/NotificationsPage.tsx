@@ -1,14 +1,15 @@
 import {useEffect,useRef,useState} from 'react';
 import {Alert,Button,Card,CardContent,Chip,Stack,Typography} from '@mui/material';
 import {api} from '../services';
+import {createNotificationsLoadStartState,createNotificationsLoadFailure} from './notificationsLoadState.js';
 const unwrap=(r:any)=>r?.data?.data??r?.data??[];
 export default function NotificationsPage(){
  const [n,setN]=useState<any[]>([]),[e,setE]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState<string|null>(null);
  const seq=useRef(0);
  const load=async()=>{
-  const current=++seq.current;setLoading(true);setE('');
+  const current=++seq.current;const start=createNotificationsLoadStartState();setN(start.items);setLoading(start.loading);setE(start.error);
   try{const r=await api.get('/notifications');if(current===seq.current)setN(unwrap(r))}
-  catch(x:any){if(current===seq.current)setE(x?.response?.data?.message||'Unable to load notifications')}
+  catch(x:any){if(current===seq.current){const failure=createNotificationsLoadFailure(x);setN(failure.items);setE(failure.error)}}
   finally{if(current===seq.current)setLoading(false)}
  };
  useEffect(()=>{load();return()=>{seq.current++}},[]);
@@ -20,7 +21,9 @@ export default function NotificationsPage(){
  }
  const content=loading&&!n.length
   ? <Card variant="outlined"><CardContent><Typography color="text.secondary">Loading notifications…</Typography></CardContent></Card>
-  : n.length===0
+   : e&&!n.length
+    ? <Card variant="outlined"><CardContent><Typography color="text.secondary">Notifications are unavailable. Retry to load them.</Typography></CardContent></Card>
+    : n.length===0
     ? <Card variant="outlined"><CardContent><Typography color="text.secondary">No notifications.</Typography></CardContent></Card>
     : <Stack spacing={1.5}>{n.map((x:any)=><Card variant="outlined" key={x.id} onClick={()=>{if(!x.read_at&&!busy)read(x.id)}} sx={{cursor:x.read_at?'default':'pointer'}}>
       <CardContent><Stack direction="row" sx={{justifyContent:'space-between',gap:2}}>

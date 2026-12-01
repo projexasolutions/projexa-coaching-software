@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test:unit": "node --test src/features/whatsappTemplateSlots.test.js src/features/timetableLoadState.test.js src/features/homeworkLoadState.test.js src/features/homeworkSubmissionLoadState.test.js src/features/communicationLoadState.test.js src/features/supportLoadState.test.js src/features/reportsLoadState.test.js"
+    "test:unit": "node --test src/features/whatsappTemplateSlots.test.js src/features/timetableLoadState.test.js src/features/homeworkLoadState.test.js src/features/homeworkSubmissionLoadState.test.js src/features/communicationLoadState.test.js src/features/supportLoadState.test.js src/features/reportsLoadState.test.js src/features/notificationsLoadState.test.js"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
