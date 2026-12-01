@@ -361,3 +361,8 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Test safety: dedicated `projexa_phase1` URL guard, Flyway clean disabled, unique test tenant/template IDs, exact-ID cleanup only.
 - Commit: `dc2987bc3466feda44e041361005cb741210e538` (integration tests) and `d66fff9bb18d8bdc7c3304a5a11473c90f5baa45` (remove brittle tests).
 - Status: CI pending. Do not start M2b or enable sending until this fresh API run is green and M3d is verified.
+
+
+### CI #683 module recheck
+
+- API logs confirmed FinanceControllerTest 10/10, AttendanceControllerTest 13/13, and AutomationControllerTest 8/8 passed. Overall CI #683 was still red solely on the mapping persistence mock path; the replacement PostgreSQL integration tests are awaiting a fresh run.
