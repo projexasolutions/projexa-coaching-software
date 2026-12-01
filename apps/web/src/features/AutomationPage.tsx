@@ -5,7 +5,8 @@ const unwrap=(r:any)=>r?.data?.data??r?.data??[];
 
 export default function AutomationPage(){
  const [rules,setRules]=useState<any[]>([]);
- const [open,setOpen]=useState(false),[name,setName]=useState(''),[event,setEvent]=useState('finance.payment.confirmed');
+ const [open,setOpen]=useState(false),[name,setName]=useState(''),[event,setEvent]=useState('attendance.absent');
+ const [recipientPath,setRecipientPath]=useState('student.phone'),[templateName,setTemplateName]=useState('attendance_absent'),[language,setLanguage]=useState('en'),[parameterMappings,setParameterMappings]=useState('{}');
  const [error,setError]=useState(''),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[updatingId,setUpdatingId]=useState<string|null>(null);
  async function load(){
   setLoading(true);setError('');
@@ -17,7 +18,13 @@ export default function AutomationPage(){
  async function create(){
   if(creating||!name.trim()||!event.trim())return;
   setCreating(true);setError('');
-  try{await api.post('/automations',{name:name.trim(),triggerEvent:event.trim(),cooldownSeconds:300,maxDepth:3,conditions:[],actions:[]});setOpen(false);setName('');await load();}
+  try{
+   const parameters=JSON.parse(parameterMappings);
+   if(!parameters||Array.isArray(parameters)||typeof parameters!=='object')throw new Error('Parameter mappings must be a JSON object.');
+   const config={recipientPath,templateName,language,parameters};
+   await api.post('/automations',{name:name.trim(),triggerEvent:event.trim(),cooldownSeconds:300,maxDepth:3,conditions:[],actions:[{type:'SEND_WHATSAPP_TEMPLATE',config:JSON.stringify(config)}]});
+   setOpen(false);setName('');await load();
+  }
   catch(e:any){setError(e?.response?.data?.message||'Unable to create automation');}
   finally{setCreating(false);}
  }
@@ -34,9 +41,14 @@ export default function AutomationPage(){
   {loading&&<Stack direction="row" alignItems="center" spacing={1}><CircularProgress size={20}/><Typography color="text.secondary">Loading automation rules…</Typography></Stack>}
   {!loading&&!error&&!rules.length&&<Card variant="outlined"><CardContent><Typography color="text.secondary">No automation rules yet. Create a rule to begin configuring automated workflows.</Typography></CardContent></Card>}
   {!loading&&!error&&rules.map(x=><Card variant="outlined" key={x.id}><CardContent><Stack direction="row" sx={{justifyContent:'space-between',alignItems:'center',gap:2}}><Box><Typography sx={{fontWeight:900}}>{x.name}</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>{x.trigger_event}</Typography></Box><Button size="small" onClick={()=>void toggle(x)} disabled={!!updatingId}><Chip size="small" label={updatingId===String(x.id)?'UPDATING':x.active?'ACTIVE':'DRAFT'}/></Button></Stack></CardContent></Card>)}
-  <Dialog open={open} onClose={()=>!creating&&setOpen(false)} fullWidth maxWidth="sm"><DialogTitle>Create automation rule</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
+  <Dialog open={open} onClose={()=>!creating&&setOpen(false)} fullWidth maxWidth="sm"><DialogTitle>Create WhatsApp automation rule</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
    <TextField label="Rule name" value={name} onChange={e=>setName(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText={name.length+'/100'}/>
-   <TextField label="Trigger event" value={event} onChange={e=>setEvent(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText="Examples: finance.payment.confirmed, attendance.absent, attendance.late, attendance.session.closed, finance.invoice.created"/>
+   <TextField label="Trigger event" value={event} onChange={e=>setEvent(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText="Examples: attendance.absent, attendance.late, attendance.session.closed, finance.payment.confirmed"/>
+   <Alert severity="info">This rule queues an approved WhatsApp template. Sending is still controlled by the API worker gate and dispatch-time consent/template checks.</Alert>
+   <TextField label="Recipient payload path" value={recipientPath} onChange={e=>setRecipientPath(e.target.value)} fullWidth helperText="Example: student.phone"/>
+   <TextField label="Template name" value={templateName} onChange={e=>setTemplateName(e.target.value)} fullWidth/>
+   <TextField label="Template language" value={language} onChange={e=>setLanguage(e.target.value)} fullWidth/>
+   <TextField label="Logical variable mapping (JSON)" value={parameterMappings} onChange={e=>setParameterMappings(e.target.value)} fullWidth multiline minRows={3} helperText='Example: {"student_name":"student.name","session_date":"date"}'/>
   </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)} disabled={creating}>Cancel</Button><Button variant="contained" onClick={()=>void create()} disabled={creating||!name.trim()||!event.trim()}>{creating?'Creating…':'Create'}</Button></DialogActions></Dialog>
  </Stack>;
 }
