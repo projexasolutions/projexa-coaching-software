@@ -41,7 +41,8 @@ class ExamEngineControllerTest {
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(attempt).thenReturn(exam);
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
     var result=controller.submit(ATTEMPT,new ExamEngineController.SubmitAttempt(Map.of()),auth);
-    assertEquals("SUBMITTED",result.getBody().get("status"));
+    @SuppressWarnings("unchecked") Map<String,Object> body=(Map<String,Object>)result.getBody();
+    assertEquals("SUBMITTED",body.get("status"));
     verify(db).update(contains("update exam_attempts set score"),any(Object[].class));
   }
 }
