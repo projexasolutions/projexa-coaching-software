@@ -1192,3 +1192,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - CI #771 static checks passed and the web unit suite passed **26/26**, including both new notification-load-state tests. The web build failed only because TypeScript could not resolve a declaration for the new JavaScript state helper (TS7016).
 - Added `notificationsLoadState.d.ts` matching the existing helper declaration pattern. Runtime code and assertions were not weakened.
 - **Status:** correction committed; fresh CI pending. The notification stale-list fix is not considered verified until the production frontend build passes.
+
+
+## Communication/Notifications stale-list fix — CI #772 verified (2026-12-01)
+
+- CI #771 found a TypeScript declaration gap (TS7016) for the new notifications load-state helper. Static checks and the 26 web unit tests passed; the frontend build failed at type-checking. Added the helper declaration file without changing runtime behavior or weakening assertions.
+- CI #772 on the correction commit passed static checks, API Maven/PostgreSQL **227 tests, 0 failures/errors/skips**, web unit tests **26/26**, and the production frontend build.
+- The two new notification state tests passed; the list clears stale unread rows during refresh and on failed refresh and exposes a retry/error state.
+- **Verification scope:** CI only; no browser/runtime test was performed. The communication backend/schema/authorization review remains source-level; no new backend defect was found.
+- CI #772: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46628658927
