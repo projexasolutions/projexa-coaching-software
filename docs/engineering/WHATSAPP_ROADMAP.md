@@ -18,7 +18,7 @@
 |---|---|---|
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
 | M1 tenant WhatsApp settings + Meta provider foundation | **Verified in CI #572/#574; live Meta verification external** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
-| M2 outbound queue/dispatch | **In progress (M2a persistence + M3 policy scaffold verified; M2b worker not started)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
+| M2 outbound queue/dispatch | **In progress (M2b gated worker orchestration verified in CI #775; automation action/event wiring, cancellation UI/API and operational enablement pending)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
 | M3 templates + consent | **M3a–M3c verified; M3d mapping persistence implemented, local helper tests 4/4, API/web CI pending** | Tenant templates, provider sync, component-aware variable mapping/preview, consent/revocation and dispatch-time revalidation |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
 | M5 automation action | **Blocked** | Add `SEND_WHATSAPP_TEMPLATE` only after run/action ledger and retry recovery are verified; explicitly dispatch before generic `SEND_*` handling |
