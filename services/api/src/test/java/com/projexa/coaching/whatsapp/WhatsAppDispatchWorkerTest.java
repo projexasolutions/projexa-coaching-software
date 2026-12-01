@@ -127,6 +127,6 @@ class WhatsAppDispatchWorkerTest {
         when(claims.isClaimCurrent(messageId,tenant,token)).thenReturn(false);
         assertFalse(worker.runOnce());
         verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
-        verify(claims,never()).transition(any(),any(),"SENT",any(),any(),any());
+        verify(claims,never()).transition(any(),any(),eq("SENT"),any(),any(),any());
     }
 }

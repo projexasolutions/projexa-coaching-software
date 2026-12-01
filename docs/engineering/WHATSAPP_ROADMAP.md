@@ -622,3 +622,9 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - **Status:** implementation committed; fresh CI pending. This verifies mock/provider-interface orchestration only once CI passes; no live Meta account, template approval, credentials, provider delivery or runtime scheduling is claimed.
 - **Limitations:** queued messages are not yet linked to Automation rule IDs/events and there is no message cancellation UI/API. The worker gate remains disabled by default. The queue is not yet wired into `SEND_WHATSAPP_TEMPLATE` actions or finance/attendance producers. Ambiguous provider outcomes are deliberately not retried.
 - **Next milestone:** verify worker code and PostgreSQL tests in CI, then build a tenant-scoped message cancellation endpoint and automation action/queue wiring with reliable event deduplication. Keep live sending disabled until external setup and operational controls are reviewed.
+
+## M2b worker CI #774 correction checkpoint (2026-12-01)
+
+- CI #774 static checks and web unit/build jobs passed. API tests exposed two test-only defects: the retention test expired ledger timestamps but not the associated rate-window counter, so the new reservation was correctly throttled; the worker fencing test mixed Mockito matchers with a literal argument.
+- Corrected the retention fixture to expire both ledger record and rate-window counter, and used `eq("SENT")` consistently in the Mockito verification. Production worker/rate-limit code and assertions were not weakened.
+- Fresh CI pending. API #774 reported 239 tests with 1 failure and 1 error; no production code failure was reported.

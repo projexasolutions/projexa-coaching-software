@@ -121,6 +121,7 @@ class WhatsAppTenantRateLimitPostgresTest {
             UUID oldToken=UUID.randomUUID(),newToken=UUID.randomUUID();
             assertEquals(WhatsAppTenantRateLimitService.Outcome.RESERVED,reserve(tx,service,tenant,oldToken).outcome());
             db.update("update whatsapp_dispatch_rate_limit_reservations set reserved_at=now()-interval '3 minutes' where tenant_id=? and claim_token=?",tenant,oldToken);
+            db.update("update whatsapp_dispatch_rate_limits set window_started_at=now()-interval '3 minutes',reserved_count=1 where tenant_id=?",tenant);
             assertEquals(1,db.queryForObject("select count(*) from whatsapp_dispatch_rate_limit_reservations where tenant_id=?",Integer.class,tenant));
             assertEquals(WhatsAppTenantRateLimitService.Outcome.RESERVED,reserve(tx,service,tenant,newToken).outcome());
             assertEquals(0,db.queryForObject("select count(*) from whatsapp_dispatch_rate_limit_reservations where tenant_id=? and claim_token=?",Integer.class,tenant,oldToken));

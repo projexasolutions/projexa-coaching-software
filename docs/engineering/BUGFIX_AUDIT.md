@@ -1209,3 +1209,9 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - Added worker unit regressions and PostgreSQL claim/deferral and reservation-ledger retention tests. CI verification pending; no live Meta delivery or production credentials are verified.
 - **Limitations:** the queue remains unlinked to Automation rule IDs/events and lacks message cancellation UI/API. This checkpoint does not wire `SEND_WHATSAPP_TEMPLATE` into the automation engine or attendance/finance events. Sending remains default-disabled.
 - **Next:** CI verification, then tenant-scoped cancellation/API controls and reliable automation-event-to-queue wiring. Avoid enabling live sending before external Meta setup, template approval and operational review.
+
+## M2b worker CI #774 correction checkpoint (2026-12-01)
+
+- CI #774 static checks and web unit/build jobs passed. API tests exposed two test-only defects: the retention test expired ledger timestamps but not the associated rate-window counter, so the new reservation was correctly throttled; the worker fencing test mixed Mockito matchers with a literal argument.
+- Corrected the retention fixture to expire both ledger record and rate-window counter, and used `eq("SENT")` consistently in the Mockito verification. Production worker/rate-limit code and assertions were not weakened.
+- Fresh CI pending. API #774 reported 239 tests with 1 failure and 1 error; no production code failure was reported.
