@@ -1441,3 +1441,12 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 - The inactive-tenant policy and worker-cancellation regression tests are verified. The two dispatch-preparation fixture updates also passed; the earlier #866 API failure was resolved.
 - Verified commits include the tenant-status policy change, cancellation mapping/tests, and fixture correction `749a71bb622fc7999fe4a0bcfa131eecb7d6f04c`.
 - No live provider send was performed. Finance DUE/OVERDUE queueing remains fail-closed; payment-versus-provider-send synchronization is still unresolved.
+
+
+## M7b-4 — bounded invoice-lock dispatch design (2026-12-02)
+
+- Documented a candidate synchronization boundary in `docs/engineering/FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md` (commit `82523c86f1c2a0efc82ca85495d117d0d1d28511`).
+- The candidate uses a separate proxied Spring service that locks the tenant-scoped invoice row with `FOR UPDATE`, performs final preparation/claim fencing inside the transaction, and invokes the provider under the existing 10-second send timeout. `FinanceController.verifyPayment` already locks the same invoice row, establishing a per-invoice order.
+- The design includes lock-timeout deferral and PostgreSQL concurrency tests for payment-first, dispatch-first, partial payment, retryable/ambiguous outcomes, claim fencing, and tenant mismatch.
+- **Not implemented or verified:** no new transaction boundary or concurrency test has been committed. Finance queueing remains fail-closed/default-disabled.
+- **Residual races:** consent opt-out, tenant suspension, settings disable and template changes are not serialized by this invoice-only design and remain separately outstanding.
