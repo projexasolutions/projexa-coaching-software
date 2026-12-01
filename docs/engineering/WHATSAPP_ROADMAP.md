@@ -1,7 +1,7 @@
 # Projexa Coaching OS — WhatsApp automation roadmap
 
 **Branch:** `audit/continuous-bugfix-loop-2026-11`  
-**Status date:** 2026-11-30  
+**Status date:** 2026-12-01  
 **Provider:** official Meta WhatsApp Business Platform / Cloud API only
 
 ## Architecture contracts verified (M0 discovery)
@@ -18,10 +18,10 @@
 |---|---|---|
 | M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
 | M1 tenant WhatsApp settings + Meta provider foundation | **Verified in CI #572/#574; live Meta verification external** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
-| M2 outbound queue/dispatch | **In progress (M2b gated worker orchestration verified in CI #775; automation action/event wiring, cancellation UI/API and operational enablement pending)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
+| M2 outbound queue/dispatch | **In progress (gated worker verified in CI #775; message history/cancellation and queue action integration implemented, CI pending; live operational enablement remains gated)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
 | M3 templates + consent | **M3a–M3c verified; M3d mapping persistence implemented, local helper tests 4/4, API/web CI pending** | Tenant templates, provider sync, component-aware variable mapping/preview, consent/revocation and dispatch-time revalidation |
 | M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
-| M5 automation action | **Blocked** | Add `SEND_WHATSAPP_TEMPLATE` only after run/action ledger and retry recovery are verified; explicitly dispatch before generic `SEND_*` handling |
+| M5 automation action | **In progress (SEND_WHATSAPP_TEMPLATE queue action, payload mapping and UI builder implemented; fresh CI pending; source-event recipient enrichment/wiring not verified)** | Integrate the queue action with the existing run/action ledger, idempotency and dispatch-time revalidation without synchronous provider sending |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts; fee reminders require due/overdue scheduler and live balance revalidation; payment-confirmation integration |
 | M7 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
 | Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
@@ -637,3 +637,14 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - CI #774 exposed two test fixture/matcher defects; both were corrected without changing production logic or weakening assertions. CI #775 is the passing verification.
 - **Verified scope:** gated worker orchestration, claim/rate-limit/consent/template preflight, explicit retry classification, ambiguous-result dead-letter, fenced provider-result persistence, and rate-ledger retention. Sending is default-disabled; no live Meta credential/account/template or delivery evidence is claimed.
 - CI #775: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46635001528
+
+
+## M2b-2e and M5 action integration — implementation checkpoint (2026-12-01)
+
+- Added V50 `whatsapp.messages.manage` and owner/admin grants.
+- Tenant-scoped message history excludes recipient and parameter ciphertext/plaintext. Pending-policy, queued and retry-wait messages can be cancelled with a row lock. Processing/terminal records are not rewritten; processing cancellation is reported as too late because provider acceptance may already be in flight.
+- The existing Automation Center UI had an actionless create payload, conflicting with the activation guard. It now builds `SEND_WHATSAPP_TEMPLATE` action configs with recipient path, template/language and logical variable path mappings.
+- The existing Automation Execution Service now queues the action using bounded nested payload paths and stable run/action idempotency key. It remains an asynchronous queue action: no direct Meta call occurs in rule execution, and dispatch-time policy checks remain in the worker.
+- Regression tests added for cancellation/tenant isolation/PII-free history, mapping resolution, missing-path failure, idempotency key shape and action-config validation.
+- **Status:** implementation committed; CI pending. Event payload recipient enrichment, live attendance/finance action activation and live Meta delivery remain unverified. No user phone is copied into the history response.
+- **Next:** CI verify the action/cancellation implementation; then wire attendance and payment-confirmation sources only after the source event payloads and tenant-safe recipient resolution are audited. Finance due/overdue reminders require their own scheduler and live outstanding-balance suppression.
