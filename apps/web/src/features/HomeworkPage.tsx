@@ -3,6 +3,7 @@ import {Alert,Box,Button,Card,CardContent,Chip,Dialog,DialogActions,DialogConten
 import {AddRounded,DeleteOutlineRounded,EditRounded,AssignmentRounded,GradingRounded} from '@mui/icons-material';
 import {api} from '../services';
 import {createHomeworkLoadStartState,createHomeworkLoadFailure} from './homeworkLoadState.js';
+import {createHomeworkSubmissionLoadStartState,createHomeworkSubmissionLoadFailure,isCurrentHomeworkSubmissionRequest} from './homeworkSubmissionLoadState.js';
 
 type Homework={id:string;batch_id:string;teacher_id?:string;title:string;description?:string;due_at?:string;batch_name:string;teacher_name?:string;submission_count:number};
 type Resource={id:string;name:string;first_name?:string;last_name?:string};
@@ -14,7 +15,7 @@ export default function HomeworkPage(){
  const [items,setItems]=useState<Homework[]>([]),[batches,setBatches]=useState<Resource[]>([]),[teachers,setTeachers]=useState<Resource[]>([]);
  const [batchId,setBatchId]=useState(''),[error,setError]=useState(''),[open,setOpen]=useState(false),[subOpen,setSubOpen]=useState(false),[editing,setEditing]=useState<Homework|null>(null),[selected,setSelected]=useState<Homework|null>(null),[subs,setSubs]=useState<any[]>([]);
  const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[deleting,setDeleting]=useState<string|null>(null),[subLoading,setSubLoading]=useState(false),[subError,setSubError]=useState('');
- const requestSeq=useRef(0);
+ const requestSeq=useRef(0),submissionRequestSeq=useRef(0);
  const [form,setForm]=useState<any>({batchId:'',teacherId:'',title:'',description:'',dueAt:''});
 
  async function load(){
@@ -30,7 +31,15 @@ export default function HomeworkPage(){
  function edit(x?:Homework){setEditing(x??null);setForm(x?{batchId:x.batch_id,teacherId:x.teacher_id||'',title:x.title,description:x.description||'',dueAt:x.due_at?String(x.due_at).slice(0,16):''}:{batchId:batchId||batches[0]?.id||'',teacherId:'',title:'',description:'',dueAt:''});setOpen(true)}
  async function save(){if(saving)return;if(!form.batchId||!form.title.trim())return;setSaving(true);setError('');try{const p={...form,teacherId:form.teacherId||null,dueAt:form.dueAt||null};if(editing)await api.put('/homework/'+editing.id,p);else await api.post('/homework',p);setOpen(false);await load()}catch(e:any){setError(err(e,'Unable to save homework'))}finally{setSaving(false)}}
  async function remove(x:Homework){if(deleting===x.id||!window.confirm('Delete this homework?'))return;setDeleting(x.id);setError('');try{await api.delete('/homework/'+x.id);await load()}catch(e:any){setError(err(e,'Unable to delete homework'))}finally{setDeleting(null)}}
- async function submissions(x:Homework){setSelected(x);setSubError('');setSubLoading(true);setSubOpen(true);try{const r=await api.get('/homework/'+x.id+'/submissions');setSubs(unwrap(r))}catch(e:any){setSubError(err(e,'Unable to load submissions'))}finally{setSubLoading(false)}}
+ function closeSubmissions(){submissionRequestSeq.current++;setSubOpen(false);setSubLoading(false);}
+ async function submissions(x:Homework){
+  const seq=++submissionRequestSeq.current;
+  const start=createHomeworkSubmissionLoadStartState();
+  setSelected(x);setSubs(start.items);setSubError(start.error);setSubLoading(start.loading);setSubOpen(true);
+  try{const r=await api.get('/homework/'+x.id+'/submissions');if(!isCurrentHomeworkSubmissionRequest(seq,submissionRequestSeq.current))return;const data=unwrap(r);setSubs(Array.isArray(data)?data:[]);setSubError('')}
+  catch(e:any){if(isCurrentHomeworkSubmissionRequest(seq,submissionRequestSeq.current)){const failure=createHomeworkSubmissionLoadFailure(e);setSubs(failure.items);setSubError(failure.error)}}
+  finally{if(isCurrentHomeworkSubmissionRequest(seq,submissionRequestSeq.current))setSubLoading(false)}
+ }
 
  return <Box>
   <Stack direction={{xs:'column',md:'row'}} spacing={2} sx={{mb:2,justifyContent:'space-between',alignItems:{xs:'stretch',md:'center'}}}>
@@ -47,6 +56,6 @@ export default function HomeworkPage(){
    <FormControl fullWidth size="small"><InputLabel>Teacher</InputLabel><Select label="Teacher" value={form.teacherId} onChange={e=>setForm({...form,teacherId:e.target.value})}><MenuItem value="">Unassigned</MenuItem>{teachers.map(t=><MenuItem key={t.id} value={t.id}>{t.first_name} {t.last_name||''}</MenuItem>)}</Select></FormControl>
    <TextField size="small" fullWidth label="Title" value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/><TextField size="small" fullWidth multiline minRows={3} label="Description" value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/><TextField size="small" fullWidth type="datetime-local" label="Due date" value={form.dueAt} onChange={e=>setForm({...form,dueAt:e.target.value})} slotProps={{inputLabel:{shrink:true}}}/>
   </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)} disabled={saving}>Cancel</Button><Button variant="contained" disabled={saving||!form.batchId||!form.title.trim()} onClick={save}>{saving?'Saving…':'Save homework'}</Button></DialogActions></Dialog>
-  <Dialog open={subOpen} onClose={()=>setSubOpen(false)} fullWidth maxWidth="md"><DialogTitle sx={{fontWeight:900}}>Submissions · {selected?.title}</DialogTitle><DialogContent sx={{px:0}}>{subError&&<Alert severity="error">{subError}</Alert>}{subLoading?<Alert severity="info">Loading submissions…</Alert>:!subs.length?<Typography sx={{p:4,textAlign:'center',color:'#64748b'}}>No active students found.</Typography>:<Table size="small"><TableHead><TableRow><TableCell>Student</TableCell><TableCell>Status</TableCell><TableCell>Score</TableCell><TableCell>Submitted</TableCell></TableRow></TableHead><TableBody>{subs.map(s=><TableRow key={s.student_id}><TableCell>{s.first_name} {s.last_name||''}<Typography sx={{fontSize:11,color:'#64748b'}}>{s.admission_number}</Typography></TableCell><TableCell><Chip size="small" label={s.status||'PENDING'}/></TableCell><TableCell>{s.score??'—'}</TableCell><TableCell>{s.submitted_at?new Date(s.submitted_at).toLocaleString():'Not submitted'}</TableCell></TableRow>)}</TableBody></Table>}</DialogContent><DialogActions><Button onClick={()=>setSubOpen(false)}>Close</Button></DialogActions></Dialog>
+  <Dialog open={subOpen} onClose={closeSubmissions} fullWidth maxWidth="md"><DialogTitle sx={{fontWeight:900}}>Submissions · {selected?.title}</DialogTitle><DialogContent sx={{px:0}}>{subError&&<Alert severity="error" action={<Button color="inherit" size="small" onClick={()=>selected&&submissions(selected)}>Retry</Button>}>{subError}</Alert>}{subLoading?<Alert severity="info">Loading submissions…</Alert>:!subs.length?<Typography sx={{p:4,textAlign:'center',color:'#64748b'}}>No active students found.</Typography>:<Table size="small"><TableHead><TableRow><TableCell>Student</TableCell><TableCell>Status</TableCell><TableCell>Score</TableCell><TableCell>Submitted</TableCell></TableRow></TableHead><TableBody>{subs.map(s=><TableRow key={s.student_id}><TableCell>{s.first_name} {s.last_name||''}<Typography sx={{fontSize:11,color:'#64748b'}}>{s.admission_number}</Typography></TableCell><TableCell><Chip size="small" label={s.status||'PENDING'}/></TableCell><TableCell>{s.score??'—'}</TableCell><TableCell>{s.submitted_at?new Date(s.submitted_at).toLocaleString():'Not submitted'}</TableCell></TableRow>)}</TableBody></Table>}</DialogContent><DialogActions><Button onClick={closeSubmissions}>Close</Button></DialogActions></Dialog>
  </Box>
 }
