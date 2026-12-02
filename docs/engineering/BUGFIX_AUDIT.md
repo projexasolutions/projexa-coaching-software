@@ -1925,3 +1925,41 @@ Remaining:
 
 - CI #1098 passed all three jobs: static source/migration checks; API Maven tests against PostgreSQL (including the new `PortalHomeworkSubmissionConcurrencyPostgresTest`); frontend unit tests and production build (including the portal request-fence tests).
 - The Portal milestone is verified at the code/test/CI level. No browser-level session or production database test was performed.
+## Institute Settings and WhatsApp settings — whole-slice audit checkpoint (2026-12-02)
+
+**Status: source audit complete; response-shape and preference-mapping fixes committed; CI verification pending.**
+
+### Coverage
+
+- Backend: common/config/SettingsController GET/PUT; tenant_settings JSONB contract in V3; V4 seeded preference shape; V1/V8 permission catalog; TenantContextHolder; WhatsAppSettingsController/Service; V41 tenant-scoped credential/settings schema; WhatsAppCredentialCipher; settings tests.
+- Frontend: SettingsPage institute settings GET/PUT, fee-attendance and rank switches, WhatsApp settings permission gate, secret fields, save/test/reload state; WhatsAppTemplatesPanel and WhatsAppMessagesPanel independent permission gates.
+
+### Concrete defects and fixes
+
+- **Settings GET/PUT contract mismatch:** GET returned `{settings: <jsonb>}` while PUT returned the raw settings object. SettingsPage treated GET as raw settings, so controls read the wrong level and subsequent saves could wrap the previous JSON under a nested `settings` key while writing flat preference fields. GET now parses `settings::text` and returns the raw JSON object, matching PUT; a missing row returns `{}`. PUT rejects null/non-object payloads and caps JSON size at 32 KiB while retaining existing nested keys.
+- **Preference schema mismatch:** V4 stores `feeAttendanceRestriction` as an object (`enabled`, `overdueDays`, `graceAmount`) and ranking as `ranking.visibility`; SettingsPage previously treated the restriction object as a boolean and wrote `showRanks` as a flat key. AttendanceController explicitly reads `settings->'feeAttendanceRestriction'->>'enabled'`. Added tested helpers that read/write the nested structure, preserve overdue/grace values and other ranking fields, and retain legacy flat-value read compatibility.
+
+### Commits and tests
+
+- SettingsController response/payload fix: `2fffb835d7c605fd9d450b3f1b85c2e982223556`.
+- Backend contract tests: `2c302dcfa54b21b25a52378356273e8c494d655b` and matcher/tenant-scope assertions `7fb6d7a8d44bae20d8b08f5d1a17e801f530eafc`, `8ae442dcb5947232f36dd688b43d39fa782f422f`.
+- SettingsPage nested mapping: `55267b2ffbecdc2c3e7f2fc2662e5a8f6230ac72`.
+- Preference helper/type/tests: `42ede4f272a62a16eb0383bca9bad72ebced40b8`, `1968a932201dd32db3ce6b2bf1410db7511f2c09`, `9abf509c5b1b3cd9c13ca3df02b5fcc37d45fa29`; unit test script `4f6b42e0f9d94e38f543ae4f28a9d3300cac525a`.
+- CI for the latest settings commit was not yet returned by workflow lookup at this checkpoint. Do not mark the settings fixes CI-verified until API and frontend jobs pass.
+
+### WhatsApp settings security boundary
+
+- WhatsApp settings are tenant-scoped by tenant_id and `whatsapp.settings.manage`; credentials are encrypted with AES-GCM and tenant AAD; GET returns configured flags rather than secret values; initial setup requires all credentials; changed configuration is forced to NOT_TESTED/disabled; enabling requires a successful connection test. The test-connection operation uses the stored token and sends no message.
+- Meta account approval, a production encryption key, verified phone registration, webhook setup, approved templates and live delivery remain external blockers. No credentials were configured or altered in this audit.
+- Follow-up review: testConnection currently holds the tenant settings row lock while the bounded provider connection check runs; confirm the Meta client timeout and consider separating the network call from the DB transaction without allowing stale configuration to be re-enabled.
+- GET `/api/v1/settings` remains authenticated/tenant-context scoped but is not method-permission gated; current seeded JSON contains operational preferences, not credentials. Keep secrets out of tenant_settings JSON and review whether read access should be narrowed before adding sensitive keys.
+
+### Portal verification rechecked
+
+- Portal CI #1098 passed static, API Maven/PostgreSQL (including student-deactivation/submission concurrency) and frontend unit/build jobs. Portal fixes remain verified.
+
+### Next
+
+1. Verify the latest SettingsController and SettingsPage changes in CI.
+2. Review the settings connection-test row-lock duration against Meta client timeout before changing its transaction boundary.
+3. Continue tenant/setup lifecycle audit; do not begin WhatsApp owner-link V53 or enable the worker until its separate lock-order and contact-linkage tests are complete.
