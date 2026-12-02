@@ -929,3 +929,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 **Status: Verified in CI (code/test milestone only).** CI #978 (push) and #979 (PR) passed all three jobs: static checks, API Maven/PostgreSQL tests, and frontend unit tests/production build. The stale generalized-deferral expectation found in earlier runs was corrected in commit 140ffca42243bec78069102a66860c1804d09421; the fresh runs passed on the final shared-boundary code, including the 16-second transaction budget and provider template-fetch outside DB locks.
 
 This verifies the shared local final-send boundary for finance and non-finance messages, including local tenant/settings/template state locks and recipient consent serialization. It does **not** verify live Meta delivery or eliminate external Meta template-status freshness and recipient owner/contact-linkage races. Finance DUE/OVERDUE queue guard remains fail-closed; worker remains default-disabled.
+
+## Exam/results event readiness and dispatch boundary (2026-12-02)
+
+The exam/result source audit found no transactional outbox publication from the current ExamEngineController submission path or ResultsAnalyticsController generation/publication path. Do not wire exam/result WhatsApp alerts or result notifications until explicit event contracts (attempt submitted, results published) are defined and published in the same transaction as their source state. The current results publication flow is not yet a WhatsApp delivery event source.
+
+The next engineering milestone is to serialize exam submission with result generation/publication using a shared exam-row lock order, then add PostgreSQL concurrency coverage. WhatsApp result messaging remains not started; no synthetic event or live message is claimed.
+

@@ -1724,7 +1724,7 @@ This verifies the shared local final-send boundary for finance and non-finance m
 - Dedicated PostgreSQL concurrency tests for Faculty assignment replacement vs timetable writes remain outstanding; browser-level permission testing remains outstanding.
 
 ### Homework whole-module audit
-**Status: code committed; CI #1045 pending at this report revision.**
+**Status: verified by CI #1045/#1046 and PostgreSQL concurrency tests.**
 
 Coverage:
 - API routes and method permissions for list, create, update, delete, submissions, grading and resources.
@@ -1747,10 +1747,16 @@ Regression coverage:
 - Source review confirms HomeworkController does not currently publish homework-created/due/updated/submission outbox events. No WhatsApp homework reminder event or send was fabricated.
 
 Implementation commit: `a46d959f0630e76d4462420b5b266ae4ea170c39`.
-Verification: CI #1045 was queued for the combined Homework and Faculty import-fix checkpoint; no pass is claimed until API/PostgreSQL and frontend jobs complete. No migration or existing data was changed.
+Verification: CI #1045 (push) and #1046 (PR) passed static checks, API Maven/PostgreSQL tests, frontend unit tests and production build. No migration or existing data was changed.
+
+### Homework PostgreSQL lifecycle concurrency verification
+- Added `HomeworkLifecycleConcurrencyPostgresTest` in commit `cbfab85f769356e22ea229b1ba4adb13412de741`.
+- `createWaitsForTeacherAssignmentReplacementAndRejectsRemovedAssignment` holds the teacher row FOR UPDATE while removing the teacher/batch mapping; concurrent create waits for the teacher lock and then rejects the now-removed mapping without inserting homework.
+- `gradingWaitsForStudentDeactivationAndRejectsTheNowInactiveStudent` holds the student row FOR UPDATE while deactivating the student; concurrent grading waits on the `FOR SHARE OF e, st` eligibility query and rejects without creating a submission.
+- CI #1049 (push) and #1050 (PR) passed all three jobs: static, API Maven/PostgreSQL and frontend unit/build.
 
 Limitations:
-- Dedicated PostgreSQL concurrency tests for Homework create/update vs batch/teacher/teacher-assignment lifecycle changes are still required; current new lock-order tests use Mockito.
+- Dedicated PostgreSQL tests now cover teacher-assignment replacement vs create and student deactivation vs grading. A separate batch deactivation and teacher deactivation race case remains useful additional coverage.
 - Browser-level read-only/manage permission, retry and stale-resource behavior remains untested.
 - Homework reminders remain blocked until a reliable transactional outbox event contract is designed for due/updated/submission lifecycle events.
 
@@ -1759,3 +1765,25 @@ Limitations:
 2. Add PostgreSQL concurrency coverage for homework eligibility locks.
 3. Continue the next unreviewed complete vertical slice (exams/results or communication) without repeating completed finance, attendance, admissions, timetable, faculty and automation reviews.
 4. Keep WhatsApp homework reminders unimplemented until the source-event contract exists.
+
+
+## Exams/Results source audit — next concurrency defect (2026-12-02)
+
+**Status: source finding confirmed; implementation not yet committed.**
+
+Coverage reviewed:
+- ExamManagementController lifecycle, configuration locking, subject/question selection and archive operations.
+- ExamEngineController attempt start, submit, attempt retrieval, question grading and tenant checks.
+- QuestionBankController create/update/archive and exam-question coordination.
+- ResultsAnalyticsController generation, publication, dashboard and student result queries.
+- V14 exam-question schema, V15 result indexes, V24 submitted-attempt uniqueness, V26 attempt uniqueness and V37 attempt-answer uniqueness.
+- ExamsPage, ResultsPage and QuestionBankPage request states, write controls and App route authorization.
+
+Findings:
+1. **Exam submission/finalization lock-order race:** `start` locks the exam row, while `generate` and `publish` also lock the exam row before checking in-progress attempts. However, `submit` currently locks the attempt row first and then reads the exam without a row lock. This permits a submit to race the results-generation/publication boundary and can produce a submitted attempt after the results path has already passed its in-progress check. The next fix must use a consistent exam → attempt lock order in submit, matching start/generate/publish, and add a PostgreSQL concurrency test.
+2. **Enrollment TOCTOU at attempt start:** start currently counts active student/enrollment rows without locking them. A student deactivation or enrollment move can race attempt creation. Add `FOR SHARE OF students, enrollments` inside the existing transaction.
+3. **Broad exception masking:** exam/attempt/question lookup helpers in ExamEngineController and ExamManagementController/ResultsAnalyticsController catch broad Exception and map database failures to “not found” or invalid-question errors. Narrow these to EmptyResultDataAccessException so database failures remain server errors.
+4. **Read-only UI mismatch:** ExamsPage and ResultsPage display generate/configure/publish controls without checking manage permissions; App routes lack matching read/manage guards. QuestionBankPage similarly displays its create form to users whose API permissions only allow exam read. Add permission-aware routes/navigation/actions.
+5. **Results stale-state race:** ResultsPage does not clear/fence prior exam data when the selected exam changes or a request fails; old results can remain visible under a newly selected exam. Add request sequencing and explicit loading/empty/error state.
+
+No exam/result code was changed in this checkpoint. Next milestone is the exam submission lock-order fix plus PostgreSQL concurrency regression, then permission-aware UI and lookup error handling. No migration or existing data was changed.
