@@ -827,3 +827,26 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - PostgreSQL tests cover concurrent non-zero cooldown suppression, zero-cooldown concurrency, successful-run suppression, and retry after a failed run.
 - **CI #889:** static, API Maven/PostgreSQL and web unit/build all passed. Commit 5521f88491905fa323fcb1812124a6f1114015e2.
 - **Limitations:** no local/browser test or live WhatsApp send. Consent-revocation and finance payment/send races remain outstanding; finance reminders remain fail-closed and the dispatch worker default-disabled.
+
+
+## M7b-5 — bounded invoice/payment final-send boundary (2026-12-02)
+
+**Status: Implementation committed; CI verification pending; not enabled.**
+
+- Added a separate proxied `FinanceInvoiceReminderFinalSendService` for invoice-linked claims. It sets a PostgreSQL lock timeout (default 2 seconds; configurable within 50–5000 ms), locks the tenant-scoped invoice and the PROCESSING queue row/claim token, reruns dispatch preparation after the invoice lock, reserves rate capacity, and invokes the Meta Cloud API while the invoice lock is held.
+- The final transaction timeout is 12 seconds and the Meta request timeout remains 10 seconds. Lock contention returns a fenced 15-second deferral and restores the provider-attempt counter.
+- The worker routes only claims with invoice linkage through this boundary. Other WhatsApp actions retain the existing worker path.
+- Added PostgreSQL concurrency tests for payment-first suppression, dispatch-first serialization, claim-token loss and lock timeout; added worker routing and claim-deferral regression tests.
+- Commits: `8109f9a`, `46d2658`, `509b3d0`, `2b00632`, `1cba629`, `d0c9143`.
+- **Not verified yet:** fresh CI is pending. Do not treat these tests as passed until GitHub Actions completes the API/PostgreSQL and frontend jobs.
+- **Guard remains closed:** `FinanceInvoiceReminderQueueGuard` still blocks DUE/OVERDUE reminder queueing; dispatch remains default-disabled. No live Meta send, credential, approved-template or delivery verification occurred.
+- **Residual policy races:** invoice locking serializes payment updates only. Consent opt-out, tenant suspension, WhatsApp settings disable, template approval/mapping changes and student/guardian contact changes still need their own final-send synchronization or cancellation barrier. The current boundary must not be described as complete opt-out or tenant-disable protection.
+- **Operational trade-off:** the provider request runs inside a bounded database transaction while the invoice row is locked. Review transaction/connection-pool impact and test timeouts under realistic load before any enablement.
+
+### Next milestone M7b-6
+
+1. Verify M7b-5 PostgreSQL concurrency tests in CI.
+2. Define deterministic lock ordering for tenant, settings, consent, template, recipient linkage, invoice and message claim.
+3. Coordinate consent opt-out and settings/tenant disable operations with the final-send boundary so a completed revocation/disable wins before any subsequent provider request.
+4. Add PostgreSQL races for opt-out-first, dispatch-first, tenant suspension, settings disable and template pause/rejection.
+5. Reassess the finance queue guard only after the payment and policy-state synchronization tests pass.
