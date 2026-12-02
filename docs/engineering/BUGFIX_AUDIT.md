@@ -2425,7 +2425,7 @@ M7b-11: implement inbound STOP/UNSUBSCRIBE handling without storing message bodi
 ### Limitations and operational safety
 
 - Only recognized text commands are handled. Inbound conversation matching, staff assignment/replies and inbound content storage remain Phase 2 and are not implemented.
-- Template-status webhook notifications are not yet processed; provider template sync remains the explicit settings/template-management workflow.
+- Template-status webhook notifications are implemented and verified in M7b-12; see the section below. Live Meta subscription and callback routing remain external setup blockers.
 - The callback remains tenant-specific because each tenant currently stores its own Meta app secret and verification token. A shared Meta app callback serving multiple tenants with one app secret is not claimed.
 - Webhook/inbound event retention has no automated purge job. No destructive retention process was added; define an approved retention schedule before production scale.
 - V57 and the preceding V56 webhook migration are verified against fresh CI PostgreSQL only and have not been applied to production.
@@ -2433,4 +2433,37 @@ M7b-11: implement inbound STOP/UNSUBSCRIBE handling without storing message bodi
 
 ### Next milestone
 
-M7b-12: process Meta template-status webhook notifications (APPROVED/REJECTED/PAUSED/disabled states) with tenant/WABA validation, deduplication, monotonic provider timestamps and the same tenant -> settings -> template lock order used by final dispatch. Add PostgreSQL tests proving stale template callbacks cannot reactivate a paused/rejected template. Keep sending disabled pending the complete deployment and compliance review.
+M7b-13: verify Meta app-level webhook subscription and callback routing, implement the template category lifecycle callback if supported by the configured Graph API version, and complete tenant/setup deployment-readiness checks. Keep sending disabled pending approved Meta setup and compliance review.
+
+
+## M7b-12 — Meta template-status webhook processing
+
+**Status: verified in push CI #1326 (run 46867392617) and PR CI #1327 (run 46867407053).**
+
+- Added forward-only migration V58 with tenant-scoped `whatsapp_template_webhook_events`, exact-event and provider-template/timestamp uniqueness, normalized reason codes, payload digests and processing state. Added `provider_status_event_at` and `provider_status_event_key` to template metadata.
+- The signed tenant webhook now handles the WABA-level `message_template_status_update` field after the existing raw-body HMAC verification and tenant/WABA match. It does not require a phone-number ID for this WABA-level change.
+- Provider template ID, name, language, event and entry timestamp are validated. Raw callback JSON, rejection prose, sender numbers and message content are not stored.
+- Exact duplicate callbacks are idempotent. Reuse of a provider template ID and timestamp with conflicting event data returns HTTP 409.
+- Template updates lock tenant/settings first (existing webhook transaction), then the tenant-scoped template row, matching the final-send/template-sync lock order.
+- Status timestamps are monotonic. Older callbacks are recorded as IGNORED and cannot reactivate a template after a newer pause/rejection. APPROVED and REINSTATED can map to APPROVED; REJECTED maps to REJECTED; pause/disable/archive/delete/appeal/flag/lock/pending and unknown future events fail closed to PAUSED.
+- Meta Graph API template sync now requests `last_updated_time` and persists the provider timestamp. A sync snapshot with an older timestamp cannot overwrite a newer webhook-observed status. When the provider timestamp is unavailable, approval callbacks cannot reactivate a non-approved template after a completed sync.
+- Template manager displays provider event time separately from local sync time.
+
+### Regression coverage and verification
+
+- New PostgreSQL cases cover approval, exact duplicate, stale approval after rejection, newer reinstatement, unknown-event fail-closed behavior, same-timestamp conflicting callback, cross-tenant template lookup and update waiting behind the final-send template read lock.
+- Meta API client test verifies `last_updated_time` request/parse; template service test verifies provider timestamp persistence; fresh-schema migration test verifies V58, table, columns, unique constraint and indexes.
+- Full API Maven/PostgreSQL suite: **426 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS**.
+- Push CI #1326 and PR CI #1327 both passed static checks, API Maven/PostgreSQL tests and frontend unit/build.
+
+### Limitations and operational safety
+
+- No live Meta app subscription, WABA webhook registration, production credential or callback delivery is verified.
+- The current webhook URL is tenant-specific and uses that tenant's stored Meta app secret/verification token. Configure each tenant's own Meta app default callback to `/api/v1/whatsapp/webhook/{tenantId}`. A single shared Meta app default callback serving many WABAs requires a separate WABA-to-tenant dispatcher and shared app-secret handling; that topology is not claimed.
+- Template category-update and quality-update webhook fields are not implemented in this milestone.
+- V58 is verified on fresh CI PostgreSQL only and has not been applied to production.
+- The WhatsApp worker remains default-disabled and finance reminder queueing remains fail-closed.
+
+### Next milestone
+
+M7b-13: verify Meta app-level callback/subscription topology, implement category lifecycle updates if supported by the configured Graph API version, and continue the tenant/setup deployment-readiness audit. Keep production sending disabled until Meta registration, approved templates, consent and operational controls are verified.
