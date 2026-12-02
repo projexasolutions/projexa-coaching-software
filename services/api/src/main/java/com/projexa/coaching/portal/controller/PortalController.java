@@ -1,6 +1,7 @@
 package com.projexa.coaching.portal.controller;
 
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -118,7 +119,7 @@ public class PortalController {
          and a.batch_id=(select e.batch_id from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE' where e.student_id=? and e.tenant_id=? and e.status='ACTIVE' order by e.enrolled_at desc limit 1)
        for update of a
        """,assignmentId,t,studentId,t);
-   } catch(Exception e){throw new IllegalArgumentException("Homework is not assigned to this active student");}
+   } catch(EmptyResultDataAccessException missingOrInactive){throw new IllegalArgumentException("Homework is not assigned to this active student");}
    int changed=db.update("""
      insert into assignment_submissions(id,tenant_id,assignment_id,student_id,submitted_at,status)
      values(?,?,?,?,CURRENT_TIMESTAMP,(select case when due_at is not null and due_at<CURRENT_TIMESTAMP then 'LATE' else 'SUBMITTED' end from assignments where id=? and tenant_id=?))
