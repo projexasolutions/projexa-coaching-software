@@ -1,5 +1,6 @@
 package com.projexa.coaching.whatsapp;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
@@ -9,7 +10,10 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +40,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
 
     private final WhatsAppCredentialCipher cipher =
         new WhatsAppCredentialCipher(Base64.getEncoder().encodeToString(new byte[32]));
+    private static final String WEBHOOK_APP_SECRET = "01234567890123456789012345678901";
 
     private Database database() {
         String url=System.getenv("PHASE1_TEST_DATABASE_URL");
@@ -245,7 +250,45 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         }
     }
 
+
+    private void configureInboundWebhook(Database database, UUID tenant) {
+        database.jdbc().update("""
+            update tenant_whatsapp_settings
+            set access_token_ciphertext=?,app_secret_ciphertext=?,webhook_verify_token_ciphertext=?
+            where tenant_id=?
+            """, cipher.encrypt(tenant, "mock-access-token"),
+            cipher.encrypt(tenant, WEBHOOK_APP_SECRET),
+            cipher.encrypt(tenant, "final-send-webhook-verification"), tenant);
+    }
+
+    private byte[] inboundStopPayload(String providerMessageId) {
+        long timestamp = Instant.now().minusSeconds(1).getEpochSecond();
+        return ("""
+            {"object":"whatsapp_business_account","entry":[{"id":"12345678902","changes":[{"field":"messages",
+            "value":{"metadata":{"phone_number_id":"12345678901"},"messages":[{"from":"919876543210","id":"%s",
+            "timestamp":"%d","type":"text","text":{"body":"STOP"}}]}}]}]}
+            """).formatted(providerMessageId, timestamp).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String webhookSignature(byte[] body) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(WEBHOOK_APP_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return "sha256=" + HexFormat.of().formatHex(mac.doFinal(body));
+    }
+
+    private WhatsAppWebhookService.ProcessingSummary processInboundWebhook(
+            Database database, UUID tenant, WhatsAppConsentService consent, String providerMessageId) throws Exception {
+        byte[] body = inboundStopPayload(providerMessageId);
+        String signature = webhookSignature(body);
+        WhatsAppWebhookService webhook = new WhatsAppWebhookService(
+            database.jdbc(), cipher, new ObjectMapper(), consent);
+        TransactionTemplate transaction = new TransactionTemplate(
+            new DataSourceTransactionManager(database.dataSource()));
+        return transaction.execute(status -> webhook.process(tenant, signature, body));
+    }
+
     private void cleanup(JdbcTemplate db,UUID tenant) {
+        db.update("delete from whatsapp_inbound_events where tenant_id=?",tenant);
         db.update("delete from whatsapp_messages where tenant_id=?",tenant);
         db.update("delete from invoices where tenant_id=?",tenant);
         db.update("delete from assignment_submissions where tenant_id=?",tenant);
@@ -1151,5 +1194,99 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
                 """,String.class,tenant,homework.assignment(),homework.student()));
         } finally { release.countDown();executor.shutdownNow();cleanup(db,tenant); }
     }
+
+
+    @Test void inboundStopWebhookRevokesConsentAndSuppressesSubsequentFinalSend() throws Exception {
+        Database database = database();
+        JdbcTemplate db = database.jdbc();
+        UUID tenant = tenant(db);
+        var claim = messageWithoutInvoice(db, tenant);
+        String recipient = "+919876543210";
+        WhatsAppConsentService consent = consentProxy(database);
+        try {
+            configureInboundWebhook(database, tenant);
+            consent.optIn(tenant, recipient, "WEB_FORM", "inbound-stop-form");
+            var summary = processInboundWebhook(database, tenant, consent,
+                "wamid.inbound.final-send." + UUID.randomUUID());
+            assertEquals(1, summary.inboundOptOuts());
+            assertEquals("REVOKED", consent.status(tenant, recipient).get("status"));
+
+            ObjectMapper mapper = new ObjectMapper();
+            var policy = new WhatsAppDispatchPolicyService(db, cipher, mapper);
+            var preparation = new WhatsAppDispatchPreparationService(db, cipher, policy, mapper);
+            var rate = mock(WhatsAppTenantRateLimitService.class);
+            var provider = mock(MetaWhatsAppCloudApi.class);
+            var service = proxy(database, preparation, rate, provider, 2000);
+
+            var result = service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED, result.outcome());
+            assertEquals("CONSENT_REVOKED", result.reasonCode());
+            verifyNoInteractions(rate, provider);
+        } finally {
+            cleanup(db, tenant);
+        }
+    }
+
+    @Test void inboundStopWebhookWaitsForInFlightNonFinanceProviderRequest() throws Exception {
+        Database database = database();
+        JdbcTemplate db = database.jdbc();
+        UUID tenant = tenant(db);
+        var claim = messageWithoutInvoice(db, tenant);
+        String recipient = "+919876543210";
+        WhatsAppConsentService consent = consentProxy(database);
+        configureInboundWebhook(database, tenant);
+        consent.optIn(tenant, recipient, "WEB_FORM", "inbound-race-form");
+
+        var preparation = mock(WhatsAppDispatchPreparationService.class);
+        var rate = mock(WhatsAppTenantRateLimitService.class);
+        var provider = mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant), "READY"));
+        when(rate.reserve(tenant, claim.claimToken())).thenReturn(
+            new WhatsAppTenantRateLimitService.Reservation(
+                WhatsAppTenantRateLimitService.Outcome.RESERVED, Instant.now(), null, 1));
+
+        CountDownLatch providerEntered = new CountDownLatch(1);
+        CountDownLatch releaseProvider = new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), any()))
+            .thenAnswer(invocation -> {
+                providerEntered.countDown();
+                if (!releaseProvider.await(5, TimeUnit.SECONDS)) {
+                    throw new TimeoutException("Provider test release timed out.");
+                }
+                return MetaWhatsAppCloudApi.SendResult.success("wamid-inbound-stop-race");
+            });
+
+        var service = proxy(database, preparation, rate, provider, 2000);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send =
+                executor.submit(() -> service.sendAny(claim));
+            assertTrue(providerEntered.await(5, TimeUnit.SECONDS));
+
+            Future<WhatsAppWebhookService.ProcessingSummary> inbound = executor.submit(
+                () -> processInboundWebhook(database, tenant, consent,
+                    "wamid.inbound.race." + UUID.randomUUID()));
+            awaitDatabaseLockWait(db, "pg_advisory_xact_lock");
+            assertFalse(inbound.isDone(),
+                "Inbound STOP must wait while final dispatch holds the shared recipient-consent lock.");
+
+            releaseProvider.countDown();
+            var sent = send.get(5, TimeUnit.SECONDS);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT, sent.outcome());
+            assertTrue(sent.providerResult().successful());
+
+            var processed = inbound.get(5, TimeUnit.SECONDS);
+            assertEquals(1, processed.inboundOptOuts());
+            assertEquals("REVOKED", consent.status(tenant, recipient).get("status"));
+            verify(provider, times(1)).sendTemplate(
+                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), any());
+        } finally {
+            releaseProvider.countDown();
+            executor.shutdownNow();
+            cleanup(db, tenant);
+        }
+    }
+
 
 }
