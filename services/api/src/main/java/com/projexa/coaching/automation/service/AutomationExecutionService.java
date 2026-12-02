@@ -23,7 +23,7 @@ public class AutomationExecutionService {
     private static final String CONDITIONS_SQL = "select field_name,operator,comparison_value from automation_conditions where rule_id=? order by group_no";
     private static final String ACTIONS_SQL = "select action_type,action_config from automation_actions where rule_id=? order by action_order";
     private static final String COOLDOWN_SQL = "select coalesce(cooldown_seconds,0) from automation_rules where tenant_id=? and id=?";
-    private static final String SUCCESS_COUNT_SQL = "select count(*) from automation_runs where tenant_id=? and rule_id=? and status='SUCCESS' and started_at>?";
+    private static final String SUCCESS_COUNT_SQL = "select count(*) from automation_runs where tenant_id=? and rule_id=? and ((status='SUCCESS' and started_at>?) or status='RUNNING')";
     private static final String ACTION_LEDGER_COUNT_SQL = "select count(*) from automation_run_actions where run_id=? and action_order=?";
     private static final String RULE_ACTIVE_SQL = "select active from automation_rules where id=? and tenant_id=?";
     private static final String CLAIM_RETRIES_SQL =
@@ -36,37 +36,45 @@ public class AutomationExecutionService {
     private final ObjectMapper mapper;
     private final AutomationEngine conditionEngine;
     private final TransactionTemplate actionTransaction;
+    private final TransactionTemplate reservationTransaction;
     private final WhatsAppMessageQueueService whatsappQueue;
 
     @Autowired
     public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,
                                      PlatformTransactionManager transactionManager,
                                      WhatsAppMessageQueueService whatsappQueue) {
-        this(db, mapper, conditionEngine, new TransactionTemplate(transactionManager), whatsappQueue);
+        this(db, mapper, conditionEngine, new TransactionTemplate(transactionManager), boundedReservationTemplate(transactionManager), whatsappQueue);
     }
 
     public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,
                                      PlatformTransactionManager transactionManager) {
-        this(db, mapper, conditionEngine, new TransactionTemplate(transactionManager), null);
+        this(db, mapper, conditionEngine, new TransactionTemplate(transactionManager), boundedReservationTemplate(transactionManager), null);
     }
 
     public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,
                                      WhatsAppMessageQueueService whatsappQueue) {
-        this(db, mapper, conditionEngine, (TransactionTemplate) null, whatsappQueue);
+        this(db, mapper, conditionEngine, (TransactionTemplate) null, (TransactionTemplate) null, whatsappQueue);
     }
 
     public AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine) {
-        this(db, mapper, conditionEngine, (TransactionTemplate) null, null);
+        this(db, mapper, conditionEngine, (TransactionTemplate) null, (TransactionTemplate) null, null);
     }
 
     private AutomationExecutionService(JdbcTemplate db, ObjectMapper mapper, AutomationEngine conditionEngine,
-                                       TransactionTemplate actionTransaction,
+                                       TransactionTemplate actionTransaction, TransactionTemplate reservationTransaction,
                                        WhatsAppMessageQueueService whatsappQueue) {
         this.db = db;
         this.mapper = mapper;
         this.conditionEngine = conditionEngine;
         this.actionTransaction = actionTransaction;
+        this.reservationTransaction = reservationTransaction;
         this.whatsappQueue = whatsappQueue;
+    }
+
+    private static TransactionTemplate boundedReservationTemplate(PlatformTransactionManager manager) {
+        TransactionTemplate template = new TransactionTemplate(manager);
+        template.setTimeout(5);
+        return template;
     }
 
     @RabbitListener(queues="projexa.automation")
@@ -94,15 +102,37 @@ public class AutomationExecutionService {
             List<Map<String,Object>> actionSnapshot = snapshotActions(ruleId);
             UUID runId = UUID.randomUUID();
             UUID claimToken = UUID.randomUUID();
-            try {
-                db.update("insert into automation_runs(id,tenant_id,rule_id,event_id,status,attempt_count,started_at,event_payload,action_snapshot,next_attempt_at,claimed_at,claim_token) " +
-                         "values(?,?,?,?,?,1,now(),?::jsonb,?::jsonb,now(),now(),?)",
-                         runId, tenant, ruleId, eventId, "RUNNING", json(payload), json(actionSnapshot), claimToken);
-            } catch (DuplicateKeyException duplicate) {
-                continue;
-            }
+            if (!reserveRun(tenant, ruleId, eventId, payload, actionSnapshot, runId, claimToken)) continue;
             processRun(runId, tenant, ruleId, payload, actionSnapshot, claimToken);
         }
+    }
+
+    private boolean reserveRun(UUID tenant, UUID ruleId, String eventId, Object payload,
+                              List<Map<String,Object>> actionSnapshot, UUID runId, UUID claimToken) {
+        try {
+            if (reservationTransaction == null) {
+                if (cooldownActive(tenant, ruleId)) return false;
+                insertRun(tenant, ruleId, eventId, payload, actionSnapshot, runId, claimToken);
+                return true;
+            }
+            Boolean reserved = reservationTransaction.execute(status -> {
+                db.queryForList("select pg_advisory_xact_lock(hashtext(?::text),hashtext(?::text))",
+                        tenant.toString(), ruleId.toString());
+                if (cooldownActive(tenant, ruleId)) return false;
+                insertRun(tenant, ruleId, eventId, payload, actionSnapshot, runId, claimToken);
+                return true;
+            });
+            return Boolean.TRUE.equals(reserved);
+        } catch (DuplicateKeyException duplicate) {
+            return false;
+        }
+    }
+
+    private void insertRun(UUID tenant, UUID ruleId, String eventId, Object payload,
+                           List<Map<String,Object>> actionSnapshot, UUID runId, UUID claimToken) {
+        db.update("insert into automation_runs(id,tenant_id,rule_id,event_id,status,attempt_count,started_at,event_payload,action_snapshot,next_attempt_at,claimed_at,claim_token) " +
+                 "values(?,?,?,?,?,1,now(),?::jsonb,?::jsonb,now(),now(),?)",
+                 runId, tenant, ruleId, eventId, "RUNNING", json(payload), json(actionSnapshot), claimToken);
     }
 
     @Scheduled(fixedDelay=15000)

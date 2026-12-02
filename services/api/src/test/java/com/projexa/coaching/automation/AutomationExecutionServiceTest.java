@@ -16,7 +16,7 @@ import static org.mockito.Mockito.*;
 class AutomationExecutionServiceTest {
     private static final String RULES_SQL = "select id,name,cooldown_seconds,max_depth from automation_rules where tenant_id=? and active=true and trigger_event=?";
     private static final String COOLDOWN_SQL = "select coalesce(cooldown_seconds,0) from automation_rules where tenant_id=? and id=?";
-    private static final String SUCCESS_COUNT_SQL = "select count(*) from automation_runs where tenant_id=? and rule_id=? and status='SUCCESS' and started_at>?";
+    private static final String SUCCESS_COUNT_SQL = "select count(*) from automation_runs where tenant_id=? and rule_id=? and ((status='SUCCESS' and started_at>?) or status='RUNNING')";
     private static final String CONDITIONS_SQL = "select field_name,operator,comparison_value from automation_conditions where rule_id=? order by group_no";
     private static final String ACTIONS_SQL = "select action_type,action_config from automation_actions where rule_id=? order by action_order";
     private static final String ACTION_LEDGER_SQL = "select count(*) from automation_run_actions where run_id=? and action_order=?";
