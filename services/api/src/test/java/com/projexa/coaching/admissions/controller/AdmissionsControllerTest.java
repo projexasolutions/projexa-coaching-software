@@ -5,6 +5,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.annotation.Transactional;
 import org.mockito.ArgumentCaptor;
 
@@ -52,6 +53,21 @@ class AdmissionsControllerTest {
   @Test void rejectsCrossTenantActivityAttribution(){
     when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
     assertThrows(IllegalArgumentException.class,()->controller.activity(LEAD,new AdmissionsController.Activity(UUID.fromString("90000000-0000-0000-0000-000000000001"),"CALL","notes")));
+    verify(db,never()).update(anyString(),any(Object[].class));
+  }
+
+  @Test void updateRejectsWhitespaceOnlyLostReasonBeforeWrite(){
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of("stage","ENQUIRY"));
+    assertThrows(IllegalArgumentException.class,()->controller.update(LEAD,
+      new AdmissionsController.Lead("Prospect",null,null,null,"LOST",null,"   ")));
+    verify(db,never()).update(anyString(),any(Object[].class));
+  }
+
+  @Test void databaseFailureDuringLeadLockIsNotMisreportedAsNotFound(){
+    when(db.queryForMap(anyString(),any(Object[].class)))
+      .thenThrow(new DataAccessResourceFailureException("database unavailable"));
+    assertThrows(DataAccessResourceFailureException.class,()->controller.update(LEAD,
+      new AdmissionsController.Lead("Prospect",null,null,null,"COUNSELLING",null,null)));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
 
