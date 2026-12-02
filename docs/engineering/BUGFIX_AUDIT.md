@@ -2239,3 +2239,19 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - Push CI #46836038934 and PR CI #46836045197 passed all static, API Maven/PostgreSQL and web unit/build jobs.
 - API test evidence: FinanceInvoiceReminderFinalSendPostgresTest 32/32; WhatsAppMessageQueueServiceTest 13/13; HomeworkResultsWhatsAppEventIntegrationPostgresTest 1/1; AutomationExecutionServiceTest 27/27; PhaseOnePostgresMigrationTest 1/1; Maven BUILD SUCCESS.
 - M7b-7d is now verified. Homework WhatsApp activation remains blocked on the separate due-soon scheduler/ledger, deployment review and remaining global provider/account gates.
+
+
+## M7b-8 — Tenant-local homework due-soon scheduler and durable ledger
+
+**Status: IMPLEMENTED behind default-disabled feature gates; CI verification pending.**
+
+- Added forward-only V55 homework_reminder_events. Its unique key is (tenant_id, assignment_id, batch_id, student_id, reminder_offset_minutes, assignment_due_at). Composite tenant/student and tenant/batch FKs preserve tenant integrity; assignment ID and due-at remain immutable snapshots so assignment deletion does not erase reminder evidence.
+- Added HomeworkReminderEventService. In one Spring transaction it checks for an active SEND_WHATSAPP_TEMPLATE rule, locks and revalidates the assignment/active batch, locks and revalidates the active student/enrollment, inserts the idempotency ledger row, and publishes homework.assignment.due_soon through the existing transactional outbox. Outbox failure rolls the ledger back.
+- Added HomeworkDueSoonScheduler using the existing tenant-local timezone pattern and injected Clock. It polls every five minutes, defaults to a 1,440-minute lead time, sends only in the tenant-local 09:00–20:00 window, processes at most 500 pending student/assignment candidates per tenant/tick, and catches up delayed ticks only while the assignment is still in the future.
+- The scheduler requires both HOMEWORK_REMINDERS_ENABLED=true and WHATSAPP_DISPATCH_ENABLED=true; both default false. It emits only when an active rule contains SEND_WHATSAPP_TEMPLATE. The WhatsApp worker remains separately default-disabled.
+- Tenant-local wall-clock semantics match the existing assignments.due_at TIMESTAMP contract. A nonexistent local due time after a DST spring-forward is treated as already passed and skipped; repeated fall-back wall times are deduplicated by the ledger key.
+- Regression coverage added for disabled gates, tenant timezone/send-window behavior, delayed ticks, invalid zones, DST spring gap, lead-time validation, duplicate ledger suppression, assignment snapshot changes, inactive enrollment, minimal event payload, and ledger rollback/retry after outbox failure.
+- Fresh PostgreSQL migration test now expects V55 and asserts the table, unique constraint, tenant FKs, check constraint and index.
+- No rule is auto-created or activated. No production migration, worker enablement, live Meta call or delivery is claimed.
+- **Next:** verify push/PR CI, then review the complete due-soon rule/preview UX and operational deployment runbook before any controlled tenant opt-in. Keep finance DUE/OVERDUE guard fail-closed.
+

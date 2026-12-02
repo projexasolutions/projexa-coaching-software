@@ -1,6 +1,6 @@
 # Homework WhatsApp Due-Soon Scheduler — Engineering Design
 
-**Status:** Proposed; not implemented.  
+**Status:** Implemented behind default-disabled gates; CI verification pending.  
 **Scope:** Outbound homework due-soon reminders only. No inbox/conversation work.
 
 ## 1. Existing infrastructure
@@ -105,3 +105,12 @@ No direct RabbitMQ publish and no provider call from the scheduler.
 - Add event rule examples to the UI only after scheduler tests pass.
 - Keep the WhatsApp worker default-disabled and finance reminder guard fail-closed until the global tenant/settings/template/consent/recipient safety matrix is complete.
 - Live Meta verification requires an approved Meta Business account, WABA, phone number ID, access token, approved template and a controlled recipient test. Never store or print secrets in documentation.
+
+
+## 8. Implementation checkpoint — 2026-12-02
+
+- V55 implements the durable ledger described above. Assignment identity is intentionally retained as a snapshot without an assignment FK; the service and V54 final-send boundary validate live assignment state.
+- HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED must both be true before the scheduler accesses the database. Both default false.
+- The scheduler only emits when an active automation rule contains SEND_WHATSAPP_TEMPLATE; it never creates or activates rules.
+- The event service validates and locks the current assignment/batch and student/enrollment before ledger insertion. Ledger plus outbox publication share one transaction.
+- CI verification is pending. No production migration or provider send has occurred.

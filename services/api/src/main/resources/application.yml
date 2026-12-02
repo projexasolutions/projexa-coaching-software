@@ -52,6 +52,11 @@ app:
     dispatch:
       enabled: ${WHATSAPP_DISPATCH_ENABLED:false}
       poll-ms: ${WHATSAPP_DISPATCH_POLL_MS:5000}
+  homework:
+    reminders:
+      enabled: ${HOMEWORK_REMINDERS_ENABLED:false}
+      poll-ms: ${HOMEWORK_REMINDERS_POLL_MS:300000}
+      lead-time-minutes: ${HOMEWORK_REMINDERS_LEAD_TIME_MINUTES:1440}
   signup:
     verification-url: ${SIGNUP_VERIFICATION_URL:http://localhost:5173/verify-institute}
     verification-minutes: ${SIGNUP_VERIFICATION_MINUTES:30}

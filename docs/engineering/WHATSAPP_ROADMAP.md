@@ -1170,3 +1170,18 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - Added PostgreSQL concurrency tests proving enrollment deactivation and batch reassignment block behind the final-send enrollment row lock while the mocked provider request is active.
 - Push CI #46836038934 and PR CI #46836045197 passed all three jobs. Test evidence: 32 final-send PostgreSQL tests, 13 queue unit tests, 1 homework/results event integration test, 27 AutomationExecutionService tests and 1 fresh migration test passed.
 - M7b-7d verified. The next milestone is a tenant-local homework due-soon scheduler and idempotent reminder ledger; no scheduler or rule is enabled yet.
+
+
+## M7b-8 — Tenant-local homework due-soon scheduler and idempotency ledger
+
+**Status: Implemented; CI verification pending.**
+
+- V55 adds homework_reminder_events with a unique tenant/assignment/batch/student/offset/due-at snapshot key, composite tenant FKs to students and batches, offset validation and an operational index. Assignment identity remains a historical snapshot rather than an FK so assignment deletion cannot erase the reminder ledger.
+- HomeworkReminderEventService revalidates the current assignment and ACTIVE batch under FOR SHARE, then the ACTIVE student/enrollment under FOR SHARE; it inserts the ledger and homework.assignment.due_soon outbox event in one transaction. Duplicate ticks/redelivery are idempotent; outbox failure rolls back the ledger.
+- HomeworkDueSoonScheduler polls every five minutes, defaults to 24-hour lead time, uses each ACTIVE tenant's IANA timezone, sends only 09:00–20:00 local time, catches up delayed ticks only while dueAt remains future, skips invalid zones and processes a bounded 500 candidates per tenant/tick.
+- Requires both HOMEWORK_REMINDERS_ENABLED=true and WHATSAPP_DISPATCH_ENABLED=true; both default false. It only emits when an active rule contains SEND_WHATSAPP_TEMPLATE. No automation rule is created or activated.
+- Assignment due-at is a tenant-local wall-clock TIMESTAMP; DST spring-gap times that are already past are skipped, and repeated fall-back ticks are deduplicated by the ledger.
+- Tests: scheduler gate/window/timezone/delayed-tick/DST/invalid-offset; PostgreSQL ledger idempotency, assignment snapshot invalidation, inactive enrollment, minimal payload, and outbox-failure rollback/retry; fresh migration V55 assertions.
+- **CI pending:** do not mark this milestone verified until push and PR workflows pass all static, API/PostgreSQL and frontend jobs.
+- Production V55 migration, live Meta credentials/WABA/template approval/delivery, worker enablement and controlled recipient tests remain outstanding.
+
