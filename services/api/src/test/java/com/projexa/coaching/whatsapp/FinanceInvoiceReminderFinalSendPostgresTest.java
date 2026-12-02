@@ -234,4 +234,22 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             payment.rollback();
         } finally { cleanup(db,tenant); }
     }
+
+    @Test void changedInvoiceLinkageSuppressesSendAfterInvoiceLock() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant);
+        UUID invoice=invoice(db,tenant,student),otherInvoice=invoice(db,tenant,student);
+        var claim=message(db,tenant,invoice);
+        db.update("update whatsapp_messages set invoice_id=? where id=? and tenant_id=?",
+            otherInvoice,claim.id(),tenant);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.send(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.CLAIM_LOST,result.outcome());
+            verifyNoInteractions(preparation,rate,provider);
+        } finally { cleanup(db,tenant); }
+    }
 }
