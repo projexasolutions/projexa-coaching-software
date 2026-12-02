@@ -1816,3 +1816,24 @@ Remaining:
 - QuestionBank archive now locks the active question row before archiving, serializing it with exam question selection.
 - Remaining: browser-level permission tests, PostgreSQL question archive vs exam selection test, and CI verification for the lookup exception correction.
 
+
+## Communication/video lifecycle re-verification — 2026-12-02
+
+**Status: source review complete; targeted VideoController correction committed; CI verification pending.**
+
+- Rechecked the prior Communication/Notifications whole-module audit against the current branch: CommunicationController conversation create/list/detail/message/read paths; tenant and membership predicates; active-user checks; transaction boundaries; NotificationController and V3 schema/indexes; CommunicationPage list/message request fencing, scoped retry and loading/empty/error states; App route/navigation; VideoController session create/list/participant/status lifecycle.
+- Prior Communication/Notifications fixes remain present: DIRECT conversations require exactly caller plus one other participant; create/send/read are transactional and bounded; message reads/sends require membership and active tenant user; notification unread filtering and stale-list recovery remain covered by the previously passing CI #738 and #772.
+- **New finding — closed video sessions accepted participant additions:** VideoController.participant locked the tenant-scoped session row and checked host ownership, but did not validate the locked session lifecycle state. A host could add participants after the session was ENDED or CANCELLED.
+- **Fix:** after the existing `FOR UPDATE` host/session lookup, participant addition now permits only SCHEDULED or LIVE sessions. ENDED, CANCELLED, null or unsupported states fail before active-user lookup and before any participant write. The session row lock serializes this check with the status transition endpoint.
+- **Regression test:** `VideoControllerTest.closedSessionsRejectNewParticipants` is parameterized for ENDED and CANCELLED and asserts that no database write occurs.
+- **Commits:** production `45bcf3bb32c6fbf1abbfe767fe786454a2f525cf`; regression test `64f74b0335f10058938c80a5a5382d15dae612f0`.
+- **Verification:** commit diff reviewed; fresh GitHub Actions run/status was not yet exposed by the workflow lookup at this checkpoint. Do not mark this correction CI-verified until the API and frontend jobs pass.
+- **Product/integration limitations reverified:** CommunicationPage is internal messaging only; there is still no conversation-creation/recipient-selection UI or message pagination. VideoController has no corresponding frontend route/page and only accepts LOCAL/ABSTRACT provider labels; no real video provider integration or lifecycle event publication is claimed. Internal communication/video records are not WhatsApp messages and are not wired into the WhatsApp automation engine.
+- **WhatsApp boundary unchanged:** no new WhatsApp source event was added. The shared final-send boundary remains CI-verified at M7b-6b, but the worker is default-disabled, finance DUE/OVERDUE queue guard remains fail-closed, and Meta production delivery is not verified.
+- No migration, existing data, secret, base-branch ref or PR merge was changed.
+
+### Next
+
+1. Verify CI for `64f74b0335f10058938c80a5a5382d15dae612f0`.
+2. Add a PostgreSQL participant-add vs session-close concurrency test if the video-session feature is retained for production use.
+3. Continue the next unreviewed complete vertical slice (Support/Tickets) only after this verification checkpoint; do not repeat the already audited Communication/Notifications implementation.
