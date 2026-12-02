@@ -1837,3 +1837,33 @@ Remaining:
 1. Verify CI for `64f74b0335f10058938c80a5a5382d15dae612f0`.
 2. Add a PostgreSQL participant-add vs session-close concurrency test if the video-session feature is retained for production use.
 3. Continue the next unreviewed complete vertical slice (Support/Tickets) only after this verification checkpoint; do not repeat the already audited Communication/Notifications implementation.
+## Reverification — exam lookup error handling (2026-12-02)
+
+- The correction in commit `1d6bd0ffa1cfa93255509f68d2d8a2800225ca0e` is now verified: CI #1060 completed successfully in all three jobs (static checks, API Maven/PostgreSQL tests, frontend unit tests and production build).
+- The controller now maps only `EmptyResultDataAccessException` to the domain not-found response; database resource failures propagate instead of being disguised as missing exam/question records.
+
+## Communication/video lifecycle correction — CI #1065 verified (2026-12-02)
+
+- VideoController participant addition now checks the status returned by the existing tenant-scoped `FOR UPDATE` session/host lookup and permits only SCHEDULED or LIVE. ENDED and CANCELLED sessions reject participant additions before any participant write.
+- Regression `VideoControllerTest.closedSessionsRejectNewParticipants` covers both ENDED and CANCELLED.
+- Production commit: `45bcf3bb32c6fbf1abbfe767fe786454a2f525cf`; test commit: `64f74b0335f10058938c80a5a5382d15dae612f0`.
+- CI #1065 passed all three jobs: static checks, API Maven/PostgreSQL tests, frontend unit tests and production build. No migration was required.
+- The existing Communication/Notifications module verification remains CI #738/#772. Video-session UI and a real video provider remain absent; internal communication/video is not wired to WhatsApp events.
+
+## Support — stale list response race (2026-12-02)
+
+**Status: implementation committed; CI verification pending.**
+
+- Rechecked the prior Support/Tickets whole-module audit (V3 schema, V4 index, V8 support.manage permission, creator/manager tenant scoping, status transitions and field validation) and the scoped-error correction verified in CI #46575292450.
+- **Finding:** SupportPage.load had no request sequencing. A slow older list/retry response could overwrite a newer response, and a pending request could still update state after the page unmounted. This is independent of the existing start/failure helper that clears stale rows.
+- **Fix:** added a small request-fence helper; each load receives a sequence token, only the latest request may update tickets/error/loading, and effect cleanup invalidates outstanding requests.
+- **Regression:** `supportLoadState.test.js` now verifies that a newer request supersedes an older request and unmount invalidation makes a pending token stale. The existing web test script already includes this test file.
+- **Commits:** helper `7c5bef6b0a9dd9552aa96d89a7bb86c2a596db85`; declaration `6da0f51b0114829c87ebbccfe64ce10769cce036`; test `899b0115c2736406779d918852cf0b619e888465`; SupportPage `eec862c282d0458e8933e0455258e9fa0567a0dd`.
+- **Verification:** code/test diffs reviewed; no workflow run was returned yet for the latest support UI commit. Do not mark this fix CI-verified until frontend unit tests/build pass.
+- Existing limitations remain: no ticket assignment or ticket-message endpoint/UI, no pagination/SLA/team inbox, and no create idempotency key (ambiguous client retry can still create duplicate tickets). No new backend defect or migration was introduced in this checkpoint.
+
+### Next
+
+1. Verify CI for the Support request-fencing commits.
+2. Add a PostgreSQL participant-add vs session-close test if video sessions remain a production feature.
+3. Continue only the next unreviewed vertical slice after the Support UI verification; do not repeat already completed Communication, Support backend, Attendance, Finance, Homework or Exams/Results source audits.
