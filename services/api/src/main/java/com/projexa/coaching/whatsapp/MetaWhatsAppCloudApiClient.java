@@ -154,7 +154,6 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
             return java.time.OffsetDateTime.parse(normalized).toInstant();
         } catch (Exception ignored) { return null; }
     }
-    }
     private String sanitizeComponents(JsonNode components)throws Exception {
         if(!components.isArray()||components.isEmpty())
             throw new IllegalArgumentException("Meta template components are missing.");
