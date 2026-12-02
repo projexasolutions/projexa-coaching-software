@@ -3338,3 +3338,14 @@ Correction:
 Commit: `07a3d4d8a8c22a5fdd81c09570f1028eaa7b822a`.
 
 This is a UI presentation fix only; it does not change dispatch eligibility, account restrictions, consent, worker enablement or provider calls. The new browser test and production build must pass on this commit before the fix is marked verified.
+
+
+## Current audit update — 2026-12-03 (Settings/WhatsApp provider metadata re-verification)
+
+- Re-fetched the current audit-branch source for `apps/web/src/features/SettingsPage.tsx`, `WhatsAppSharedWebhookService.java`, `WhatsAppDispatchPolicyService.java` and V61 migration. V61 stores a tenant-bound keyed phone fingerprint and normalized provider tier; its display-number unique index aborts on ambiguous existing ownership rather than rewriting rows.
+- **Finding/fix already committed:** Settings UI previously read a field name that did not match the API's `providerMessagingLimitTier`; corrected the contract and added a Playwright regression. Commit: `07a3d4d8a8c22a5fdd81c09570f1028eaa7b822a`.
+- **Verification:** Push CI #1579 (run 46973260605) and PR CI #1580 (run 46973268745) both passed all four jobs: static checks, API/PostgreSQL, frontend unit/E2E/build, and real backend-authenticated browser tenant-isolation. Earlier runs #1576/#1577 for the source correction also passed.
+- **Remaining account-lifecycle gap:** Current `WhatsAppSharedWebhookService` still has no account_update/account_alerts handling, and `WhatsAppDispatchPolicyService.evaluate` has no normalized Meta account-restriction check. Do not claim V62 implemented. Add restriction scope-aware final-send evaluation before any account event can affect dispatch.
+- **Partner routing blocker:** partner callback identity must be explicitly mapped across Meta App ID, partner WABA and customer WABA/tenant. Never fan out using `entry.id` alone or assume it equals `waba_info.waba_id`.
+- **Next milestone:** V62 WABA account event ledger, monotonic DISABLE/REINSTATE processing, normalized alert metadata, and scoped restriction checks under final-send transaction; then PostgreSQL replay/concurrency/wrong-tenant tests and UI state.
+- No production migration, secret change, data deletion, merge or live Meta delivery.
