@@ -2848,3 +2848,14 @@ CI #1465 (run 46907242096) completed successfully:
 No WhatsApp dispatch, credentials, worker flags, webhook behavior or production data changed in this adjacent setup milestone.
 
 Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46907242096
+
+
+## M7b-19 — real backend-authenticated browser verification
+
+**Status: architecture audit in progress; implementation not started.**
+
+The next WhatsApp UI verification layer will use real Spring login/JWT authentication rather than only mocked localStorage sessions. Source review confirmed that `AuthRateLimitFilter` depends on Redis and fails closed when Redis is unavailable; the CI fixture must therefore provide Redis instead of bypassing the filter. The application also requires ephemeral test-only JWT and WhatsApp encryption keys. Dispatch and homework reminder workers remain disabled; no Meta credentials are needed.
+
+Planned fixture: two isolated PostgreSQL tenants, real owner/admin/denied users, seeded role/permission joins, real browser login, tenant-specific setup/WhatsApp API reads, and cross-tenant denial assertions. Cleanup is restricted to unique CI fixture rows. No production database or secrets are used.
+
+CI #1465 passed (453 API tests, 38 frontend unit tests, 23 Playwright tests and production build). Documentation CI #1474 was still running its web job at the time of this note.
