@@ -1963,3 +1963,9 @@ Remaining:
 1. Verify the latest SettingsController and SettingsPage changes in CI.
 2. Review the settings connection-test row-lock duration against Meta client timeout before changing its transaction boundary.
 3. Continue tenant/setup lifecycle audit; do not begin WhatsApp owner-link V53 or enable the worker until its separate lock-order and contact-linkage tests are complete.
+### Settings CI correction checkpoint — 2026-12-02
+
+- CI #1123 passed all three jobs for the settings response-shape and nested preference changes before the final tenant-argument assertion was added.
+- CI #1125/#1126 then failed at API test compilation because the test-only formatting update inserted literal `\\n` characters into a Java source line. This was not a production-code or test-assertion failure.
+- Corrected the test source formatting in commits `814aae9a3c3420405f99b952c47e7fefcb7a4a2c` and `2548676b68b9282bc28e2e5a1c3c12435bf51477`.
+- Fresh CI #1131 (push) and #1130 (PR) are running on the corrected commit. Static and frontend unit/build jobs have passed; API Maven/PostgreSQL tests are still running. Settings remains pending until those API jobs pass.
