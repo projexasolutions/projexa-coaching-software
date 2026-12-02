@@ -3139,7 +3139,7 @@ Official Meta references:
 M7b-21a is **IN PROGRESS**. No V61 migration or throughput handler has been committed yet. V60 remains verified by push CI #1524/#1526 and PR CI #1525/#1527; all four jobs passed on both code and documentation checkpoints. No production migration, live Meta callback, credential, send or worker activation is claimed.
 
 
-## M7b-21a — Meta phone-number throughput signal implementation (in progress)
+## M7b-21a — Meta phone-number throughput signal implementation (verified)
 
 Implementation date: 2026-12-03.
 
@@ -3163,6 +3163,8 @@ Files/commits:
 - PostgreSQL tests: `7c42287154c7cbf7ddf108ffb2e71c92248a4723`
 - Migration assertions: `2fe4d2870288436ea08cc5d759b45120c224846d`
 - Static-brace correction in settings service: `1082ba6e8d928ce385c2ef3a0f25dc7d8420f823`
+- Settings-test interaction correction: `c3720210d3b3d31b376b47b87a944d031b38c419`
+- Processed-event fingerprint assertion correction: `db482f1037c8aa724a1d312f855d22a2103ecbd3`
 
 Regression coverage authored:
 1. Valid throughput signal, duplicate replay and stale timestamp suppression.
@@ -3177,7 +3179,11 @@ Regression coverage authored:
 Verification:
 - Raw source brace/parenthesis checks are balanced for all changed Java files after the settings-service correction.
 - Initial push #1542 / PR #1544 static job failed on an extra closing brace in `WhatsAppSettingsService.get()`; corrected in `1082ba6e`.
-- Full API/PostgreSQL, V61 fresh migration, frontend, Playwright and real backend-authenticated browser CI on the corrected head are **PENDING**. The earlier runs checked the pre-correction commit and are not treated as final verification.
+- Push CI #1562 (`46958408523`) and PR CI #1563 (`46958420814`) both passed all four jobs: static, API/PostgreSQL, web, and backend-authenticated browser tenant isolation.
+- API: 472/472 tests passed, 0 failures, 0 errors, 0 skipped. `PhaseOnePostgresMigrationTest` passed against PostgreSQL 17.12 with Flyway version 61; the V61 fresh migration/schema assertions passed.
+- Frontend unit tests: 38/38 passed. Playwright: 23/23 passed. Real Spring-authenticated browser tenant isolation: 1/1 passed. TypeScript/Vite production build passed.
+- Vite emitted a non-blocking large-chunk warning (842.65 kB minified main bundle) and existing MUI `use client` directive warnings; track bundle splitting separately, not as a V61 blocker.
+- The initial corrected-head API run exposed two test issues: connection-test mock expected one query after the optional metadata lookup, and a fingerprint assertion selected both processed and stale rows. The connection test now remains independent of optional metadata lookup, and the assertion selects the latest PROCESSED row. Final #1562/#1563 runs pass.
 - V61 has not been applied to production. No live Meta callback or delivery is claimed.
 
 Next:
