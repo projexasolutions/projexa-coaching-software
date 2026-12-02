@@ -3023,6 +3023,7 @@ Implementation commits on `audit/continuous-bugfix-loop-2026-11`:
 4. Stale category callback cannot restore an older pending category.
 5. Shared WABA quality and category signals reach only tenants using the verified Meta App Secret.
 6. Provider sync ordering: older snapshot ignored, still-current category retains pending state, completed provider snapshot applies category, stale sync cannot revert it.
+7. Conflicting quality callback reusing the same tenant/template/provider timestamp returns HTTP 409; the original ledger row and quality score remain unchanged.
 
 `PhaseOnePostgresMigrationTest` now expects V60 and checks the signal ledger, quality/pending-category columns and unique provider event constraint.
 
@@ -3055,3 +3056,10 @@ No V60 production migration, live Meta callback, credential change, worker activ
 - Removed only the misplaced duplicate block and its now-unused Timestamp import. Commit: `ddd6b565deaf2fffcfca6b00f17bdde19b513061`.
 - This correction is a test-source fix; production code and V60 are unchanged. The next full API/PostgreSQL and backend-browser run must pass before M7b-20 is VERIFIED. No workflow run is currently associated with the correction commit, so no post-fix CI pass is claimed.
 - Existing static/web success on #1517/#1518 is not sufficient to verify V60. No production migration, live callback, secret change or dispatch activation occurred.
+
+
+### M7b-20 additional replay-conflict regression
+
+- Added `conflictingSignalReusingProviderTemplateTimestampIsRejected` to prove a second quality callback with the same tenant/template/provider timestamp but a different score returns HTTP 409 and does not overwrite the original event or quality score.
+- Commit: `6afaf4e6916774d7c786a5a2350e1fec02369b9b`.
+- Total authored PostgreSQL signal scenarios: seven. Execution remains pending a full post-fix CI run.
