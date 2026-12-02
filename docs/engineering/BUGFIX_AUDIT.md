@@ -1,8 +1,24 @@
 # Projexa Coaching OS — Continuous Engineering Audit
 
-**Date:** 2026-11-29  
+**Date:** 2026-12-02  
 **Audit branch:** `audit/continuous-bugfix-loop-2026-11`  
 **Base:** `feat/phase-1-auth-access`
+
+## Current audit snapshot — 2026-12-02
+
+- **Latest verified code checkpoint:** WhatsApp webhook V56, signature validation, tenant/WABA/phone mapping, delivery-status processing and message-history status display. Push CI #1285 and PR CI #1286 passed all static, API Maven/PostgreSQL and frontend unit/build jobs.
+- **API verification:** 410 tests passed with zero failures, errors or skips in the latest code run. Webhook coverage includes 3 HMAC unit tests, 6 PostgreSQL integration tests and 4 controller tests.
+- **Recent vertical slices:** Finance payment concurrency; Homework lifecycle and transactional events; Exams/Results publication events and permissions; Portal stale-response/submission safety; Support request sequencing; Institute Settings API/UI contract; Communication/Video lifecycle; WhatsApp templates, recipient ownership and webhook status processing.
+- **Homework/Results event integration:** homework.assignment.assigned, homework.assignment.due_soon and results.published use the existing transactional outbox and Automation Engine. Per-student cooldown and mock-queue integration are verified. Homework due-soon scheduling remains behind default-false feature gates.
+- **WhatsApp final-send boundary:** tenant lifecycle, settings, approved template, recipient consent, invoice state, queue claim, current student/guardian ownership and homework assignment/batch/enrollment/submission state are revalidated under bounded locks. Recipient/guardian and homework lifecycle PostgreSQL race tests are recorded in the historical milestone sections below.
+- **Webhook V56:** delivery statuses SENT/DELIVERED/READ/FAILED are deduplicated and applied monotonically. Raw webhook bodies and raw recipient numbers are not persisted. The event audit FK does not cascade-delete with tenant records.
+- **Outstanding WhatsApp blockers:** inbound STOP/UNSUBSCRIBE consent revocation; template-status webhook updates; finance payment-confirmation message linkage; shared Meta-app callback routing if tenants are to share one Meta app; production Meta credentials/account approval/template approval and live delivery evidence.
+- **Operational safety:** WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue guard remains fail-closed; homework reminder and dispatch feature gates remain false by default. V54/V55/V56 have only been exercised in ephemeral CI PostgreSQL, not production.
+- **Repository integrity:** changes remain on the dedicated audit branch and draft PR #10. Base branch is unchanged; no merge, production migration, data deletion or secret modification occurred. No local checkout or local uncommitted work was touched through the remote GitHub workflow.
+- **Next milestone:** M7b-11 inbound STOP/UNSUBSCRIBE handling, deduplication and consent/dispatch race tests. Do not enable production messaging before this passes.
+
+Historical entries below remain chronological; this snapshot and the latest dated milestone sections are authoritative where earlier status notes differ.
+
 
 ## Authentication — login stuck state
 

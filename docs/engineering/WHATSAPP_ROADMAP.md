@@ -2,39 +2,1352 @@
 
 ## Current implementation snapshot — 2026-12-02
 
-- **M7b-6b shared final-send boundary:** verified in CI #978/#979 across static checks, API Maven/PostgreSQL tests, and frontend unit/build. Finance and non-finance claims now share local tenant, settings, template, recipient-consent and claim-fencing coordination. This is code/test verification only; it is not live Meta delivery evidence.
-- **Operational state:** WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue guard remains fail-closed. No Meta account, production credential, approved template or live delivery is claimed.
-- **Remaining final-send gaps:** non-finance recipient owner/contact-linkage changes are not yet serialized/revalidated; Meta-side template status can change before the next sync; payment-confirmation events still need their own message linkage and live payment/receipt preflight.
-- **Homework automation:** the HomeworkController currently does not publish transactional outbox events for homework created, due, updated or submission lifecycle. Homework reminders are therefore not wired; define source-event semantics and publish them transactionally before enabling a WhatsApp rule.
-- **Next engineering work:** verify CI #1045 for the Homework whole-module hardening, then add PostgreSQL concurrency tests for its active batch/teacher/enrollment locks. Continue the next unreviewed vertical slice without repeating completed modules.
+- **M1 settings/provider foundation:** tenant-scoped settings, encrypted credentials, restricted access, Meta Cloud API abstraction and mocked connection checks are implemented and CI-verified. Live Meta account setup and provider delivery remain external blockers.
+- **M2 outbound dispatch:** persisted queue, claim fencing, idempotency, retry/backoff, rate limits, cancellation, dead-letter handling and the shared final-send transaction are implemented. The worker remains default-disabled.
+- **M3 templates/consent:** tenant-scoped template sync, approval/variable validation, component parsing, consent opt-in/revocation and final-send consent synchronization are implemented. Inbound STOP/UNSUBSCRIBE is not yet handled.
+- **M4 webhooks:** tenant-scoped GET verification and POST HMAC validation, WABA/phone mapping, V56 dedupe/audit storage, bounded pending-callback retry and SENT/DELIVERED/READ/FAILED status transitions are verified in CI #1285/#1286.
+- **M5 automation action:** SEND_WHATSAPP_TEMPLATE uses the existing Automation Engine and durable queue. Homework assignment and results publication events have been exercised through a mocked queue; no live provider send is claimed.
+- **M6 attendance/finance:** existing attendance and finance event sources are mapped. Finance payment-confirmation WhatsApp message linkage and live balance/receipt preflight remain pending.
+- **M7 finance due/overdue:** tenant-local producer/outbox is implemented and verified, but the finance DUE/OVERDUE queue guard remains fail-closed.
+- **M7b shared final-send:** tenant, settings, template, consent, invoice, claim, recipient owner, guardian relationship, homework assignment/batch, active enrollment and submission state are revalidated under bounded locks. V54 assignment linkage and V55 due-soon ledger/scheduler are CI-verified behind default-false gates.
+- **M7b-7 source events:** homework.assignment.assigned, homework.assignment.due_soon and results.published are transactionally published through the existing outbox. Per-student cooldown and mock-queue integration are verified.
+- **M7b-10 webhook status:** V56 and the webhook controller/service are verified in push CI #1285 and PR CI #1286. API suite: 410 tests, zero failures/errors/skips.
+- **Operational state:** WhatsApp worker, HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, tenant opt-in, live Meta registration, approved live template or delivery is claimed.
+- **Next:** M7b-11 inbound STOP/UNSUBSCRIBE consent revocation with sender matching, deduplication and PostgreSQL races against final dispatch. Template-status webhooks follow separately.
 
-**Branch:** `audit/continuous-bugfix-loop-2026-11`  
-**Status date:** 2026-12-01  
+**Branch:** audit/continuous-bugfix-loop-2026-11  
+**Status date:** 2026-12-02  
 **Provider:** official Meta WhatsApp Business Platform / Cloud API only
 
 ## Architecture contracts verified (M0 discovery)
 
-- Domain events are written transactionally through `JdbcDomainEventPublisher` to the existing `outbox_events` table and then published through RabbitMQ with correlated publisher confirms and mandatory routing.
-- The outbox envelope exposes `id`, `tenantId`, `eventType`, and `payload`; event ID deduplication must be maintained across consumer and action layers.
-- Verified source events available for an MVP wiring path: `attendance.session.closed`, `attendance.absent`, `attendance.late`, `finance.invoice.created`, and `finance.payment.confirmed`.
-- The Automation Engine's current generic `SEND_*` branch writes in-app notifications. The existing enum `SEND_WHATSAPP` is a placeholder, not a provider integration. A fail-closed guard now prevents that placeholder from being mistaken for delivery.
-- The retry foundation (persisted event/action snapshots, per-action ledger, bounded retry, and stale-claim recovery) was verified by CI run #527. Follow-up strict snapshot decoding/per-claimed-run isolation is in progress and awaiting CI. Provider dispatch still requires M1 security/settings and additional non-database idempotency/cancellation safeguards.
+- Domain events are written transactionally through JdbcDomainEventPublisher to the existing outbox_events table and then published through RabbitMQ with correlated publisher confirms and mandatory routing.
+- The outbox envelope exposes id, tenantId, eventType and payload; event ID deduplication is maintained across consumer and action layers.
+- Verified source events include attendance.session.closed, attendance.absent, attendance.late, finance.invoice.created, finance.payment.confirmed, homework.assignment.assigned, homework.assignment.due_soon and results.published. Source-event availability does not imply production WhatsApp activation.
+- SEND_WHATSAPP_TEMPLATE is implemented as an asynchronous queue action integrated with the existing Automation Engine. Provider network calls do not run inside domain-event transactions.
+- Retry foundation includes persisted event/action snapshots, per-action execution ledger, bounded retry, stale-claim recovery, tenant/rule disable checks and idempotent queue insertion.
+- Shared final-send revalidates tenant, settings, template approval, consent, invoice/payment state when linked, claim fencing, recipient ownership/contact, and homework assignment/enrollment/submission state. The provider request remains bounded; ambiguous outcomes are not blindly retried.
+- V56 webhook events are tenant-scoped and deduplicated. Webhook processing uses the configured per-tenant app secret, WABA ID, phone-number ID and verification token. The current callback route is per tenant; shared Meta-app callback routing is not yet implemented.
 
-## Milestones
+## Security / privacy requirements
+
+- Never use WhatsApp Web, unofficial browser automation or scraping.
+- Keep access tokens encrypted at rest using a managed key/rotation strategy; never return them in API responses or logs.
+- Separate credential-management permission from message/template management; scope every resource and query by tenant.
+- Validate normalized E.164 recipient numbers, template approval and language, variables, policy window/template rules.
+- Persist explicit opt-in source and timestamp, revocation, and suppression state; recheck consent immediately before dispatch and never send after opt-out.
+- Limit stored message payloads and PII; provide retention/erasure policy hooks and auditable access. Review India DPDP Act and applicable WhatsApp/Meta policies before production.
+- Provider failures must not roll back unrelated domain operations; use transactional outbox and asynchronous dispatch.
+
+## Planned test matrix
+
+Tenant isolation; credential masking/encryption; invalid configuration; consent/opt-out and revocation races; invalid E.164; unapproved template/language/variables; duplicate events; duplicate provider/webhook IDs; webhook verification/signature/replay; dispatch timeout/NACK/rate limit/backoff/dead-letter; disabled tenant/rule; partial payment and paid balance suppression; cancellation; status transition validation; queue recovery; UI loading/error/retry.
+
+## Meta setup blocker
+
+Production integration requires a Meta Business account, WhatsApp Business Account, registered phone number, Cloud API app configuration, approved message templates where required, and credentials/webhook configuration. These are not present or verified. Build and test mock/provider interfaces until user-controlled setup is available; do not fabricate live integration evidence.
+
+
+## CI verification update — 2026-11-30
+
+The fail-closed placeholder guard and its regression test passed GitHub Actions runs #518 and #519. The roadmap/tracker updates passed #520 and #521. Each run completed static checks, API Maven/PostgreSQL tests, and frontend build successfully. This verifies the placeholder guard only; it does not verify live Meta integration or WhatsApp delivery.
+
+
+## Automation retry foundation — CI verified (2026-11-30)
+
+V39 immutable event/action snapshots, action completion ledger, bounded retry, stale-claim recovery and tenant/rule disable checks passed CI run #527 (static checks, API/PostgreSQL tests, frontend build). Follow-up fail-closed snapshot decoding and per-claimed-run error isolation are in progress and pending CI. Meta settings/provider and outbound dispatch remain not started.
+
+## Retry foundation migration verification — complete (2026-11-30)
+
+V39 applied and validated in CI run #527. Fresh-schema assertions verify the retry payload/action snapshot columns, retry timestamp, action ledger table, and due-retry index.
+
+## Retry foundation verification and snapshot hardening (2026-11-30)
+
+- GitHub Actions [#527](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46375619871) verified the retry foundation revision across static checks, API/PostgreSQL tests, and frontend build.
+- Follow-up source audit found snapshot-decoding fail-open behavior. Strict snapshot shape validation and per-claimed-run error isolation are being added; this follow-up is pending CI.
+- WhatsApp M1/M2 remain unimplemented; retry verification alone does not authorize provider dispatch. Consent, provider security, idempotency for non-database side effects, and integration tests are still exit criteria.
+
+
+## Automation retry and dispatch audit update — 2026-11-30
+
+- Snapshot validation/batch isolation is verified in CI #532.
+- Fail-closed handling of unimplemented automation action types is verified in CI #533–#535.
+- Transient database failure during tenant-scoped rule-active lookup is verified in CI #536–#538; missing-rule cancellation is distinct from retryable data-access errors.
+- Retry foundation is now CI-verified through V39, bounded attempts, action ledger, stale-claim recovery, strict snapshots, per-run batch isolation, unsupported-action failure, and transient rule-state retry handling.
+- The 10-minute stale-claim lease has no heartbeat. Do not add provider/network work to synchronous rule action processing; WhatsApp dispatch must be durable asynchronous outbox/queue work and revalidate tenant/rule enablement, consent, recipient, template approval, balance/event state, and provider idempotency before sending.
+- M1 settings/provider scaffolding remains **not started**; M2 dispatch, template/consent, webhooks, UI and live Meta verification remain not started. No credential, approval or delivery evidence is fabricated.
+
+
+## Additional automation dispatch hardening — 2026-11-30
+
+- Source audit found the generic `SEND_*` dispatch branch could accept unknown action types from persisted/retry snapshots despite creation-time enum validation.
+- The dispatcher now checks `AutomationEnums.Action` before dispatch; unknown values fail terminally and cannot create generic notifications or completion-ledger rows. Regression coverage was added.
+- CI verification for this follow-up is pending. This guard does not constitute a provider integration. M1–M7 remain unimplemented or blocked by their stated prerequisites.
+
+
+## Automation action retry integrity follow-up — 2026-11-30
+
+- Unknown `SEND_*` action types now fail closed against the enum instead of entering the generic notification path; regression coverage is pending CI.
+- Student-to-user lookup for notifications now treats only a missing row as no association. Transient database errors propagate to bounded retry, avoiding false completion without a notification; regression coverage is pending CI.
+- These are dispatch/retry hardening changes, not WhatsApp integration. M1 settings, M2 dispatch, templates/consent, webhook, UI and provider delivery remain unimplemented.
+
+
+## CI verification — automation dispatch follow-up (2026-11-30)
+
+- CI #545 verified the student-user lookup retry fix across static checks, API/PostgreSQL tests and web build.
+- CI #547 verified the unknown action enum guard and the corrected transient student-user lookup regression test across all three jobs. #548/#549 verified the documentation updates.
+- #546 exposed a test-fixture escaping error corrected in `c6654fe9`; #547 is the passing verification. #541–#544 encountered a Rollup tarball 404 during npm install, while later #545/#547 installs and builds passed. This was not treated as a code/dependency change.
+- Provider settings and dispatch milestones remain not started; no live Meta integration or delivery is verified.
+
+
+## Worker lease review — 2026-11-30
+
+- The automation run lease has no claim-generation fencing; status transitions currently depend on status=RUNNING. A paused worker that outlives the lease may overlap a reclaimed worker. Existing action-ledger/database transaction safeguards are not a multi-worker lease proof.
+- The outbox publisher likewise has a timestamp lease but no distinct owner token in its status updates. Default publisher-confirm timeout is shorter than the default lease; an extended process stall remains untested.
+- This is a source-review risk/coverage gap, not a reproduced defect. Next milestone is a controlled PostgreSQL concurrency test with two workers, then ownership fencing or heartbeat based on test evidence.
+- M1 settings and M2 WhatsApp dispatch remain not started. Provider delivery must be asynchronous and use its own durable idempotency key, cancellation and dispatch-time revalidation rather than relying on automation run locking alone.
+
+
+## Worker claim fencing prerequisite — implementation update (2026-11-30)
+
+- V40 introduces UUID claim tokens for automation runs and outbox publishers. Automation action transactions verify the current token while locking the RUNNING row; run-state transitions and publisher state transitions are token-fenced.
+- Mock regression and PostgreSQL migration assertions were added. CI verification is pending; no live stalled multi-process test has been run.
+- Outbox duplicate publication after an external publish succeeds but state persistence loses its lease remains possible; downstream consumers must deduplicate by event ID. Rolling deployments must drain older publisher/executor instances before relying on fencing.
+- M1 tenant WhatsApp settings and Meta provider scaffolding remain not started. Provider calls must use their own durable idempotency/cancellation/consent/template checks and remain asynchronous.
+
+
+## Worker claim-token fencing — CI verified (2026-11-30)
+
+- GitHub Actions run #567 [passed](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46422141080): static/migration checks, API Maven tests against PostgreSQL 17 (156 tests), and frontend build.
+- V40 and both claim-token columns were verified by the PostgreSQL migration test. Mock regression confirms an automation action aborts before database side effects when the current claim token differs; outbox unit assertions verify token-fenced state updates.
+- No live two-process stalled-worker/barrier test has been run. Outbox duplicate delivery remains possible after a successful publish followed by loss of claim before persistence; consumer event-ID deduplication is required.
+- The claim-fencing prerequisite is verified for this code revision. WhatsApp M1 settings/provider foundation remains **not started**; M2–M7 and live Meta integration/delivery remain not started or blocked by external setup.
+
+
+## M1 implementation — 2026-11-30
+
+- V41 adds a tenant-scoped settings row for phone-number ID, WABA ID, Graph API version, encrypted access/app/webhook credentials, enabled/connection state and test metadata.
+- Settings API and UI are restricted to `whatsapp.settings.manage`; V41 grants the permission to institute owner/admin role codes and custom-role delegation excludes this credential permission.
+- AES-256-GCM credential cipher uses tenant ID as authenticated data and a server-provided Base64 32-byte key. No secret is returned from the API.
+- Provider foundation performs a bounded, read-only Meta Graph API phone-number connection check, verifies returned phone ID and sanitizes failures; no message is sent.
+- Tests and migration assertions were added; CI verification is pending. Live Meta credentials/account and supported API version are not supplied or verified.
+- M1 remains **in progress** until CI passes and operational key setup/rotation and UI access behavior are reviewed. M2 outbound dispatch is not started.
+
+
+### M1 verification — 2026-11-30
+
+- GitHub Actions run [#572](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46432364656) passed static, API/PostgreSQL and web-build jobs. The API suite reported **163 tests, 0 failures/errors**.
+- New M1 tests passed: credential cipher tenant-binding/round-trip (2), Meta client request/phone-ID checks (2), settings service validation/encrypted-storage/connection-check (3), and fresh PostgreSQL migration assertion for V41 and permission/table (1).
+- A missing test import and TypeScript implicit-any error in the first revisions were corrected; the final run #572 verifies those corrections.
+- M1 is verified as mock/testable settings and connection-check scaffolding. No live Meta credentials, connection, approved template, or message delivery were exercised. M2 outbound dispatch remains not started.
+
+
+### M1 hardening and Graph API version review — 2026-11-30
+
+- CI [#574](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46432916409) passed static, API and web jobs after the permission-aware UI, HTTPS-only base URL check and custom-role delegation test were added.
+- The settings UI default is `v27.0`, which the Meta Graph API changelog currently lists as latest (verify the version supported by your Meta app before live use): https://developers.facebook.com/docs/graph-api/changelog/versions/ . This remains user-configurable.
+- M1 remains verified as configuration and read-only mockable connection-test scaffolding; live credentials and a live connection are not present.
+
+
+## M2a — durable message record and idempotent enqueue (2026-11-30)
+
+- **Status:** implemented; CI verification pending. This is a queue-persistence slice, not provider dispatch.
+- **V42:** adds tenant-owned `whatsapp_messages`, tenant/idempotency uniqueness, E.164/template/language/JSON validation, attempt and retry metadata, claim token fields, provider-message ID, and partial indexes for due work/claims. The migration is forward-only.
+- **Service:** `WhatsAppMessageQueueService` only enqueues for a tenant whose settings are enabled and CONNECTED. Requests are validated and bounded (20 variables, 8 KiB JSON, 1,024 characters per value). Reusing an idempotency key with an identical payload returns the existing row; a payload collision is rejected.
+- **Fail-closed state:** records start as `PENDING_POLICY`. There is no worker or provider send path in this slice; M3 consent/template validation must explicitly promote work before dispatch can be implemented. No WhatsApp message is sent.
+- **Tests:** insert/idempotent replay/payload collision, disabled tenant, recipient and payload bounds; PostgreSQL migration assertion for V42/table/index/claim-token column.
+- **Next:** implement policy gate (M3) and a durable dispatcher with claim fencing, bounded retry, rate limits, cancellation/disable checks, and terminal failure handling before any provider send.
+
+
+## M2a encryption and migration follow-up — 2026-11-30
+
+- **Status:** implementation in progress; final CI pending.
+- V42 is the queue schema; its E.164 check was corrected to match a literal plus sign. V43 adds encrypted parameter and SHA-256 digest columns. V44 adds a stricter additive constraint requiring both fields to be null for legacy rows or both present with a valid digest.
+- The enqueue service uses tenant-bound AES-GCM for parameter JSON and a SHA-256 digest for idempotency comparison. New queue records do not write variable JSON into the legacy JSONB column; that column remains for forward compatibility and defaults empty. Recipient numbers remain plaintext. Existing rows are not backfilled, and later dispatch must reject rows without encrypted payload/digest.
+- Queue service remains internal and fail-closed: tenant settings must be enabled and CONNECTED, input is bounded, idempotency collisions are rejected, and new rows remain `PENDING_POLICY`. No provider send path is implemented.
+- Tests cover ciphertext round-trip, digest, idempotent replay, collision, disabled tenant, validation and PostgreSQL migration assertions. CI #578 passed the V42 test-stub correction; final encrypted-payload revision is pending run #585. Earlier intermediate CI failures were corrected, not counted as successful final verification.
+- **Next:** finish CI verification, then M3 consent/template approval and policy gates before a dispatcher can send.
+
+
+## M2a CI verification and event-source recheck — 2026-11-30
+
+- **Verified CI #585:** static checks, API/PostgreSQL 17 tests and frontend build passed; 169 API tests completed with 0 failures/errors. Queue-service tests and the fresh V42–V44 migration assertion passed.
+- Attendance sources rechecked: `attendance.session.closed`, `attendance.absent`, `attendance.late`. Finance sources rechecked: `finance.invoice.created`, `finance.payment.confirmed` after verification. Both publish through the transactional outbox. No due/overdue scheduler source was found in the audited finance controller/service path.
+- `SEND_WHATSAPP` remains intentionally fail-closed; the queue service is not wired to the Automation Engine.
+- **Privacy limitation:** new template parameter payloads are tenant-bound AES-GCM ciphertext plus a SHA-256 digest; E.164 recipient remains plaintext. The legacy JSONB column remains but is not written by new enqueue requests. Legacy rows are not backfilled and must remain non-dispatchable until handled.
+- **Next:** M3 consent and approved-template management, then dispatcher policy revalidation and delivery mechanics. M2a persistence is verified; M2 dispatch remains incomplete.
+
+
+## M3a implementation — 2026-11-30
+
+- Added V45 tenant-scoped template metadata, encrypted-recipient consent state, append-only consent events and separate consent/template permissions.
+- Consent API records opt-in source/evidence reference and timestamps, supports revocation (including suppression without prior consent), masks recipients in status responses, and uses tenant-scoped HMAC fingerprints for lookup plus AES-GCM encryption for stored numbers.
+- Template registration is tenant-scoped and status starts at `PENDING_SYNC`; approval cannot be manually asserted through the API.
+- Added read-only policy evaluation for settings connection, template approval/variable count and consent/revocation. It is not yet called by a dispatcher.
+- **Not verified:** Meta template sync, live approval, self-service recipient identity, outbound delivery or UI. Sending remains unavailable.
+- **Next:** CI verification of V45 and M3a; provider template sync and policy revalidation when the durable dispatch worker is implemented.
+
+
+## M3a CI verification — 2026-11-30
+
+- **CI #597 passed:** static checks, API/PostgreSQL 17 tests and frontend build. API suite: 180 tests, 0 failures/errors.
+- **Fresh PostgreSQL:** V45 migration applied; the migration test asserts version 45, tenant-scoped template/consent/event tables and permission catalog entries.
+- Consent service, template registry and policy-evaluation tests passed. Recipient fingerprint is tenant-scoped; stored recipient is encrypted; API responses mask it.
+- Earlier test/compile/migration-version corrections are recorded in the engineering audit; the final passing run #597 is the verification evidence.
+- **M3 remains in progress:** provider template sync, UI manager, dispatch integration and live Meta approval are not verified. No message-sending worker is available.
+
+
+## M3b provider template synchronization — implementation cycle (2026-11-30)
+
+- Implemented read-only Meta Cloud API template listing with configured WABA ID, encrypted token, version, bounded cursor pagination and sanitized timeout/provider errors. Sync is capped at five pages of 100 and fails without applying a partial result when pagination exceeds the bound.
+- Added tenant-scoped `POST /api/v1/whatsapp/templates/sync` behind `whatsapp.templates.manage`; requires the tenant integration enabled and CONNECTED. Provider metadata upserts existing rows by tenant/template/language; no deletions are performed.
+- Template status mapping accepts APPROVED, REJECTED and PAUSED. Pending/unknown provider statuses map to PENDING_SYNC. Unsupported category, invalid identifiers/language or variable count over 20 are skipped. Variables are counted from text and URL placeholders in component fields; component-level variable mapping/preview is not persisted.
+- Added UI sync/register/list states and regression tests for pagination, invalid WABA ID, provider error, tenant sync, disabled tenant, status mapping, variable bounds and duplicate templates. CI #1175 (push) and #1176 (PR) passed static, API/PostgreSQL and frontend unit/build.
+- Live Meta credentials, account approval and provider sync remain unverified. This milestone is read-only template synchronization, not message delivery. Dispatch policy revalidation, consent checks at send time, webhook verification and queue worker are still required.
+
+
+## M3b provider template synchronization — CI verified (2026-11-30)
+
+- GitHub Actions [#602](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46465641310) passed static checks, API Maven/PostgreSQL 17 tests (187 tests, 0 failures/errors) and frontend build.
+- Meta template listing is read-only, bounded to five pages of 100 templates, cursor-encoded, timeout-limited and failure-sanitized. Incomplete syncs fail without upserting partial provider data.
+- Tenant-scoped sync endpoint requires the integration enabled and CONNECTED, uses server-side decrypted credentials and `whatsapp.templates.manage`, and upserts by tenant/name/language without deletion. Provider status unknown to the mapper remains `PENDING_SYNC`; unsupported/duplicate/over-limit records are skipped.
+- The UI lists synced metadata/status, allows provider synchronization and registration of local pending metadata, and displays loading/retry/error states. Provider approval cannot be manually asserted.
+- Component-specific mapping/preview, live Meta sync, dispatch-time consent recheck, worker, webhooks and message delivery remain unverified/incomplete.
+
+## Next milestone — M2b dispatch worker groundwork
+
+Build durable asynchronous claiming with claim-token fencing, bounded retry/backoff, cancellation/tenant/rule disable checks, provider rate-limit handling, failure/dead-letter state and idempotency. The worker must decrypt payloads, reject legacy plaintext/missing-digest rows, and re-evaluate connected settings, current consent/revocation, approved template/language/variables immediately before sending. Do not send until these gates and tests are wired. Provider failure must not roll back domain transactions.
+
+
+## M3c — component metadata and preview (implementation cycle, 2026-11-30)
+
+- V46 adds nullable JSONB component metadata with bounded array/size checks; no existing rows are backfilled or deleted.
+- Template synchronization stores an allowlisted component representation and omits provider example data. Variable-slot discovery uses component-specific keys and deduplicates repeated placeholders within each component.
+- Template UI previews stored component text with sample values and lists slot keys. This is a preview scaffold only: variable mapping is not persisted, and no sender is available.
+- API-client tests and fresh-schema migration assertions were added. CI verification is pending.
+- **Next:** implement component-mapping persistence and then M2b worker only with dispatch-time policy revalidation, claim-token fencing, bounded retry/backoff, rate-limit handling, cancellation and dead-letter safety. Sending must remain disabled until the policy gate and supported component mapping are connected.
+
+
+## M3c component metadata and preview — verified (2026-11-30)
+
+- GitHub Actions [#609](https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46469877196) passed static checks, API/PostgreSQL 17 tests and web build. The API suite reported **189 tests, 0 failures/errors**.
+- V46 adds nullable component JSONB with a 10-component and 16-KB bound; fresh-schema migration assertions passed. Existing rows remain nullable and are not backfilled.
+- Meta template sync stores a sanitized component allowlist and omits provider example data. Variable slots are component-specific and repeated placeholders are deduplicated within a component. Unsupported/out-of-range slots fail the sync closed.
+- UI previews and slot labels are sample-only. No mapping is persisted and no send path is available.
+- Intermediate CI #604–#608 failures were corrected; only #609 is final passing evidence.
+- **Next milestone M3d:** persist validated component mapping/schema and exact slot contracts, then integrate those contracts into dispatch-time policy. Do not start sending until M2b worker tests verify consent revocation, template approval, idempotency, rate limits, cancellation, retries and dead-letter safety.
+
+## Automation module audit checkpoint — 2026-11-30
+
+- Controller, execution service, condition engine, V39/V40 retry/ledger/claim-fencing migrations, frontend workspace and regression tests were reviewed together.
+- Rule list, activate and preview endpoints are tenant-scoped. The execution service checks tenant membership of referenced resources before side effects; this is source-review evidence, not a live cross-tenant test.
+- The UI currently creates drafts with empty conditions/actions and supports activation/listing; the full visual condition/action builder and WhatsApp recipient/variable mapping remain absent.
+- Existing SEND_WHATSAPP remains fail-closed; SEND_WHATSAPP_TEMPLATE is not implemented. No live RabbitMQ/event or multi-worker race test was performed.
+
+
+## M3d — component variable mapping persistence (implementation cycle, 2026-11-30)
+
+- **Status:** implementation in progress; CI verification pending.
+- V47 adds bounded tenant template logical-variable mapping JSON. The API derives supported slot keys from sanitized components and validates slot/value keys and expected count before persisting. Partial mappings remain non-dispatchable.
+- The template UI persists per-slot logical identifiers, previews them, and resets saved mapping when synchronized component metadata changes.
+- **Regression finding:** the prior frontend placeholder regex was over-escaped; fixed in a pure helper module. Four Node tests cover placeholder parsing, slot generation, mapping parsing and preview substitution.
+- Local Node verification: 4/4 tests passed. API/PostgreSQL migration and frontend-build CI evidence remains pending; no live Meta sync or sending.
+- **Next:** verify CI, then build M2b worker only with dispatch-time tenant/settings/template/mapping/consent checks, claim fencing, retry/backoff, cancellation, rate limits and dead-letter safety. The send path remains disabled.
+
+
+## M3d implementation recheck — 2026-12-01
+
+- V47 and the mapping endpoint/UI/helper files were re-read from the audit branch. The migration adds bounded JSONB mapping; the helper derives component slots and renders preview placeholders.
+- Re-ran the four dependency-free Node tests against the fetched helper/test source in an isolated verification directory: **4/4 passed**. This is not a full repository checkout.
+- The GitHub connector did not resolve workflow-run jobs for runs #609/#610 in this session. M3d API/Maven, fresh PostgreSQL migration, and full web-build CI remain **unverified here**; no CI pass is claimed.
+- M3d remains implemented with verification pending; outbound delivery remains disabled. M2b dispatch-worker work is not started.
+
+
+## M3d CI defect and migration correction — 2026-12-01
+
+- CI run #630 surfaced a PostgreSQL 17 fresh-schema migration error: V47 used `jsonb_object_length(jsonb)`, which is not available in this environment. The API job failed before the mapping persistence regression could execute; web and static jobs passed.
+- V47 was corrected in commit `53980621d0c610624836423ad7a822bb62f03b88` to use `jsonb_array_length(jsonb_path_query_array(variable_mapping_json, '$.*'))` for top-level object-entry counting, retaining the 20-slot and 8-KB bounds and object-shape constraint. This corrects the failed fresh-schema migration before application; no data was changed or removed.
+- CI #631 is pending. M3d remains **implemented, verification pending** until fresh PostgreSQL migration, API tests and web/static jobs pass. Dispatch-worker work remains gated; no outbound send is enabled.
+
+
+## M3d test-stub correction — 2026-12-01
+
+- CI #631 confirmed the corrected V47 migration applies on fresh PostgreSQL 17 and Flyway reaches v47, but the API suite had one error in the positive mapping test: its Mockito varargs stub did not match the two-UUID query, so the test hit the tenant not-found guard. Negative tests with the same stub pattern could also be false positives.
+- A first test-only correction using individual generic `any()` matchers caused overload ambiguity in CI #634 (API compile failure). The stubs now use typed `eq(tenant)` and `eq(template)` matchers to select the intended query varargs overload.
+- **Commit:** `816edf7d8028856068ad10d1615f065a4ef4c567`. CI #635 is pending. V47 migration success is verified in #631, but the API regression test, M3d overall CI, and dispatch-worker milestone remain unverified/blocked.
+
+
+## M3d verification follow-up — test-stub correction (2026-12-01)
+
+- CI #635: static checks and web unit/build passed; API suite failed on one mapping test because its Mockito stub did not match the JdbcTemplate queryForList(String,Object[]) varargs overload.
+- The mapping tests now explicitly stub the Object[] overload and assert the tenant/template UUID arguments in a shared helper, including validation and tenant-not-found cases. This avoids false-positive test paths.
+- Commit: 449eee8e18a5c9182a26eb08907183e5fdd054d8. Verification of this correction is pending the new CI run. The V47 fresh PostgreSQL migration was verified in #631; overall M3d remains gated until the corrected API tests pass.
+- No outbound sending or M2b implementation is enabled yet.
+
+
+## M3d test helper correction — CI #639 (2026-12-01)
+
+- CI #639 web unit/build and static checks passed; API tests failed in the shared Mockito helper because it cast an expanded varargs UUID argument to Object[] (ClassCastException).
+- The helper now checks the full invocation argument list (SQL, tenant UUID, template UUID) and asserts the tenant/template pair directly. This is test-only and does not alter production mapping logic.
+- Commit: 77e8c16321657e177d550718c39866649035f675. CI verification pending; M3d remains gated. M2b worker and outbound sending remain disabled.
+
+
+## M2b source audit checkpoint — 2026-12-01
+
+- Reviewed the queue/service/schema (V42–V44), policy scaffold, consent/controller, settings/controller, template sync/mapping/controller and UI as one connected unit. Enqueue validates recipient/template/language/parameters and enabled/CONNECTED tenant settings, encrypts parameter JSON with a tenant-bound cipher, hashes it, and rejects idempotency payload collisions. Queue rows remain PENDING_POLICY.
+- No promotion/worker/claim loop exists; policy is not wired to dispatch and does not verify the persisted component mapping; consent is not serialized with a provider send; opt-out does not cancel queued records; E.164 recipient remains plaintext; there is no status-history/dead-letter worker/rate-limit/provider-send interface. Legacy rows without ciphertext/digest must fail closed.
+- Source event readiness: Attendance session-closed and attendance.absent/attendance.late and Finance invoice-created/payment-confirmed are published via the transactional outbox. A due/overdue scheduler is not verified.
+- M2b remains blocked until M3d CI is green. Planned gates: recipient encryption migration with legacy rows retained/non-dispatchable, fenced claims, dispatch-time tenant/settings/template/mapping/consent checks, cancellation, bounded retries/rate limits, ambiguous-timeout duplicate protection, failure/dead-letter handling and regression tests. Sending is still disabled.
+
+
+## M3d CI #645 — regression test helper correction (2026-12-01)
+
+- Static checks and frontend unit/build passed in #645; the API suite reported 193 tests with 3 failures and 1 error, all in the mapping tests, caused by the shared Mockito helper casting the expanded varargs tenant UUID to `Object[]`.
+- The helper was corrected to direct stubbing using `anyString(), eq(tenant), eq(template)`, avoiding an answer callback and array cast. Commit `d74c5fbc2d166d2f3e078b6a5a409dafda1a2e23`.
+- CI verification of this test-fixture correction is pending. Fresh V47 migration application had already passed in CI #631. M3d is not fully verified; M2b dispatch worker and outbound sending remain gated/disabled.
+
+
+## M3d CI #649 query-overload follow-up (2026-12-01)
+
+- CI #649 static and frontend jobs passed; API suite had one error in the mapping persistence test. The explicit-array service query did not match the direct tenant/template test stub shape.
+- Restored the natural JdbcTemplate varargs call with `tenantId, templateId` in the mapping lookup; the tenant-scoped query and update predicates are unchanged.
+- **Commit:** `ff461903bb8a1e6a06b3e7ee95fbc96b3b888590` (service); audit report revision follows.
+- The corrected commit's CI is pending. M3d is not verified; M2b worker and live sending remain gated/disabled.
+
+
+## M3d fixed-overload follow-up (2026-12-01)
+
+- CI #651 static and frontend jobs passed; API tests still errored on the mapping lookup's tenant-not-found path. Repeated varargs Mockito stubs did not reliably match the invocation shape.
+- The mapping lookup now uses the fixed JdbcTemplate `queryForList(String,Object[],int[])` overload with tenant/template UUIDs and `Types.OTHER`. Tests stub and capture the fixed arrays, asserting both tenant/template values and types. Mapping validation and tenant update predicates remain unchanged.
+- **Commits:** service `1068c18b2c74fc18069c5e053d4bd0b1916566e7`; tests `6a9501e3b2bfcef3547f18aff938a00506e220bb`.
+- CI verification remains pending. M3d is not verified; M2b dispatch worker and outbound delivery remain gated/disabled.
+
+
+## M3d test-helper compile correction (2026-12-01)
+
+- CI #658 failed during API test compilation because one mapping test still called the old helper signature. The remaining call was corrected to the new fixed-overload stub helper.
+- **Commit:** `f7e8f0735500cd5a50ed7f88ff1e1ab14edd77c1`. Verification is pending; M3d remains unverified and outbound sending remains disabled.
+
+
+## M3d CI #664 — JDBC stub mismatch follow-up (2026-12-01)
+
+- CI #664 failed one API test: `WhatsAppTemplateServiceTest.persistsValidatedComponentSlotMappings` reached the tenant-scoped not-found guard because the test stub for the fixed `queryForList(String,Object[],int[])` overload still did not match in the CI mock invocation. Fresh V47 migration validation and the other 192 API tests passed; static and web jobs passed.
+- **Conservative correction:** mapping lookup returns to the simpler `queryForList(String,Object...)` binding form with tenant/template UUIDs. The test helper now stubs that varargs-array overload, and the positive test captures/asserts the exact UUID array plus tenant predicate. The update predicate remains tenant/template scoped. No schema or data changes.
+- **Verification:** pending CI on this correction. M3d remains unverified until the API test and complete workflow pass; M2b dispatch remains gated and sending disabled.
+
+
+## M3d follow-up — explicit varargs-array query (2026-12-01)
+
+- CI #665–#668 repeatedly failed the single mapping persistence test with a tenant-scoped not-found guard. The API suite otherwise completed 192 tests; static/web checks passed.
+- The mapping query now passes an explicit two-element `Object[]` to the varargs overload so the service invocation matches the test's array stub/capture shape. Tenant-scoped SQL predicates and validation remain unchanged.
+- **Verification:** pending CI #674–#676. M3d remains in progress, not verified; M2b worker and outbound sending remain gated/disabled.
+
+
+## M3d verification blocker — Finance test compile correction (2026-12-01)
+
+- CI #674–#676 failed before tests executed because the duplicate-invoice regression in FinanceControllerTest referenced Mockito `ArgumentCaptor` without an import. This was unrelated to WhatsApp mapping logic.
+- Added the missing import in commit `e75893daf70fb8213b24f437d1c29f0596c103ad`. CI #678/#679 is pending.
+- M3d remains **in progress, verification pending**; M2b worker and outbound sending remain gated.
+
+
+## M3d direct-varargs matcher follow-up (2026-12-01)
+
+- CI #678 confirmed the template-mapping persistence test still failed on the tenant-not-found guard despite the explicit-array matcher correction. The current source now uses the natural expanded tenant/template varargs call and direct typed matchers/captors in the helper/positive test. One negative-test helper call remained on the old signature and was corrected in commit `b08e9a75bf629a568c65fd2c06e2c4210f31f92a`.
+- **Verification:** pending next CI; M3d remains unverified. No schema/data change; M2b and sending remain gated.
+
+
+## M3d — replace repeated Mockito varargs failures with PostgreSQL integration tests (2026-12-01)
+
+- CI #683–#685 each passed static and frontend checks but failed the API suite with the same single mapping test error: the mock `JdbcTemplate` lookup returned an empty list and the tenant-scoped not-found guard was reached (197 tests, one error per run).
+- The mapping persistence tests depended on brittle Mockito varargs matching. They now run against PostgreSQL 17 in `WhatsAppTemplateMappingPostgresTest`; the mock-only service test no longer stubs this query.
+- Integration coverage: valid mapping persisted/read back; unsupported slot and logical identifier rejected; provider slot-count mismatch rejected; tenant mismatch returns not-found and leaves persisted mapping unchanged.
+- Test safety: dedicated `projexa_phase1` URL guard, Flyway clean disabled, unique test tenant/template IDs, exact-ID cleanup only.
+- Commit: `dc2987bc3466feda44e041361005cb741210e538` (integration tests) and `d66fff9bb18d8bdc7c3304a5a11473c90f5baa45` (remove brittle tests).
+- Status: CI pending. Do not start M2b or enable sending until this fresh API run is green and M3d is verified.
+
+
+### CI #683 module recheck
+
+- API logs confirmed FinanceControllerTest 10/10, AttendanceControllerTest 13/13, and AutomationControllerTest 8/8 passed. Overall CI #683 was still red solely on the mapping persistence mock path; the replacement PostgreSQL integration tests are awaiting a fresh run.
+
+
+## Admissions/CRM event readiness — audit checkpoint (2026-12-01)
+
+- Admissions controller and frontend source reviewed with tenant-scoped SQL, transactional lead conversion, follow-up/activity endpoints and validation. CI #683 reported AdmissionsControllerTest 9/9 passed.
+- No transactional Admissions outbox event was verified for lead creation, stage changes, follow-ups or conversion. CRM WhatsApp automation is not wired; event publication will be considered after M2b dispatch is stable. The missing follow-up/activity UI is a tracked product-scope gap, not a confirmed bug.
+- PostgreSQL mapping integration test safety was tightened: it requires both the dedicated `projexa_phase1` database name and a local host (`localhost`/ `127.0.0.1`), uses Flyway with clean disabled and removes only its uniquely created tenant.
+
+
+## M3d CI #694 follow-up and timetable event readiness — 2026-12-01
+
+- CI #694 on commit `8a57b766c24ed7b1d84bbb7fa4f3cb2f45d053d6` completed with static and web jobs green but the API job failed. The available GitHub connector exposes job status/steps but not the API test log text for this run; the exact failing test/message is not confirmed here. Do not infer it from earlier matcher failures. The PostgreSQL mapping integration-test revision remains **unverified** until the API job is green.
+- Timetable source recheck: create/update/delete in `TimetableController` are direct JDBC writes and no transactional outbox event is published for timetable changes in this controller. M7 timetable/class-change automation is not wired and remains deferred. A future event contract should be added with the schedule mutation in the same transaction and should avoid leaking full timetable/recipient PII into the event payload.
+- M2b worker and live outbound sending remain gated. No Meta credential, approved template, provider delivery or webhook integration is claimed.
+
+
+## M3d JSONB assertion correction — 2026-12-01
+
+- CI #694 and #699 both failed one integration-test assertion after the mapping had been persisted: the test searched the JSONB text for compact key/value strings, but PostgreSQL JSONB serialization includes spaces. The log confirmed 197 tests with one failure and no errors; the mapping test assertion was the only reported failure.
+- Test-only correction in commit `2d39c578`: deserialize the JSONB result with Jackson into a map and assert slot values. The mapping service, tenant SQL, schema and persisted payload are unchanged.
+- **Status:** M3d still awaits fresh CI on this correction. Do not start M2b or enable outbound sending until the API suite passes.
+
+
+## Homework event readiness — audit checkpoint (2026-12-01)
+
+- Homework controller writes assignments/submissions directly through JDBC and does not publish a transactional domain/outbox event for assignment creation, update, grading or deletion in the reviewed path. M7 homework-reminder wiring remains deferred until an event contract is added and outbound dispatch is stable.
+- The homework delete path was hardened to preserve submitted work: transactional row lock plus a tenant-scoped submission count prevents cascade deletion when submissions exist; grading uses the assignment row lock to serialize against deletion. No data/migration changes.
+- M3d test correction is pushed in commit `2d39c578`; CI #702/#703 and subsequent runs are pending. The exact CI #694/#699 failure was the JSONB text-spacing assertion, not a reported mapping write defect. Do not start M2b until the new API test run is green.
+
+
+## M3d compile correction and homework submission-lock review — 2026-12-01
+
+- CI #702–#713 showed the JSONB assertion correction still failed API test compilation because the Jackson readValue checked exception was undeclared. Commit `19259725` adds `throws Exception` to that test method. CI #714 static and web jobs passed; API remains in progress at this revision.
+- Homework event-readiness source review also confirmed the portal submit path locks the assignment row before its upsert. The hardened grade/delete paths use the same row lock. This is source-level serialization review, not a PostgreSQL concurrency test.
+
+
+## M3d verification complete — CI #721 (2026-12-01)
+
+- CI #721 on commit `8f89687e` passed static checks, web unit/build and API: **204 tests, 0 failures/errors**. `WhatsAppTemplateMappingPostgresTest` ran against PostgreSQL 17 with 4/4 passing, including persisted mapping read-back, validation rejection and wrong-tenant isolation. M3d is **verified**.
+- Web unit tests: 8/8 passed (template-slot tests plus timetable/homework load-state regressions); frontend build passed. CI #721 link: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46563489939
+- M2b durable dispatch worker is now unblocked by M3d, but has not started in this cycle. Next implementation gate: queue claim/fencing, dispatch-time settings/template/consent checks, idempotency, rate-limit/retry/dead-letter and recovery tests. Sending remains disabled.
+
+## Exam/results event readiness — M8 checkpoint (2026-12-01)
+
+- Exam submit now rejects when exam status is no longer SCHEDULED/LIVE, and results generation/publication reject while attempts remain IN_PROGRESS. CI #721 passed the new lifecycle tests and the full API suite.
+- No transactional exam/result outbox events were verified for submission, result generation or result publication. M8 result notifications are deferred pending event wiring and the outbound worker foundation.
+- Existing V26 migration risk is documented in the engineering audit: it deletes duplicate submitted attempts and their answer rows during historical deduplication. This migration was not changed; production operators must back up and reconcile duplicates before applying it.
+
+
+## M2b-1 recipient protection for new queued messages — 2026-12-01
+
+- Migration V48 adds recipient ciphertext and tenant-bound fingerprint columns for new queue records, relaxes recipient_e164 to permit NULL, and enforces either legacy plaintext-only or protected ciphertext/hash storage. It does not backfill or delete existing records.
+- New enqueue writes protected recipient data and leaves recipient_e164 NULL; idempotency comparison supports the protected hash and legacy plaintext fallback. Queue regression tests ran 6/6 in CI #727.
+- CI #727 API failed only on the fresh migration smoke test's hardcoded schema version 47 (actual 48). Commit `92104d15` updates the test to version 48 and asserts the new columns/constraint; CI #728 is queued. M2b-1 remains in progress until that migration test passes.
+- Existing legacy queue records remain plaintext; no migration to rewrite/delete them is planned without approval. No provider dispatch or outbound send is enabled.
+- Next submilestone M2b-2: claim-token fenced dispatch worker, Meta template-send method, dispatch-time consent/settings/template/mapping checks, rate-limit reservation, retry/backoff, dead-letter and ambiguous transport-failure policy.
+
+
+## M2b-1 verified — CI #728 (2026-12-01)
+
+- CI #728 passed static, frontend unit/build and fresh PostgreSQL API migration tests: **205 API tests, 0 failures/errors**. Migration V48 was applied and the smoke test verified recipient protection columns/constraint. `WhatsAppMessageQueueServiceTest` 6/6 and `PhaseOnePostgresMigrationTest` 1/1 passed.
+- M2b-1 recipient protection is **verified**. New queued recipients use tenant-bound ciphertext/hash; legacy plaintext rows remain unchanged.
+- M2b-2 dispatch worker is the next milestone and has not started. No outbound send/provider delivery is enabled.
+
+
+## M2b-2 integration-point review — dispatch worker not started (2026-12-01)
+
+- Queue schema V42 already has statuses, `attempt_count` (max 5), `next_attempt_at`, `claimed_at`, `claim_token`, provider message ID, error text and due/stale indexes. A worker/claim routine is not present.
+- Queue service currently enqueues only (`PENDING_POLICY`), and policy service rechecks enabled/connected settings, approved template, variable count and consent. It does not yet construct provider component payloads from the saved variable mapping.
+- Meta API interface/client currently provides connection test and template sync only; template send is not implemented.
+- M2b-2 implementation order: fenced `SKIP LOCKED` claim; dispatch-time tenant/settings/template/mapping/consent revalidation; build mapped Meta template payload; per-tenant rate-limit reservation; send result/status persistence guarded by claim token; retry/backoff for explicit retryable provider responses; dead-letter and manual-review for ambiguous transport outcomes to avoid blind duplicate sends; cancellation/disable checks and recovery tests.
+- Meta Cloud API has no proven idempotency guarantee in this codebase; worker tests and docs must distinguish internal queue idempotency from possible provider duplicate delivery after an ambiguous response. Sending stays disabled until worker verification.
+
+
+## M2b-2 policy guard follow-up — 2026-12-01
+
+- The policy scaffold now validates the persisted component-slot mapping before returning `ELIGIBLE`: component-slot count must match template metadata; mapping keys must exactly cover the parsed slots; and the supplied parameter keys must equal the unique logical variables referenced by the mapping.
+- Repeated component slots may intentionally reuse one logical parameter. Incomplete/corrupt mappings and mismatched logical parameter sets fail closed.
+- Regression tests cover incomplete mappings and repeated slot-to-logical-variable reuse, alongside approval, consent and tenant checks.
+- **Verification:** CI #734 passed static checks, web unit tests/build, and 207 API tests (0 failures/errors); the policy guard regression suite passed 7/7.
+- **Status:** Policy-mapping guard is verified. Queue claiming/provider send is not implemented; M2b-2 remains in progress and outbound sending remains disabled.
+
+
+## M2b-2 policy guard — verified (2026-12-01)
+
+- The dispatch-policy scaffold now validates stored component-slot mappings and logical-variable sets before returning `ELIGIBLE`, including repeated-slot reuse and fail-closed incomplete/corrupt mappings.
+- CI #734 verified static checks, web unit/build and 207 API tests; `WhatsAppDispatchPolicyServiceTest` 7/7.
+- **Verified scope:** policy eligibility guard only. Durable queue claiming, provider template sending, delivery persistence, retry/backoff, rate limiting, cancellation and dead-letter worker remain unimplemented. Sending remains disabled.
+
+## Communication audit — verified in CI #738 (2026-12-01)
+
+- DIRECT conversation participant cardinality guard and stale list/error/retry-state correction verified by CI #738.
+- API Maven tests, static/migration checks, web unit tests and frontend build passed.
+- CI #738: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46570639794
+
+## Next milestone: M2b-2 durable dispatch worker
+
+- Implement claim-token fenced `SKIP LOCKED` claiming, dispatch-time settings/consent/approved-template/mapping checks, provider payload construction, per-tenant rate-limit reservation, guarded persistence, bounded retry/backoff for explicit retryable responses, dead-letter/manual-review for ambiguous transport outcomes and recovery tests.
+- Meta provider idempotency remains unproven; do not blindly retry ambiguous sends or enable live dispatch before verification.
+
+
+
+## M2b-2a — Meta template-send interface scaffold (2026-12-01)
+
+- Added the provider abstraction method for sending a template with already-built components, plus a bounded HTTPS POST implementation against the Cloud API phone-number `/messages` endpoint.
+- Provider response classification: successful response requires a usable provider message ID; explicit HTTP 429/5xx responses are marked retryable; transport exceptions and unconfirmed 2xx responses are marked ambiguous and **not automatically retryable**. Provider error bodies are not copied into stored error text.
+- Regression tests cover the successful request shape, explicit rate-limit response, ambiguous transport outcome and invalid request rejection.
+- **Status:** implementation and CI verification pending. This is only the provider-send interface/client submilestone. Queue claiming, policy revalidation at dispatch, component-mapping payload builder, rate-limit reservation, fenced persistence, retries/dead-letter recovery and live sending remain unimplemented and gated.
+
+
+## M2b-2a — compile failure correction (2026-12-01)
+
+- CI #46575512633 failed at test compilation: the newly appended send tests were outside the class closing brace, triggering unnamed-class/preview errors.
+- The methods were moved into the existing test class and the class closing brace restored. Assertions were retained.
+- **Status:** correction committed; CI verification pending.
+
+
+## M2b-2a — test declaration syntax correction
+
+- CI #46575770503 found two syntax errors in new test declarations caused by missing whitespace in `throws Exception`. Both declarations were corrected without removing or weakening tests.
+- **Status:** correction committed; CI pending.
+
+
+## M2b-2a — VERIFIED (CI #46575902795, 2026-12-01)
+
+- Meta template-send provider interface/client and tests passed: `MetaWhatsAppCloudApiClientTest` 12/12.
+- CI #46575902795: static checks passed; API 212/212; web unit tests 13/13; frontend build passed.
+- **Verified scope:** bounded HTTPS POST method, request validation, success message-ID confirmation, 429/5xx explicit-response retry classification and ambiguous transport handling. It is not wired into the durable worker and does not enable outbound sending.
+- Next: M2b-2b durable queue worker and its fencing, dispatch-time revalidation, component mapping, rate-limit reservation, status persistence and retry/dead-letter/recovery tests.
+- CI: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46575902795
+
+
+## Reports audit checkpoint — 2026-12-01
+
+- Reports audit identified and corrected the attendance denominator/numerator inconsistency at source level: the report now uses marked records from closed sessions and treats late as attended, matching the attendance summary semantics.
+- Frontend dashboard/attendance report loads, errors, retries and empty states are now independent. API and web regression tests are added; CI is pending.
+- This checkpoint does **not** advance M2b-2 worker implementation. Durable queue claiming, dispatch-time policy checks, mapped payload construction, tenant rate-limit reservation, fenced persistence and safe retry/dead-letter recovery remain the next WhatsApp milestone.
+
+
+## Reports CI compile correction (2026-12-01)
+
+- Reports CI #747 failed at compile-time in the reflection-based permission annotation test because it did not declare `NoSuchMethodException`. The test method now declares `throws Exception`; no assertions or production code were weakened or changed for this correction.
+- Correction commit `be9ec06797cc999c37c35d563d152720a9eedcf2`; fresh CI verification is pending. Reports remains unverified until all CI jobs pass.
+
+
+## Reports verified — CI #748 (2026-12-01)
+
+- Reports module regression fix is verified in CI #748: static checks, API 214/214, frontend unit tests and build passed.
+- Reports is closed for this audit checkpoint; no migration was added. CI #750 also verified the follow-up documentation commit.
+- **Next milestone:** M2b-2b durable dispatch worker. The queue claim/fencing, dispatch-time policy revalidation, mapped component construction, tenant rate reservation, guarded persistence, retry/backoff and ambiguous-send dead-letter behavior are not yet implemented. Keep the global send gate off until verified.
+
+
+## M2b-2 claim/fencing submilestone — CI pending (2026-12-01)
+
+- Added `WhatsAppMessageClaimService`: due-row claiming via `SKIP LOCKED`, attempt-limit/due-time filters, unique claim tokens and fenced result transitions.
+- Stale PROCESSING claims go to DEAD_LETTER/manual review; they are not blindly requeued, since the provider outcome may be ambiguous.
+- PostgreSQL regression tests cover claim separation, stale-token fencing, successful fenced status update, stale-claim reaping, due time and attempt limits.
+- **Status:** code/tests pushed; CI pending. This is a claim/fencing submilestone only, not a sender or scheduled worker.
+- **Remaining:** dispatch-time tenant settings/consent/template/mapping checks, Meta component construction, tenant rate reservation, provider send, explicit retry/backoff, ambiguous-send dead-letter handling and worker scheduling. Sending stays disabled.
+
+
+## Finance event readiness — M6 integration checkpoint (2026-12-01)
+
+- Source review confirmed transactional finance events: `finance.invoice.created` on invoice creation and `finance.payment.confirmed` after verified payment and live-balance recheck. The `JdbcDomainEventPublisher` stores them in the outbox; the existing publisher delivers them.
+- Finance controller test coverage was verified in CI #748: `FinanceControllerTest` 10/10; full API suite 214/214.
+- **Ready event:** payment-confirmation automation can later consume `finance.payment.confirmed`, but must revalidate consent/template/settings and ensure the payload is tenant-scoped and minimized.
+- **Gap:** due/overdue reminders need a new reliable scheduled producer or outbox event and live balance revalidation; no such reminder event was verified in the FinanceController path. Partial payments must use current outstanding balance, and fully paid invoices suppress reminders.
+- Do not wire financial WhatsApp actions until M2b durable dispatch is verified.
+
+
+## M2b-2 claim/fencing primitive — verified by CI #752 (2026-12-01)
+
+- CI #752 passed static, API and web jobs. API suite: **217 tests, 0 failures/errors**; `WhatsAppMessageClaimPostgresTest` 3/3 on fresh PostgreSQL migration state V48.
+- Verified due-row claim SQL with `SKIP LOCKED`, attempt limit, claim-token fencing, guarded result transition and stale-claim dead-letter/manual-review behavior. No migration was added.
+- **Not implemented:** dispatch-time policy revalidation, provider payload construction, tenant rate reservation, send/retry/dead-letter delivery worker and scheduling. Sending remains disabled.
+- CI: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46600801238
+
+
+## M2b-2c — dispatch preflight and component payload construction (2026-12-01)
+
+- Added a preflight service that rejects legacy plaintext-only recipient/payload records, decrypts protected data, verifies the tenant recipient fingerprint and parameter SHA-256 digest, checks the current enabled/connected tenant configuration, decrypts the provider token internally, and re-evaluates the current approved template, exact mapping and consent/revocation policy before constructing any payload.
+- Payload builder supports dynamic text HEADER/BODY parameters and a single dynamic URL variable per URL button; unsupported component shapes, missing slot mapping and logical-variable mismatch fail closed.
+- Regression tests cover supported payload shape, mapping mismatch, legacy recipient suppression, digest mismatch, current-consent preflight and revoked-consent suppression.
+- **Status:** code committed; CI verification pending. No local Maven test was run because the repository clone attempt could not resolve GitHub DNS. This preflight does not send, schedule, rate-limit or persist delivery state.
+- **Next milestone:** rate-limit reservation and worker orchestration, with explicit retry classification and fenced persistence. Keep outbound sending disabled.
+
+
+## M2b-2c CI compile correction (2026-12-01)
+
+- CI #755 static checks and frontend unit/build passed, but API test compilation failed because the legacy-recipient test called the checked-exception digest helper without declaring `throws Exception`. The test declaration was corrected; no assertions were removed or weakened.
+- **Verification:** correction committed; fresh CI pending. The API job stopped at test compilation before running the Maven suite.
+
+
+## M2b-2c — CI #756 verified (2026-12-01)
+
+- CI #756 verified the preflight/payload-construction milestone: API Maven suite **223/223**, `WhatsAppDispatchPreparationServiceTest` **6/6**, `WhatsAppMessageClaimPostgresTest` **3/3**, static checks, frontend unit tests and build all passed.
+- CI #755's checked-exception test compilation defect was corrected and the complete run #756 succeeded.
+- No live sending or delivery, worker orchestration, rate reservation, scheduled processing or delivery-status persistence is verified. Keep the outbound sending gate disabled.
+- CI #756: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46607401200
+
+## Preflight diagnostic redaction (2026-12-01)
+
+- Source audit found the generated record `PreparedDispatch.toString()` could include bearer token, recipient phone and component payload contents.
+- Override now redacts token/recipient and omits component values (count only). Regression test verifies those sensitive strings are not present.
+- **Status:** implementation and test committed; fresh CI pending. Next: verify the redaction test, then proceed to worker orchestration/rate-limit reservation only with explicit ambiguity handling and fenced persistence.
+
+
+## M2b-2c — CI verified (2026-12-01)
+
+- CI #756 verified the preflight/payload-construction milestone: API **223/223**, static checks, web unit tests/build all passed.
+- CI #757 verified diagnostic redaction production source; CI #758 verified the redaction regression test and the full API suite **224/224**. WhatsAppDispatchPreparationServiceTest passed **7/7**.
+- PreparedDispatch diagnostic output now redacts bearer token and recipient, and omits component contents. No provider worker, rate reservation, scheduled sending or delivery persistence is enabled.
+- CI #756: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46607401200
+- CI #757: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46619647276
+- CI #758: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46619674842
+
+## Homework module source audit — reminder-event readiness (2026-12-01)
+
+- Backend source review verified tenant-scoped assignment/submission access, active batch/teacher/enrollment checks, grading upsert and row-lock guards. No new backend defect was identified in this pass.
+- Frontend submission-list state now clears stale rows and fences overlapping requests; Retry is available on failure. New helper tests and the web test-script inclusion are pending CI verification.
+- Homework reminder event wiring is not implemented. The source event/outbox contract and dispatch-time student/batch/assignment state checks still need a separate implementation milestone before messages are sent.
+
+
+## Homework reminder event readiness — audit checkpoint (2026-12-01)
+
+- The Homework source audit found no new backend defect. The frontend stale-submission/race fix and its tests passed CI #767 (API **224**, web unit **24**, static checks/build all successful).
+- This audit does not implement homework reminders or event publication. Assignment lifecycle events, eligible recipients/guardian mapping, consent and event-time assignment/batch checks remain required before wiring WhatsApp reminders.
+- CI #767: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46620046200
+
+
+## M2b-2d — tenant rate-limit reservation foundation (2026-12-01)
+
+- Added migration V49: per-tenant 60-second rate-limit window and claim-token reservation ledger. New tables contain throttle metadata only; they do not duplicate recipient/message payloads.
+- Added row-locked reservation service with a conservative default limit of 30 per tenant per minute, duplicate-token suppression, tenant isolation, and a throttled retry-at-window-end result. The limit can be constructor-tuned for focused tests/deployment review; no settings UI or external Meta tier discovery is present.
+- PostgreSQL regression tests cover duplicate reservation, tenant isolation, window reset, limit exhaustion and concurrency. Fresh migration smoke checks now target V49.
+- **Status:** implementation pushed; CI pending. Worker integration and provider sending remain disabled.
+- **Operational limitation:** reservation records are indexed by timestamp but no retention/cleanup job is implemented yet; review retention before high-volume production.
+- **Next:** worker orchestration (dispatch-time preflight, rate reservation, Meta send, fenced result persistence and explicit retry/dead-letter policy) after CI verification.
+
+
+## M2b-2d — CI verified (run #770, 2026-12-01)
+
+- CI #770 verified V49 and the tenant rate-limit reservation foundation: static checks, API Maven/PostgreSQL suite **227 tests, 0 failures/errors/skips**, web unit tests and build all passed.
+- `WhatsAppTenantRateLimitPostgresTest` passed **3/3**, including concurrent reservations (the default test scenario uses a 3-slot limit and 8 concurrent claim tokens), duplicate-token suppression, tenant isolation and window reset. `PhaseOnePostgresMigrationTest` verified fresh migration state V49.
+- **Verified scope:** rate reservation primitive only. No worker consumes it; sending, scheduling, delivery-state persistence and provider-result retries remain disabled/not implemented.
+- CI #770: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46628127495
+## M2b worker orchestration checkpoint (2026-12-01)
+
+- **Implementation:** added the scheduled, one-record-per-tick dispatch worker behind `app.whatsapp.dispatch.enabled`, defaulting to false. A deployment must explicitly set `WHATSAPP_DISPATCH_ENABLED=true`; the poll interval is bounded by configuration (`WHATSAPP_DISPATCH_POLL_MS`, default 5 seconds).
+- **Worker flow:** stale claims are sent to manual-review dead letter; claim → preflight → tenant-rate reservation → current consent/settings/template/mapping revalidation → claim-token check immediately before Meta call → fenced result persistence.
+- **Outcomes:** successful responses persist a confirmed provider message ID; explicit retryable non-ambiguous failures use bounded exponential backoff; ambiguous transport/provider outcomes and duplicate rate reservations go to manual-review dead letter; non-retryable rejection is FAILED; settings/consent suppression is CANCELLED. Rate-limit deferral releases the claim without consuming provider attempt budget.
+- **Rate ledger retention:** old per-tenant reservation-token records are pruned after two minutes to avoid unbounded token-ledger growth. Throttle metadata remains tenant-scoped.
+- **Regression tests:** worker tests cover default-off gate, no queue record, consent suppression, throttle deferral, second preflight suppression, successful send, bounded retryable response, ambiguous outcome, duplicate reservation, and lost claim fencing. PostgreSQL tests cover claim fencing/rate-limit attempt release and reservation-ledger pruning.
+- **Status:** implementation committed; fresh CI pending. This verifies mock/provider-interface orchestration only once CI passes; no live Meta account, template approval, credentials, provider delivery or runtime scheduling is claimed.
+- **Limitations:** queued messages are not yet linked to Automation rule IDs/events and there is no message cancellation UI/API. The worker gate remains disabled by default. The queue is not yet wired into `SEND_WHATSAPP_TEMPLATE` actions or finance/attendance producers. Ambiguous provider outcomes are deliberately not retried.
+- **Next milestone:** verify worker code and PostgreSQL tests in CI, then build a tenant-scoped message cancellation endpoint and automation action/queue wiring with reliable event deduplication. Keep live sending disabled until external setup and operational controls are reviewed.
+
+## M2b worker CI #774 correction checkpoint (2026-12-01)
+
+- CI #774 static checks and web unit/build jobs passed. API tests exposed two test-only defects: the retention test expired ledger timestamps but not the associated rate-window counter, so the new reservation was correctly throttled; the worker fencing test mixed Mockito matchers with a literal argument.
+- Corrected the retention fixture to expire both ledger record and rate-window counter, and used `eq("SENT")` consistently in the Mockito verification. Production worker/rate-limit code and assertions were not weakened.
+- Fresh CI pending. API #774 reported 239 tests with 1 failure and 1 error; no production code failure was reported.
+
+## M2b worker orchestration — CI #775 verified (2026-12-01)
+
+- CI #775 on commit `dba1e056d695468ccec3ee0659e6b1374e563767` passed static checks, API Maven/PostgreSQL tests, web unit tests and the production frontend build.
+- API: **239 tests, 0 failures/errors/skips**. `WhatsAppDispatchWorkerTest` **10/10**, `WhatsAppTenantRateLimitPostgresTest` **4/4**, and `WhatsAppMessageClaimPostgresTest` **4/4**. Fresh PostgreSQL verified migrations V1–V49.
+- Web: **26/26** unit tests and production build passed; static source/migration checks passed.
+- CI #774 exposed two test fixture/matcher defects; both were corrected without changing production logic or weakening assertions. CI #775 is the passing verification.
+- **Verified scope:** gated worker orchestration, claim/rate-limit/consent/template preflight, explicit retry classification, ambiguous-result dead-letter, fenced provider-result persistence, and rate-ledger retention. Sending is default-disabled; no live Meta credential/account/template or delivery evidence is claimed.
+- CI #775: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46635001528
+
+
+## M2b-2e and M5 action integration — implementation checkpoint (2026-12-01)
+
+- Added V50 `whatsapp.messages.manage` and owner/admin grants.
+- Tenant-scoped message history excludes recipient and parameter ciphertext/plaintext. Pending-policy, queued and retry-wait messages can be cancelled with a row lock. Processing/terminal records are not rewritten; processing cancellation is reported as too late because provider acceptance may already be in flight.
+- The existing Automation Center UI had an actionless create payload, conflicting with the activation guard. It now builds `SEND_WHATSAPP_TEMPLATE` action configs with recipient path, template/language and logical variable path mappings.
+- The existing Automation Execution Service now queues the action using bounded nested payload paths and stable run/action idempotency key. It remains an asynchronous queue action: no direct Meta call occurs in rule execution, and dispatch-time policy checks remain in the worker.
+- Regression tests added for cancellation/tenant isolation/PII-free history, mapping resolution, missing-path failure, idempotency key shape and action-config validation.
+- **Status:** implementation committed; CI pending. Event payload recipient enrichment, live attendance/finance action activation and live Meta delivery remain unverified. No user phone is copied into the history response.
+- **Verification limitation:** the fresh-schema migration test was updated to assert V50 and the owner/admin message-management grants. The GitHub combined commit-status endpoint returned no status entries for the latest commit at this checkpoint; CI results therefore remain pending/unverified here.
+- **Source-only structural check:** brace/parenthesis balance and public class/file naming checks passed for the changed Java main sources; brace/parenthesis balance also passed for the changed Java test files. This is not compilation or test execution.
+- **Next:** CI verify the action/cancellation implementation; then wire attendance and payment-confirmation sources only after the source event payloads and tenant-safe recipient resolution are audited. Finance due/overdue reminders require their own scheduler and live outstanding-balance suppression.
+
+
+## M6 recipient resolution — implementation checkpoint (2026-12-01)
+
+- **Status: VERIFIED by CI #802.** WhatsApp automation actions now resolve recipient mode `PAYLOAD_PATH`, tenant-scoped `STUDENT_PHONE`, or `PRIMARY_GUARDIAN_PHONE` using the student ID in attendance/payment event payloads. Primary guardian resolution fails closed unless exactly one primary guardian phone is present. Raw phone numbers remain out of outbox events.
+- Added bounded special parameter paths `student.name`, `student.firstName`, `student.lastName`, and `student.admissionNumber`; the tenant-scoped active-student lookup supplies these variables when the event payload lacks them. The UI configures recipient mode and student ID path.
+- Added regression tests for primary-guardian/student-phone lookup, missing guardian suppression, tenant predicates, variable resolution and action-config validation. No migration was added.
+- **Next:** CI verify the recipient resolver; then exercise the minimized attendance.absent/late and finance.payment.confirmed payloads in dry-run test rules, without enabling delivery. Finance due/overdue reminders require a separate reliable producer and current-balance suppression.
+
+
+## M6 CI checkpoint and migration-fixture correction (2026-12-01)
+
+- CI #801 verified the new recipient resolver tests: `AutomationExecutionServiceTest` **21/21** and `AutomationControllerTest` **12/12**; static checks and frontend unit/build passed.
+- API overall failed only at the pre-existing fresh-migration test assertion requiring an `INSTITUTE_ADMIN` role grant. The bootstrap schema seeds `INSTITUTE_OWNER` only; the V50 admin grant is conditional when such a role exists.
+- The incorrect assertion was removed from the fresh migration test; owner grant/version assertions remain. **Correction CI pending.**
+- CI #801: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46658784276
+
+
+- **Recipient-format limitation:** student/guardian phone records must already be E.164 (with country code). The automation resolver does not infer a country or rewrite contact records.
+
+
+## M7 — due/overdue reminder event producer (implementation checkpoint, 2026-12-01)
+
+- Migration V51 and a tenant-local 09:00 reminder producer were added. Due-date reminders are emitted on the due date; overdue reminders are emitted on days 1, 3 and 7. A unique ledger suppresses duplicate events across repeated polling.
+- Active automation-rule gating avoids producing events when no subscriber rule is active. The outbox payload contains invoice/student IDs and balance metadata only—no phone numbers.
+- Candidate query is tenant-scoped and filters active students, unpaid/partially-paid invoice status and positive outstanding balances. Invalid tenant timezones are skipped.
+- **Verification:** CI #804 passed static checks, API **261/261**, frontend unit tests and production build. The fresh-PostgreSQL migration test verified V51 and the reminder ledger/index/constraint. This milestone does not implement queued-message invoice metadata or dispatch-time balance revalidation.
+- **Next milestone (M7b):** link queued reminder messages to the invoice and revalidate invoice status, outstanding balance, reminder date and mapped balance variables at final provider preflight. Live sending remains default-disabled.
+
+
+
+## M7 dispatch safety guard (2026-12-01)
+
+- Finance DUE/OVERDUE reminder payloads are fail-closed in the Automation Engine: the WhatsApp action cannot queue them until M7b invoice-linked dispatch-time balance/date revalidation is implemented.
+- This prevents snapshot-balance reminder delivery even if the worker send gate is manually enabled. CI verification pending.
+
+
+## M7 scheduler resilience follow-up (2026-12-01)
+
+- **Finding:** the producer's original 09:00–09:14 poll window could miss the current day's due/offset events if the application restarted or polling was delayed past 09:14.
+- **Fix:** tenant-local polling now starts at 09:00 and continues through the rest of the local day. The idempotent reminder ledger remains the duplicate-suppression boundary; event offsets and eligibility were not broadened.
+- **Regression tests:** 08:55 local is still skipped; a delayed 11:30 local poll emits a due candidate.
+- **Status:** source/test commit pending CI verification. No provider dispatch is enabled.
+
+
+## M7b-1 — invoice linkage foundation (implementation checkpoint, 2026-12-01)
+
+- Forward-only migration V52 adds optional tenant-composite-FK invoice linkage and reminder kind/date/offset columns to WhatsApp queue records. Existing rows remain NULL and untouched; no backfill/deletion is performed.
+- Queue requests validate metadata completeness and DUE/OVERDUE offsets and persist the linkage. Fenced claims now return the same metadata to the dispatch-preflight layer.
+- Regression coverage added for metadata persistence/validation and claim mapping; fresh-schema migration smoke assertions advance to V52.
+- **Status:** code pushed; fresh CI verification pending. Finance reminders remain fail-closed in the Automation Engine; this milestone does not yet link rule payloads to queue records or revalidate live invoice balances at provider preflight.
+- **Next:** wire event payload metadata into queue actions, then implement live invoice status/balance/date validation and refresh reserved template variables before policy evaluation and provider payload construction. Keep the dispatch gate disabled until that work is verified.
+
+
+
+## M7b-1 CI #824 fixture correction (2026-12-01)
+
+- CI #824 static checks and frontend tests/build passed; API compilation failed in a test fixture because `Map.of` was used with more than ten key/value pairs.
+- Replaced the fixture with explicit `LinkedHashMap` population in commit `285a93bd9454d1d157c3647b1a1ff49fe3e41aa0`. No production code or assertions were weakened.
+- Fresh CI verification pending. M7b remains incomplete: event-to-queue invoice metadata wiring and dispatch-time live invoice/balance/date checks are not yet implemented. The finance reminder queue guard stays active and provider sending remains disabled.
+
+
+## M7b-1 CI #830 verification and M7b-2 metadata wiring (2026-12-01)
+
+- CI #830 passed all three jobs (static, API Maven/PostgreSQL, frontend unit/build), verifying the V52 invoice metadata migration and the corrected claim test fixture.
+- M7b-2 code now extracts invoice ID, reminder kind, reminder date and days-overdue metadata from finance reminder payloads and passes it into the existing queue-request linkage fields. Tests cover valid linkage, incomplete/invalid offsets, and unrelated payloads.
+- The finance queue guard remains fail-closed; extraction is not authorization, and no finance reminder queue insert/provider send is enabled. Fresh CI for the M7b-2 commits is pending.
+- **Next:** live tenant-scoped invoice status/balance/date/timezone preflight and reserved template-variable refresh with PostgreSQL regression tests; do not lift the guard before verification.
+
+
+## M7b-3 — live invoice preflight (implementation checkpoint, 2026-12-02)
+
+- Dispatch preparation now invokes a tenant-scoped finance preflight before consent/template policy evaluation and provider component construction.
+- Eligible invoice snapshots must be active-student, UNPAID or PARTIALLY_PAID, positive outstanding balance and internally consistent paid/status values.
+- Tenant-local reminder date and DUE/OVERDUE offset are recalculated. Current student phone or a unique current primary-guardian phone must still match the recipient.
+- Supported reserved invoice variables are refreshed from the current snapshot; unsupported variables suppress the message.
+- Tests added for partial payments, paid suppression, missing invoice, stale date/offset, primary-guardian linkage and unsupported variables. Fresh CI pending.
+- Queue guard remains fail-closed. The read-only preflight is not atomic with the external provider side effect, so the final payment race is not eliminated; a synchronization/outbox decision is required before lifting the guard.
+
+
+## M7b-3 CI #837 verification (2026-12-02)
+
+- CI #837 passed static checks, API Maven/PostgreSQL test job and frontend unit/build.
+- Verified code-level preflight ordering and bounded invoice variable refresh. Unit tests use mocked JDBC; dedicated PostgreSQL SQL/tenant-boundary tests for this preflight remain outstanding.
+- The queue guard remains fail-closed and the dispatch worker remains default-disabled. The preflight is not atomic with provider delivery, so payment race mitigation remains required.
+- **Next M7b-4:** add PostgreSQL preflight tests and a reviewed synchronization/outbox design before enabling finance reminder queueing.
+
+
+## Finance reminder producer atomicity checkpoint (2026-12-02)
+
+- **Finding/fix:** the reminder dedupe-ledger insert and outbox publication were not in the same transaction. A publisher failure could leave a ledger entry that prevented retry. `FinanceInvoiceReminderEventService.publishReminder` now has `@Transactional` so both writes share the transaction when invoked through Spring.
+- **Regression:** added an annotation-contract test; PostgreSQL rollback simulation remains outstanding. Fresh CI verification is pending.
+- **M7b-4 race review:** FinanceController.verifyPayment locks the invoice during payment verification, but WhatsApp preflight is read-only and ends before the provider request; the worker's claim-token check fences queue ownership, not invoice/payment concurrency. A send/payment race is therefore still possible if finance reminder queueing is ever enabled.
+- **Guard:** no change. Queueing of DUE/OVERDUE finance reminders remains blocked; worker sending remains default-disabled.
+- **Next:** CI verification and PostgreSQL rollback test; then design and test an explicit shared synchronization/reservation boundary before lifting the guard. Avoid holding long database transactions across provider calls unless a reviewed operational design justifies it.
+
+
+## CI #843 compile correction (2026-12-02)
+
+- API compilation found a duplicate `@Transactional` import and duplicate annotation on `FinanceInvoiceReminderEventService.publishReminder`. The annotation is not repeatable.
+- Removed the duplicate while retaining a single transactional boundary. Correction commit: `2d3429725287aa3fd01e3efab95103b01d81f01f`.
+- Static and web jobs from #843 passed; API job failed at compilation. Fresh verification is pending.
+- M7b-4 remains incomplete: PostgreSQL rollback coverage and payment-versus-dispatch synchronization are outstanding. Finance due/overdue reminders remain fail-closed; the worker remains default-disabled.
+
+
+## Attendance source audit checkpoint (2026-12-02)
+
+- Source review verified that closing an OPEN attendance session publishes `attendance.session.closed` and per-student `attendance.absent`/`attendance.late` events for active enrollments with explicit ABSENT/LATE records. Payloads include student IDs and attendance/session linkage, not phone numbers.
+- The controller and V10 schema source audit found no new reproducible defect in this pass. Session/roster/batch queries remain tenant-scoped; recipient lookup belongs in the WhatsApp resolver.
+- **Not verified:** end-to-end event→Automation rule→queue→dispatch integration, PostgreSQL concurrency tests for session close/marking, or live Meta delivery. The worker is default-disabled.
+
+
+## M7b-4 — PostgreSQL rollback regression (implementation checkpoint, 2026-12-02)
+
+- Added an isolated PostgreSQL regression test that exercises the `@Transactional` producer through a Spring transaction proxy: an injected publication failure must roll back the reminder dedupe ledger; a retry using the JDBC outbox publisher must commit both ledger and outbox event.
+- Test commit: `1aea4b2b0acf9c35294baa74927095049555962d`.
+- CI verification is pending; this test is not yet marked verified. No production migration or data change was added.
+- Payment-versus-provider-send synchronization remains unresolved. Queueing for finance DUE/OVERDUE messages remains fail-closed and the worker is default-disabled.
+- Next milestone: design and test a shared reservation/order boundary for payment verification and dispatch; avoid holding long database locks across external provider calls unless a reviewed operational design justifies it.
+
+
+## Dispatch policy — inactive-tenant suppression (implementation checkpoint, 2026-12-02)
+
+- Finding: the background dispatch policy did not check tenant lifecycle status. Queued messages could proceed for a tenant whose status had changed away from ACTIVE while WhatsApp settings remained enabled and CONNECTED.
+- Fix: settings lookup joins the tenant and requires ACTIVE; the worker cancels inactive-tenant messages before rate reservation/provider send.
+- Regression tests cover the policy denial and worker cancellation path.
+- Commits: `59a7712319ba6c6bdef1ff737144792c296ecdc1`, `f967433dde02d21ea07c28478405afabf9489e98`, `fc50131ec0719820264dad102f67c3d4859f0490`, `33586327c1ed3ec5f06988d4a174da8384e9c746`.
+- Verification pending CI; no live provider call occurred. Finance reminders remain guarded/default-disabled.
+
+
+## M7b-4 rollback test — CI verification (2026-12-02)
+
+- CI #855 passed all three jobs (static, API Maven/PostgreSQL, web unit/build) for the commit containing the PostgreSQL rollback regression.
+- CI #859 also passed all three jobs on the branch checkpoint.
+- The rollback contract is verified in CI: publication failure rolls back the dedupe ledger and retry can persist both ledger and outbox event.
+- This does not eliminate the payment-versus-provider-send race. Finance reminders remain guarded and worker sending remains default-disabled.
+
+
+## Inactive-tenant suppression — CI fixture correction (2026-12-02)
+
+- CI #866 API tests failed in two dispatch-preparation cases because Mockito fixtures still matched the old settings SQL and omitted the tenant-status field. Static and web jobs passed.
+- Updated those fixtures to match the tenant-joined settings query and return ACTIVE status. Commit: `749a71bb622fc7999fe4a0bcfa131eecb7d6f04c`.
+- Fresh CI verification pending; inactive-tenant suppression remains in progress.
+
+
+## Inactive-tenant suppression — CI verification (2026-12-02)
+
+- CI #873 and #874 passed static checks, API Maven/PostgreSQL tests, and frontend unit/build.
+- The dispatch policy now requires ACTIVE tenant status and the worker cancels inactive-tenant records before rate reservation/provider send; regression tests and dispatch-preparation fixture corrections are verified.
+- No live provider send was performed. Finance reminder queueing remains guarded; payment-vs-send synchronization remains the next M7b-4 blocker.
+
+
+## M7b-4 — bounded invoice-lock dispatch design (checkpoint, 2026-12-02)
+
+- Added `docs/engineering/FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md` (commit `82523c86f1c2a0efc82ca85495d117d0d1d28511`) documenting a candidate per-invoice lock boundary shared with `FinanceController.verifyPayment`.
+- Candidate: separate Spring transaction service, invoice `FOR UPDATE`, final preflight/claim fence inside the lock, provider send bounded by the existing 10-second timeout, and PostgreSQL concurrency tests. Lock timeout should defer without send.
+- **Design only:** no code/concurrency test implemented; finance reminder queueing remains guarded and worker default-disabled.
+- This design does not eliminate opt-out, tenant suspension, settings-disable or template-change races.
+
+## Cycle 12 — automation cooldown and consent boundary review (2026-12-02)
+
+- CI #885 passed all three jobs on the audit branch.
+- Source review confirms tenant-scoped automation rules, action validation, event idempotency, retry snapshots, per-action transactional fencing, WhatsApp queue idempotency and double policy preparation.
+- Source finding: the non-zero cooldown check is not reserved transactionally with run creation; concurrent distinct event IDs can bypass cooldown. Implementation and PostgreSQL concurrency regression are the next focused milestone.
+- Consent revocation remains a race after final policy read and before the external send; the worker's two checks narrow but do not serialize this interval.
+- No live provider send or source-code change occurred in this cycle. Local checkout/test execution was blocked by unavailable DNS/network; CI remains the verification path for the next code change.
+
+
+## Cycle 13 — Automation cooldown reservation (2026-12-02)
+
+- **Implemented:** per-tenant/rule advisory transaction lock around final cooldown recheck and initial RUNNING insertion, using a five-second reservation transaction; action execution is outside the reservation.
+- The cooldown query considers recent SUCCESS runs and active RUNNING reservations. Failed/RETRY_WAIT states do not create a success cooldown; zero cooldown still permits distinct events.
+- PostgreSQL tests cover concurrent non-zero cooldown suppression, zero-cooldown concurrency, successful-run suppression, and retry after a failed run.
+- **CI #889:** static, API Maven/PostgreSQL and web unit/build all passed. Commit 5521f88491905fa323fcb1812124a6f1114015e2.
+- **Limitations:** no local/browser test or live WhatsApp send. Consent-revocation and finance payment/send races remain outstanding; finance reminders remain fail-closed and the dispatch worker default-disabled.
+
+
+## M7b-5 — bounded invoice/payment final-send boundary (2026-12-02)
+
+**Status: Verified in CI #925–#928; not enabled.**
+
+- Added a separate proxied `FinanceInvoiceReminderFinalSendService` for invoice-linked claims. It sets a PostgreSQL lock timeout (default 2 seconds; configurable within 50–5000 ms), locks the tenant-scoped invoice and the PROCESSING queue row/claim token, reruns dispatch preparation after the invoice lock, reserves rate capacity, and invokes the Meta Cloud API while the invoice lock is held.
+- The final transaction timeout is 12 seconds and the Meta request timeout remains 10 seconds. Lock contention returns a fenced 15-second deferral and restores the provider-attempt counter.
+- The worker routes only claims with invoice linkage through this boundary. The final claim lock also matches persisted invoice ID, reminder kind/date and overdue offset to the claimed snapshot. Other WhatsApp actions retain the existing worker path.
+- Added PostgreSQL concurrency tests for payment-first suppression, dispatch-first serialization, claim-token loss and lock timeout; added worker routing and claim-deferral regression tests.
+- Commits: `8109f9a`, `46d2658`, `509b3d0`, `2b00632`, `1cba629`, `d0c9143`.
+- **Verification:** CI #925 (push), #926 (PR), #927 (push including changed-invoice-linkage test) and #928 (PR) passed all three jobs: static checks, API Maven/PostgreSQL tests, frontend unit tests and production build. CI #919/#920 also passed after the constructor correction.
+- **Guard remains closed:** `FinanceInvoiceReminderQueueGuard` still blocks DUE/OVERDUE reminder queueing; dispatch remains default-disabled. No live Meta send, credential, approved-template or delivery verification occurred.
+- **Residual policy races:** invoice locking serializes payment updates only. Consent opt-out, tenant suspension, WhatsApp settings disable, template approval/mapping changes and student/guardian contact changes still need their own final-send synchronization or cancellation barrier. The current boundary must not be described as complete opt-out or tenant-disable protection.
+- **Operational trade-off:** the provider request runs inside a bounded database transaction while the invoice row is locked. Review transaction/connection-pool impact and test timeouts under realistic load before any enablement.
+
+### Next milestone M7b-6
+
+1. Verify M7b-5 PostgreSQL concurrency tests in CI.
+2. Define deterministic lock ordering for tenant, settings, consent, template, recipient linkage, invoice and message claim.
+3. Coordinate consent opt-out and settings/tenant disable operations with the final-send boundary so a completed revocation/disable wins before any subsequent provider request.
+4. Add PostgreSQL races for opt-out-first, dispatch-first, tenant suspension, settings disable and template pause/rejection.
+5. Reassess the finance queue guard only after the payment and policy-state synchronization tests pass.
+
+
+### M7b-5 CI correction checkpoint
+
+- CI #911/#912 exposed a duplicate Java constructor signature in the new final-send service. The Spring-injected constructor and package-private test constructor had the same signature; compilation stopped before tests.
+- Removed the duplicate constructor and retained a single public constructor with the bounded lock-timeout argument. Tests call that constructor directly.
+- Correction commit: `de258f2d99892068438648d6f515907d5065c7cf`.
+- CI #920 was queued for the corrected commit. No M7b-5 verification is claimed until the API/PostgreSQL job passes.
+
+
+## Finance payment-confirmation linkage gap (2026-12-02)
+
+- The existing `finance.payment.confirmed` domain event includes invoice ID, student ID, payment amount, paid amount, remaining balance and invoice status.
+- The current automation queue helper only extracts invoice metadata when `reminderKind` is present. Payment-confirmation events do not carry DUE/OVERDUE reminder metadata, so their queued WhatsApp messages do not enter the new invoice-locked final-send path.
+- **Status: Not implemented/verified.** A separate payment-confirmation linkage/preflight contract is needed; it must re-read the current invoice and payment/receipt state and define whether the message describes the just-confirmed payment versus the latest outstanding balance. Do not reuse DUE/OVERDUE reminder offsets for payment confirmations.
+- This does not affect the M7b-5 due/overdue reminder boundary. Payment-confirmation automation remains source-event-ready only, not end-to-end verified.
+
+
+## M7b-6a — consent serialization for finance reminders (2026-12-02)
+
+**Status: Verified in CI #945/#946; finance queue guard remains closed.**
+
+- Consent opt-in and opt-out now take a tenant/recipient-hash PostgreSQL transaction advisory lock.
+- Invoice-linked finance final-send takes the same lock after the invoice and claim-row locks and before its final consent/policy read and provider request.
+- This defines a clear ordering for finance reminders: a committed opt-out is observed and suppresses the send; an in-flight bounded finance send that acquired the lock first completes before the opt-out can commit.
+- PostgreSQL tests cover opt-out-first suppression and opt-out waiting for an in-flight provider request.
+- Commits: `44e7ffd`, `f52c10f`, `3c63fdf`, `eec4e50`.
+- CI #941/#942 passed the lock changes; CI #945/#946 passed the complete API/PostgreSQL, static and frontend checks with the new tests. CI #943/#944 caught a missing `java.util.Map` test import; it was corrected and the fresh runs passed.
+- **Scope limitation:** only invoice-linked finance reminder sends use this shared consent lock. Non-finance WhatsApp actions still use the older worker path; global opt-out serialization is not complete.
+- Tenant suspension, settings disable, template state and student/guardian contact-linkage races remain.
+
+### Next milestone M7b-6b — shared final-send boundary for all message types
+
+1. Route non-finance WhatsApp claims through a final-send service that locks the queue claim and recipient consent before provider send.
+2. Preserve finance invoice locking for invoice-linked reminders.
+3. Add PostgreSQL opt-out-first and dispatch-first tests for non-finance actions.
+4. Then add tenant/settings/template row-lock or advisory-lock coordination with deterministic lock ordering.
+5. Keep worker default-disabled and finance queue guard closed until the remaining races and operational limits are verified.
+
+## M7b-6b — shared final-send boundary for all WhatsApp message types (2026-12-02)
+
+**Status: In progress — code committed, final CI verification pending. Dispatch remains disabled.**
+
+- Production worker routes finance and non-finance messages through one proxied final-send transaction.
+- Lock order: ACTIVE tenant FOR SHARE → enabled/CONNECTED settings FOR SHARE → APPROVED tenant/template/language FOR SHARE → shared tenant/recipient consent advisory lock → optional invoice FOR UPDATE → fenced message claim FOR UPDATE.
+- Settings save/test-connection and template registration/mapping/provider-status writes use row locks compatible with that order. Provider template-list HTTP pagination stays outside DB locks; template status writes lock rows in a short transaction.
+- Added PostgreSQL tests for non-finance opt-out, tenant suspension, settings disable and template pause races, plus suppression when tenant/settings/template state is already ineligible.
+- Final-send lock timeout defaults to 2 seconds (50–5000 ms bound), supports app.whatsapp.dispatch.final-send-lock-timeout-ms with the previous finance property as fallback, and defers a fenced claim 15 seconds without consuming an attempt. Transaction timeout is 16 seconds; Meta send timeout is 10 seconds.
+- Code/test commits: 372c825, 78a2d71, 2424846, 07b3452, b214f98, 3658a77, 26cbca4, e084f8d, 238fa04, c3b06c3, e029895, 6b7273e, a7bb5fd.
+- CI #969 passed static checks while API and web jobs were still running at the last observation. A fresh CI run for the final timeout/provider-fetch commits is required; no full pass is claimed.
+- Limitations: non-finance student/guardian contact-linkage changes are not serialized; Meta may change template status before the next sync; HTTP remains inside a bounded transaction; payment-confirmation linkage/preflight is not implemented.
+- Finance reminder queue guard remains closed and worker default-disabled. No live Meta send, migration, secret change or production data mutation.
+
+### Next milestone
+1. Verify fresh CI for the final code head.
+2. Add tenant-scoped recipient-owner/contact-linkage metadata and dispatch-time revalidation for attendance and other non-finance events.
+3. Implement a separate payment-confirmation message linkage and live payment/receipt preflight.
+4. Re-run PostgreSQL opt-out, tenant/settings/template, payment and claim-fencing races before any guard or worker enablement.
+
+### M7b-6b CI correction checkpoint
+
+- CI #969/#970 and the subsequent #971/#972 API jobs failed on one stale PostgreSQL test expectation in WhatsAppMessageClaimPostgresTest: the generalized deferral now stores FINAL_SEND_LOCK_TIMEOUT, while the old finance-specific assertion still expected FINANCE_INVOICE_LOCK_TIMEOUT. The API suite ran 303 tests; this was the only reported failure. Static and frontend jobs passed.
+- Updated the regression assertion and renamed the test to reflect the generalized final-send boundary. No production code or assertions were weakened.
+- Correction commit: 140ffca42243bec78069102a66860c1804d09421.
+- CI #978 was queued for the corrected test commit; verification remains pending until API/PostgreSQL and frontend jobs complete.
+
+### M7b-6b verification update — 2026-12-02
+
+**Status: Verified in CI (code/test milestone only).** CI #978 (push) and #979 (PR) passed all three jobs: static checks, API Maven/PostgreSQL tests, and frontend unit tests/production build. The stale generalized-deferral expectation found in earlier runs was corrected in commit 140ffca42243bec78069102a66860c1804d09421; the fresh runs passed on the final shared-boundary code, including the 16-second transaction budget and provider template-fetch outside DB locks.
+
+This verifies the shared local final-send boundary for finance and non-finance messages, including local tenant/settings/template state locks and recipient consent serialization. It does **not** verify live Meta delivery or eliminate external Meta template-status freshness and recipient owner/contact-linkage races. Finance DUE/OVERDUE queue guard remains fail-closed; worker remains default-disabled.
+
+## Exam/results event readiness and dispatch boundary (2026-12-02)
+
+The exam/result source audit found no transactional outbox publication from the current ExamEngineController submission path or ResultsAnalyticsController generation/publication path. Do not wire exam/result WhatsApp alerts or result notifications until explicit event contracts (attempt submitted, results published) are defined and published in the same transaction as their source state. The current results publication flow is not yet a WhatsApp delivery event source.
+
+The next engineering milestone is to serialize exam submission with result generation/publication using a shared exam-row lock order, then add PostgreSQL concurrency coverage. WhatsApp result messaging remains not started; no synthetic event or live message is claimed.
+
+
+## Exam/results engineering checkpoint — 2026-12-02
+
+The exam submission/finalization race now has a code-level correction committed in `afcb2cd3cdff124cdbf9fe972730c862974c12a8`: submit uses the exam → attempt lock order, matching result generation/publication; attempt start locks active student/enrollment rows FOR SHARE. A PostgreSQL concurrency test covers submission waiting behind exam finalization. CI #1053/#1054 and the subsequent UI commit's CI were pending at this report revision.
+
+The UI permission alignment is committed in `71f248fb295ab677bf77aa0fe12cf36e605b2959`: Exams/Results/QuestionBank route guards and write-action visibility now match API permissions, and ResultsPage fences stale requests. The question archive operation also shares the question row lock used by exam question selection.
+
+No transactional outbox events are currently published by the exam submission or results publication paths. Do not wire exam-result WhatsApp alerts until explicit `exam.attempt.submitted` and `results.published` source events are published atomically with their source transactions. No WhatsApp result delivery is claimed.
+
+
+### Exam/results implementation status — 2026-12-02
+
+- **Exam submit/finalization lock order:** code and PostgreSQL concurrency test verified in CI #1053/#1054.
+- **Exam start eligibility:** student and enrollment rows are locked FOR SHARE within the start transaction.
+- **Read-only UI permissions:** Exams/Results/QuestionBank route guards and write-action visibility verified in CI #1055/#1056.
+- **ResultsPage state:** request sequence fencing, stale result clearing, loading and empty states verified by frontend CI #1055/#1056.
+- **Database error handling:** ExamManagementController/ResultsAnalyticsController catch narrowing and regression tests committed in `1d6bd0ffa1cfa93255509f68d2d8a2800225ca0e`; CI pending at this report revision.
+- **WhatsApp event readiness:** no transactional exam-submitted or results-published outbox event is currently emitted. Do not wire exam/result WhatsApp alerts until the event contract is published with the source transaction.
+
+
+## Recipient owner/contact linkage prerequisite — M7b-6c (2026-12-02)
+
+**Status: NOT STARTED — design/source discovery only.**
+
+- Rechecked `AutomationExecutionService.enqueueWhatsAppTemplate`, `WhatsAppMessageQueueService`, `WhatsAppMessageClaimService`, `WhatsAppDispatchPreparationService` and the shared `FinanceInvoiceReminderFinalSendService.sendAny` boundary.
+- `STUDENT_PHONE` and `PRIMARY_GUARDIAN_PHONE` modes resolve an active student/current primary guardian at enqueue time, but the queue persists only the protected recipient fingerprint/ciphertext and template payload. The claim record has no student/guardian owner linkage.
+- The shared final-send boundary locks tenant lifecycle, tenant WhatsApp settings, approved template state, recipient consent, optional invoice and the fenced message claim. It does not currently lock/revalidate the student phone or the student-to-primary-guardian relationship for non-finance messages. A changed phone, inactive student or changed primary guardian can therefore leave a queued message addressed to a stale contact even though consent exists for that old number.
+- **Proposed forward-only schema milestone (V53, not created):** add constrained nullable recipient owner metadata (`STUDENT` or `PRIMARY_GUARDIAN`, student ID, and optional parent/contact ID); use tenant-composite foreign keys where the existing schema supports them; keep all three fields null for explicitly configured `PAYLOAD_PATH` recipients. Extend queue request, claim RETURNING/record, idempotency comparison and final-send preflight consistently.
+- **Final-send behavior required:** lock the student and, for guardian mode, the exact current primary relationship and parent row in a deterministic order; revalidate student ACTIVE, current phone/parent identity and E.164 value against the decrypted recipient before provider send. On mismatch, cancel without provider call. Coordinate lock order with student/parent/enrollment update paths before implementation; do not assume row locks alone solve unreviewed reverse-order updates.
+- **Tests required:** student deactivation, student phone change, guardian phone change, primary guardian replacement/removal, wrong tenant IDs, duplicate idempotency with different owner metadata, concurrent contact change vs dispatch, and payload-path messages with no owner metadata.
+- **Homework event readiness:** PortalController.submitHomework has no transactional outbox publication. Do not create WhatsApp homework reminders from a synthetic or post-commit-only event. Define and insert a durable event in the same transaction as submission before wiring an automation trigger.
+- **Current gates unchanged:** worker remains default-disabled; finance DUE/OVERDUE queue guard remains fail-closed; no Meta credentials/approval/live delivery verified.
+
+### Next WhatsApp step
+
+Complete the student/parent schema and update lock-order review, then implement the V53 recipient-owner metadata and final-send revalidation as a separate, test-gated milestone. Do not enable sends or start homework reminders in the same change.
+## WhatsApp settings connection-check transaction boundary — 2026-12-02
+
+**Status: implementation committed; CI verification pending.**
+
+- The settings test-connection path previously held `tenant_whatsapp_settings FOR UPDATE` while calling Meta over HTTP (bounded 5-second connect and 10-second request timeouts). This could hold a tenant settings row lock for the entire network round trip and block configuration changes.
+- Removed the network call from the database transaction/row-lock scope. The service now reads a configuration snapshot, calls the provider without a held row lock, then performs a conditional status update matching tenant, phone/WABA IDs, Graph version, all encrypted credential ciphertexts, enabled flag, connection status and prior last_checked_at.
+- If configuration or enabled state changes while the provider call is in flight, the conditional update affects zero rows and the test returns a safe stale-configuration error instead of overwriting the newer settings or re-enabling a changed configuration.
+- Regression tests verify no `FOR UPDATE` on the initial settings read, conditional update predicates, successful mocked connection check and rejection of stale provider results.
+- Production commit `80f1ad454272e528e996564421c431b272c79b9f`; tests `119a1f7d363142c59048816d350adfabb7efcd94`.
+- CI #1137 (push) and #1136 (PR) are running; static checks have passed, API and frontend jobs are still running.
+- Tests use a mocked Meta provider. No live Meta credentials, WABA approval, connection verification or message send is claimed.
+### Connection-check lock-scope verification — CI #1139/#1138 (2026-12-02)
+
+- CI #1139 (push) and #1138 (PR) passed all three jobs: static, API Maven/PostgreSQL and frontend unit/build for production commit `80f1ad454272e528e996564421c431b272c79b9f` plus regression tests `119a1f7d363142c59048816d350adfabb7efcd94`.
+- The earlier #1137/#1136 runs on the production-only commit failed because the existing success-path unit test had not yet stubbed the conditional update's affected-row count. The test commit adds the success-path update result and stale-result regression; both subsequent workflows passed. No assertions were weakened.
+- The connection-check lock-scope hardening is verified at code/test/CI level. Meta provider behavior remains mocked; live connection/credentials/delivery are not verified.
+
+## M7b-6c — Recipient owner/contact linkage
+
+**Status: VERIFIED in CI #46809803760 (push) and #46809810016 (PR).**
+
+V53 persists tenant-safe recipient ownership for student and primary-guardian recipients. The automation engine records owner type and IDs at enqueue; idempotency includes those fields. Final dispatch revalidates the active student and current phone, or the current primary-guardian relationship and parent phone, under row locks held through the bounded provider request. Finance payload-path reminders derive the invoice student and can only target the current student or current primary guardian.
+
+Existing messages receive `LEGACY_UNVERIFIED` and are terminally suppressed rather than sent. The V53 migration aborts safely on cross-tenant student-parent relationships or duplicate primary guardians. Run the preflight SQL in `BUGFIX_AUDIT.md` before deployment. No records are deleted.
+
+Tests cover stale student phone, inactive student, changed guardian, changed guardian phone, contact update waiting during send, cross-tenant relationship rejection, queue owner metadata and fresh-schema V53 verification. PostgreSQL 17.12 CI and frontend checks passed.
+
+**Limitations:** no production migration or live Meta send was performed. Non-finance payload-path contacts remain explicitly unowned and rely on consent/policy checks. Worker remains default-disabled.
+
+**Next:** add guardian-link concurrency and WhatsApp owner-FK regression tests, then audit and implement transactional homework/exam-results source events.
+
+## M7b-6d — Guardian-link concurrency and owner-FK regressions (2026-12-02)
+
+**Status: committed; CI pending.**
+
+- Added a PostgreSQL concurrency test proving a primary-guardian replacement waits while the bounded provider request holds the current `student_parents` relationship row lock.
+- Added PostgreSQL tests proving V53 WhatsApp message owner composite FKs reject a student or parent reference belonging to another tenant.
+- Commit: `79d7d3b8c6b29110b1d95f9df25beaa11a50ae6e`.
+- CI #1156 push: static passed; API Maven/PostgreSQL and web jobs were in progress at the last check.
+- Current lock order for guardian sends is student `FOR SHARE`, current primary `student_parents` row `FOR SHARE`, then parent `FOR SHARE`. Any future guardian-link mutation service must be reviewed against this order and must not introduce reverse-order locking.
+- The current repository source tree has no dedicated parent/student-parent management controller/service; the concurrency test changes the relationship directly in PostgreSQL. A future relationship API requires its own permission and tenant-scope audit.
+
+## Homework and exam/results event source readiness (2026-12-02)
+
+**Status: BLOCKED — source events do not yet exist.**
+
+- Homework assignment create/update/grade and Portal homework submission currently do not publish a transactional domain event.
+- Exam result generation/publication currently does not publish a transactional domain event. The publication transaction already locks the exam, updates PUBLISHED result rows and marks the exam COMPLETED, so per-student result events can be inserted in the same transaction after those updates.
+- Reuse `DomainEventPublisher` and the existing outbox/Rabbit/AutomationExecutionService path. Do not create a second automation engine or emit events after commit.
+- Next: implement Homework assignment source events with bounded student fan-out and transactional rollback tests; then implement per-student `results.published` events in the Results publication transaction. Due-soon homework reminders require a separately designed durable scheduler.
+- No homework/exam WhatsApp automation is active or wired. The worker remains default-disabled and finance reminder guard remains fail-closed.
+
+### M7b-6d verification update — 2026-12-02
+
+- CI #1156 (push) and #1157 (PR) passed all three jobs for the initial guardian-link concurrency and owner-FK tests.
+- Follow-up commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` strengthens the concurrency assertion by polling PostgreSQL `pg_stat_activity` and `pg_blocking_pids` for the tagged relationship UPDATE instead of relying only on a short sleep. CI for this stronger assertion is pending.
+- Do not mark the hardened concurrency test verified until its new push and PR workflows pass.
+
+### M7b-6d final verification checkpoint — 2026-12-02
+
+- Hardened regression commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` passed push CI #1163, including PostgreSQL integration tests, static checks and frontend unit/build.
+- The relationship test uses `pg_stat_activity` and `pg_blocking_pids` to prove the guardian-link UPDATE is blocked by the final-send row lock.
+- PR CI #1164 completed successfully; static, API Maven/PostgreSQL and frontend unit/build jobs passed.
+- Documentation CI #1165–#1169 passed. The M7b-6d code change is push-verified; keep PR verification status separate.
+
+
+## M7b-7a — Homework assignment source event
+
+**Status: Verified in CI #1173/#1174 and #1175/#1176.**
+
+- `homework.assignment.assigned` is emitted per distinct ACTIVE enrolled student from the same transaction that creates the assignment.
+- Payload includes assignmentId, studentId, batchId and optional teacherId/dueAt; contact data is resolved later by the existing tenant-scoped WhatsApp recipient resolver.
+- Uses the existing transactional outbox and AutomationExecutionService. No duplicate engine or new migration.
+- PostgreSQL coverage verifies active-student fan-out, inactive-student exclusion and rollback of the assignment plus already-inserted outbox rows if fan-out publication fails.
+- Due-soon reminder scheduling is a separate, not-started milestone. Assignment update, grade and Portal submission events are not yet wired.
+- Finance reminder guard remains fail-closed; WhatsApp worker remains default-disabled; no live Meta delivery is claimed.
+
+### Next milestone — results.published source event
+Publish one minimal event per student in the same transaction that changes DRAFT results to PUBLISHED and marks the exam COMPLETED. Add rollback, duplicate-publication and tenant-isolation PostgreSQL tests before wiring result WhatsApp automations.
+
+
+### M7b-7a cooldown interaction correction (2026-12-02)
+
+A source-level integration review found that per-student assignment events would otherwise share the existing rule-global cooldown and suppress later students in the same batch. Added an internal `_automationCooldownKey=studentId` to these events and scoped cooldown checks to that key when present. Unscoped events retain global rule cooldown behavior. PostgreSQL tests cover concurrent different-student delivery and same-student in-flight suppression. CI verification pending.
+
+
+### M7b-7a final verification checkpoint (2026-12-02)
+
+- `homework.assignment.assigned` is emitted once per distinct ACTIVE enrolled student in the assignment creation transaction.
+- The internal per-student cooldown key prevents a non-zero rule cooldown from suppressing other students in the same assignment fan-out. Unscoped events preserve the original rule-global cooldown behavior.
+- Commit `c1f642bc7005bae6ddd0d1ab7a4ef39d226f0524`: push CI #1173 and PR CI #1174 passed.
+- Commit `ca78244409c1a476fe5f04466a52cdd06bc1e8bf`: push CI #1175 and PR CI #1176 passed.
+- Tests cover active-student fan-out, inactive-student exclusion, transactional rollback on outbox failure, concurrent different-student cooldown independence and same-student in-flight suppression.
+- This verifies the source event and mock/test automation path only. No rule activation, worker enablement, live Meta send or production migration.
+- Next: add `results.published` per-student events in the same transaction that publishes results and completes the exam; add rollback, duplicate and tenant-isolation tests before wiring result automations.
+
+
+## M7b-7b — Results publication source event
+
+**Status: Verified in push CI #1183 and PR CI #1184.**
+
+- `results.published` is emitted once per DRAFT result changed to PUBLISHED, after the exam is marked COMPLETED, inside the same transaction and while the existing exam row lock is held.
+- Payload is minimal (resultId, examId, studentId, publishedAt) and uses a per-student cooldown key; no grades or contact PII are included.
+- PostgreSQL tests cover commit, outbox failure rollback, duplicate publish suppression and event payload/tenant linkage.
+- Uses the existing transactional outbox and automation consumer; no new schema or queue.
+- Do not activate result WhatsApp automations until CI and mock-provider event-to-action verification pass. No live Meta delivery is claimed.
+
+
+### M7b-7b verification correction (2026-12-02)
+
+Initial CI #1179/#1180 failed at test compilation due to a missing Mockito `ArgumentCaptor` import in `ResultsAnalyticsControllerTest`. Added the import without changing production code or assertions. Await fresh API/PostgreSQL and frontend CI before marking this milestone verified.
+
+
+A follow-up compile check also identified the checked `NoSuchMethodException` from the reflection assertion. The test now declares `throws Exception`; production code is unchanged. Fresh CI required.
+
+
+### M7b-7b final verification (2026-12-02)
+
+- Test-only compile corrections were applied in commits `43f43b643c4a64d8133dc3023c753dc4e9a25876` and `86da84bd89fbab1fead0736f56482ca962e6cadf`; production code and assertions were not weakened.
+- Push CI #1183 and PR CI #1184 both passed static checks, API Maven/PostgreSQL tests, frontend unit tests and production build.
+- PostgreSQL tests verify atomic result/exam/outbox commit, rollback of result/exam status when outbox publication fails, and no duplicate events after exam completion.
+- No WhatsApp rule was activated; worker remains default-disabled. No live Meta send or production migration.
+
+
+## M7b-7c — Mock-provider event-to-automation integration
+
+**Status: Verified in push CI #1189 and PR CI #1190.**
+
+- New PostgreSQL integration test exercises actual homework assignment and results publication outbox events, then passes persisted event payloads/IDs to the existing AutomationExecutionService.
+- Uses a mocked WhatsApp queue boundary; verifies student/primary-guardian recipient resolution, variable mapping, event idempotency under simulated redelivery and successful automation runs.
+- No real Meta API call. Production worker remains default-disabled; finance reminder guard remains fail-closed.
+- Next: verify CI, then review durable due-soon homework scheduling and exam-results delivery policy separately.
+
+
+### M7b-7c final verification (2026-12-02)
+
+- Commit `09c9c66d7bd4d9c6ba409ed27d654f00eaabbd40` passed push CI #1189 and PR CI #1190: static, API/PostgreSQL, frontend unit and production-build jobs all succeeded.
+- Actual persisted homework/results outbox payloads were passed to the existing AutomationExecutionService with a mocked WhatsApp queue.
+- Verified recipient ownership mapping (primary guardian for homework, student for results), variable mapping, successful automation runs and duplicate event replay suppression.
+- No Meta network call or real message delivery. Worker remains default-disabled; finance reminder guard remains fail-closed.
+
+
+### Automation UI event examples
+
+The Automation Center trigger examples now include `homework.assignment.assigned` and `results.published`, and its student-ID path guidance lists homework/results alongside attendance/finance. This only exposes the already-verified event names; it does not create or activate any rule.
+
+
+## M7b-7d — Homework final-send lifecycle safety
+
+**Status: Blocked / next implementation milestone.**
+
+M7b-7a and M7b-7c verify the transactional source event and the event → AutomationExecutionService → mocked queue mapping. They do not yet make homework delivery activation-safe.
+
+The current WhatsApp message schema/claim omits assignment linkage, and the shared final-send transaction does not lock/revalidate an assignment. A queued homework message could therefore outlive an assignment deletion, due-date edit or batch move.
+
+Required before homework WhatsApp activation:
+- Forward-only V54: tenant-scoped assignmentId, assignmentBatchId and assignmentDueAt metadata with composite FKs/indexes.
+- Propagate metadata through EnqueueRequest, message idempotency, claim projection and final-send validation.
+- Lock/revalidate assignment and active student enrollment through the bounded provider request.
+- PostgreSQL races: delete-vs-send, due-date-change-vs-send, batch-move-vs-send; stale message must be cancelled with no provider call.
+
+Only after M7b-7d passes should the due-soon scheduler be implemented. Scheduler design must use tenant-local date/time, a unique per-tenant/assignment/student/reminder-date ledger, assignment revalidation and safe handling of DST/reschedule/cancellation.
+
+No homework WhatsApp rules should be activated; worker remains default-disabled.
+
+
+## M7b-7d — Homework final-send lifecycle safety
+
+**Status: VERIFIED — push CI #46835678484 and PR CI #46835687331 passed all jobs. Homework WhatsApp activation remains blocked pending enrollment/concurrency and scheduler milestones.**
+
+- V54 adds nullable assignment_id, assignment_batch_id and assignment_due_at to WhatsApp messages, composite tenant-safe FK to assignments, assignment-to-batch tenant integrity and an index.
+- Assignment deletion clears persisted assignment/batch IDs through the FK action; batch-key changes clear them through an BEFORE UPDATE trigger; due-at remains as a historical snapshot. A claimed message with the old snapshot is denied as stale.
+- Queue request, persistence, idempotency comparison and claim projection carry assignment linkage.
+- The Automation Engine accepts homework linkage only with a verified STUDENT or PRIMARY_GUARDIAN owner matching the event student; it rejects payload-path or invoice+homework combinations.
+- Shared final-send locks the assignment snapshot and ACTIVE batch before the queue row, then verifies the student remains ACTIVE and enrolled in that batch. Assignment update/delete/batch move and due-date changes serialize against the bounded provider request.
+- Worker maps stale assignment metadata and inactive enrollment to CANCELLED without provider send.
+- Regression coverage includes queue metadata/idempotency/validation, fresh V54 migration assertions, event-to-automation propagation, stale assignment suppression and PostgreSQL lock-wait tests for delete, due-date update and batch move.
+- No homework due-soon scheduler yet. No homework WhatsApp rule activated; worker remains default-disabled.
+- Next: complete push/PR CI, add enrollment deactivation/reassignment race coverage, then design the tenant-local due-soon reminder ledger and scheduler separately.
+
+
+V54 uses PostgreSQL-compatible ON DELETE SET NULL for assignment deletion and a tenant-scoped BEFORE UPDATE OF batch_id trigger for batch moves; the fresh migration test verifies the trigger. CI caught and corrected the unsupported ON UPDATE SET NULL syntax before any production migration.
+
+
+The batch-move invalidation trigger runs BEFORE UPDATE OF batch_id. PostgreSQL CI verified that this clears the optional message reference before the composite FK checks the new key; the FK remains immediate and non-deferrable.
+
+
+### M7b-7d verification result
+
+Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL, frontend unit and production-build jobs. The API run reports 29/29 final-send PostgreSQL tests, 13/13 queue unit tests, 1/1 event integration test and 1/1 fresh migration test passed. PostgreSQL CI led to the final BEFORE UPDATE trigger ordering and inactive-enrollment fixture corrections. V54 remains un-applied in production; no homework rule or worker was enabled.
+
+
+### M7b-7d — enrollment concurrency complete
+
+- Added stale enrollment reassignment suppression before send.
+- Added PostgreSQL concurrency tests proving enrollment deactivation and batch reassignment block behind the final-send enrollment row lock while the mocked provider request is active.
+- Push CI #46836038934 and PR CI #46836045197 passed all three jobs. Test evidence: 32 final-send PostgreSQL tests, 13 queue unit tests, 1 homework/results event integration test, 27 AutomationExecutionService tests and 1 fresh migration test passed.
+- M7b-7d verified. The next milestone is a tenant-local homework due-soon scheduler and idempotent reminder ledger; no scheduler or rule is enabled yet.
+
+
+## M7b-8 — Tenant-local homework due-soon scheduler and idempotency ledger
+
+**Status: Implemented; CI verification pending.**
+
+- V55 adds homework_reminder_events with a unique tenant/assignment/batch/student/offset/due-at snapshot key, composite tenant FKs to students and batches, offset validation and an operational index. Assignment identity remains a historical snapshot rather than an FK so assignment deletion cannot erase the reminder ledger.
+- HomeworkReminderEventService revalidates the current assignment and ACTIVE batch under FOR SHARE, then the ACTIVE student/enrollment under FOR SHARE; it inserts the ledger and homework.assignment.due_soon outbox event in one transaction. Duplicate ticks/redelivery are idempotent; outbox failure rolls back the ledger.
+- HomeworkDueSoonScheduler polls every five minutes, defaults to 24-hour lead time, uses each ACTIVE tenant's IANA timezone, sends only 09:00–20:00 local time, catches up delayed ticks only while dueAt remains future, skips invalid zones and processes a bounded 500 candidates per tenant/tick.
+- Requires both HOMEWORK_REMINDERS_ENABLED=true and WHATSAPP_DISPATCH_ENABLED=true; both default false. It only emits when an active rule contains SEND_WHATSAPP_TEMPLATE. No automation rule is created or activated.
+- Assignment due-at is a tenant-local wall-clock TIMESTAMP; DST spring-gap times that are already past are skipped, and repeated fall-back ticks are deduplicated by the ledger.
+- Tests: scheduler gate/window/timezone/delayed-tick/DST/invalid-offset; PostgreSQL ledger idempotency, assignment snapshot invalidation, inactive enrollment, minimal payload, and outbox-failure rollback/retry; fresh migration V55 assertions.
+- **CI pending:** do not mark this milestone verified until push and PR workflows pass all static, API/PostgreSQL and frontend jobs.
+- Production V55 migration, live Meta credentials/WABA/template approval/delivery, worker enablement and controlled recipient tests remain outstanding.
+
+
+
+### M7b-8 safety correction — submission/deadline revalidation
+
+- The first push workflow (#46837876234) passed static and frontend jobs but failed one API unit test because its DST-gap instant was 03:00 local, outside the configured 09:00–20:00 send window. The test now runs at 09:00 after the gap and verifies the local wall-clock query bounds.
+- Candidate selection and the transactional event service now suppress students with SUBMITTED/GRADED/LATE homework submissions; PENDING remains eligible.
+- The shared final-send boundary locks and revalidates assignment_submissions after owner/enrollment locks. Completed submissions are denied before rate reservation/provider send. A PostgreSQL test proves a new submission waits behind an in-flight provider request because both paths lock the assignment first.
+- Final-send also suppresses due-soon messages after the assignment's dueAt in the tenant IANA timezone. Null dueAt remains valid for assignment-created notifications.
+- New PostgreSQL regressions cover submission-before-send, submission insert vs provider request, and past-due final-send suppression. Fresh push/PR CI required before verification.
+
+
+### M7b-8 — CI verification and safe rollout checkpoint
+
+- V55 and the homework due-soon scheduler/event ledger passed push CI #46838892957 and PR CI #46838902665 (static, API/PostgreSQL, frontend all passed).
+- Earlier #468378 failure was a DST test fixture outside the 09:00–20:00 send window; #468387 failure was a missing mock preparation result in a new final-send regression. Both test-only issues were corrected; the subsequent push/PR runs passed.
+- Final-send now revalidates tenant-local dueAt and locks assignment_submissions after student/enrollment. SUBMITTED/GRADED/LATE are suppressed; PENDING remains eligible. A PostgreSQL race test verifies a new submission waits behind an in-flight provider request.
+- Automation Center examples now include homework.assignment.due_soon and student_name/due_at mappings. PR CI #46839035496 passed; the corresponding push API job #46839027125 was still running at the last check.
+- Pilot runbook added. Both HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta connection, approved template or delivery is claimed.
+
+
+
+## Template management — missing-provider-template fail-closed correction
+
+- Template controller remains tenant-scoped and requires whatsapp.templates.manage. Registration remains PENDING_SYNC; variable mapping is constrained to provider component slots; final-send still requires provider APPROVED.
+- Confirmed Meta listTemplates follows pagination and only returns success after all pages complete. Failed provider sync leaves local template state unchanged.
+- Fixed a concrete stale-approval defect: after a successful complete provider sync, previously APPROVED local templates not present as valid provider templates are now PAUSED with a check timestamp/reason. New local PENDING_SYNC templates remain pending. Invalid returned component metadata also causes a prior approval to be paused.
+- Added unit tests for missing approved templates and invalid provider components. CI pending. No live Meta sync or approval is claimed.
+
+
+
+### Template sync tenant lifecycle
+
+- Template sync now joins the tenant row and requires status ACTIVE before decrypting the tenant access token or calling Meta. Suspended/missing tenants cannot initiate external template sync.
+- Added regression coverage for the missing/inactive tenant path. CI pending.
+
+
+
+### WhatsApp connection-check tenant lifecycle
+
+- Safe test connection now requires an ACTIVE tenant before decrypting credentials/calling Meta and rechecks tenant status in the conditional result update. A tenant suspended during the external call cannot have connection state overwritten.
+- Regression coverage added for inactive/missing tenant; CI pending.
+
+
+
+## WhatsApp template-sync snapshot finalization
+
+**Status: Implemented; fresh push/PR CI pending.**
+
+- The initial tenant guard blocks missing/suspended tenants before credential decryption and Meta requests. A further race remained: tenant suspension or WABA/token/settings changes could occur while the provider request was in flight, allowing a stale successful response to update local template approval state.
+- Template sync now captures WABA ID, Graph API version, encrypted access-token snapshot, enabled state and connection status before calling Meta. The provider request stays outside a database transaction.
+- A separate transactional apply step locks tenant -> WhatsApp settings -> template rows, requires the tenant to remain ACTIVE and the exact configuration snapshot to remain enabled/CONNECTED, then applies the complete provider result. Stale results are discarded without changing local templates.
+- Tests: unit regressions for inactive tenant and changed settings; PostgreSQL 17 tests for suspension-after-request, changed WABA/settings, and successful unchanged snapshot.
+- Prior active-tenant guard passed CI #46840642906 (all static, API/PostgreSQL and frontend jobs). New snapshot-finalization code is **not verified until fresh push and PR workflows pass**.
+- No live Meta sync or production migration is claimed.
+
+
+## WhatsApp provider template component validation
+
+**Status: Implemented; fresh push/PR CI pending.**
+
+- Meta list parsing previously converted missing/non-array `components` to an empty array, and local validation accepted empty arrays without checking that the provider-reported variable count matched the supported parsed slots. This could leave an incomplete provider response locally marked APPROVED.
+- Provider parsing now requires a non-empty component array and exactly one non-blank BODY text component. Local sync validation independently verifies component JSON and requires parsed supported slot count to equal the provider-reported variable count.
+- Invalid/empty components and slot-count mismatches are skipped. Previously APPROVED local templates absent from the valid complete result are PAUSED; provider request/pagination failures remain non-mutating.
+- Tests: missing/empty component response from Meta, empty provider component metadata, mismatched variable count, and valid multi-page templates with BODY metadata.
+- Template-sync snapshot finalization passed PR CI #46842883899 (static, API/PostgreSQL and web all passed) after a test-only missing import correction. This component-validation change is not verified until fresh CI passes.
+- No live Meta sync or template approval is claimed.
+
+
+## Meta Graph API egress restriction
+
+**Status: Implemented; fresh CI pending.**
+
+- The Meta Cloud API client previously accepted any HTTPS base URL while sending decrypted bearer tokens in Authorization headers. This allowed a misconfigured or malicious base URL to direct credentials to a non-Meta host or internal HTTPS endpoint.
+- The client now permits only the official `https://graph.facebook.com` host, with no user-info, custom port, path prefix, query or fragment. Connection-check and template-list calls validate identifiers, non-blank tokens and supported Graph API versions before HTTP.
+- Tests reject attacker domains, suffix lookalikes, loopback, custom ports, path/query overrides and malformed request inputs without invoking HttpClient.
+- Provider component validation and template-sync snapshot finalization passed PR CI #46843607497 (all three jobs). This egress restriction is not verified until fresh CI passes.
+- No live Meta request or credential was used.
+
+
+## Template/provider security milestone — verified
+
+**Status: Verified in PR CI #1251, #1265 and #1268.**
+
+- Template sync captures WABA ID, Graph API version, encrypted token snapshot, enabled state and connection status before provider I/O; the transactional apply step locks tenant -> settings -> templates and discards stale results after suspension/configuration changes.
+- Meta template parsing requires a non-empty components array with exactly one non-blank BODY text component. Local validation independently verifies component JSON and exact supported variable-slot count; invalid metadata is skipped and previously approved missing/invalid templates are PAUSED.
+- Meta Graph API egress is restricted to `https://graph.facebook.com` with no alternate host, user-info, custom port, path prefix, query or fragment. Phone/WABA identifiers, bearer token presence and Graph API version are checked before HTTP requests.
+- PR CI #1251 (run ID 46842883899), #1265 (run ID 46843607497) and #1268 (run ID 46843893357) passed static, API Maven/PostgreSQL and frontend unit/build jobs.
+- Earlier test-only failures were corrected: #1249 missing ArgumentCaptor import -> commit `8825504ecfb34c5b6ebae1ab375b8bd7bd552b39`; #1263 over-escaped JSON fixtures -> commit `5a8419af29ed3f919ef968bb4f7b7058d887e1fc`. No assertions were weakened.
+- No live Meta credentials, approved production template, production migration or delivery is claimed.
+
+## Next milestone — webhook foundation
+
+**Status: Not started.**
+
+- Add tenant-scoped GET verification using the tenant's configured webhook verification token.
+- Add POST signature validation with the configured Meta app secret and constant-time HMAC-SHA256 comparison.
+- Add bounded request-body parsing, tenant mapping, webhook event deduplication and replay-safe processing.
+- Normalize SENT/DELIVERED/READ/FAILED status updates with monotonic transition rules and tenant-safe provider-message lookup.
+- Add forward-only webhook-event schema, indexes, retention policy and PostgreSQL signature/dedup/status tests.
+- Keep inbound conversation matching and staff inbox Phase 2 until outbound delivery status foundations are stable.
+
+
+## M7b-10 — tenant-scoped webhook verification and delivery status
+
+**Status: Verified in push CI #1285 and PR CI #1286.**
+
+### Implemented
+
+- GET and POST callback route: /api/v1/whatsapp/webhook/{tenantId}. This route is public at the Spring Security layer but is protected by tenant-scoped Meta verification and signature validation.
+- GET verification checks hub.mode=subscribe and the tenant's encrypted webhook verification token using constant-time comparison. The response is the exact hub.challenge as text/plain.
+- POST validates X-Hub-Signature-256 using HMAC-SHA256 over the original raw bytes and the tenant's decrypted Meta app secret. Invalid signatures are rejected before JSON parsing.
+- Request bodies are bounded to 256 KiB in the controller and service.
+- The tenant must be ACTIVE. The tenant and WhatsApp settings rows are held with shared locks while the callback is mapped and processed. WABA ID and phone_number_id must match the tenant's configured values.
+- The callback still accepts delivery receipts when outbound sending is disabled; this does not enable new dispatch.
+- V56 adds provider_delivery_status and provider_delivery_status_at to whatsapp_messages and creates whatsapp_webhook_events with tenant-scoped event-key uniqueness, payload digest, recipient fingerprint, provider error code, bounded pending attempts and processing audit state.
+- The event table does not cascade-delete with a tenant. Raw payloads, recipient numbers and inbound text are not stored.
+- SENT, DELIVERED, READ and FAILED statuses are applied monotonically. READ and FAILED are terminal; stale or regressive events are retained as IGNORED.
+- Duplicate callbacks are deduplicated. A callback that races the outbound transaction before provider_message_id commits is retained as RECEIVED and causes HTTP 503 with Retry-After 30 so Meta retries it. After ten unmatched attempts it is retained as IGNORED for review.
+- WhatsApp message history now shows provider delivery state and its timestamp.
+
+### Tests and CI
+
+- Signature verifier: 3 unit tests.
+- PostgreSQL webhook integration: 6 tests for verification token, invalid signature, tenant/WABA/phone mapping, recipient mismatch, duplicate delivery, pending retry, status progression and out-of-order events.
+- Controller: 4 tests for challenge response, request-size bound, retry response and successful acknowledgement.
+- Full API suite: 410 tests passed, zero failures/errors/skips.
+- Push CI #1285: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46855134588
+- PR CI #1286: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46855144866
+- Both workflows passed static, API Maven/PostgreSQL and web unit/build jobs.
+
+### Tenant setup and operational notes
+
+For a tenant-owned Meta app, configure its callback URL as:
+
+https://<api-host>/api/v1/whatsapp/webhook/<tenant-uuid>
+
+Use that tenant's configured Meta app secret and webhook verification token. In Meta Webhooks, subscribe the WhatsApp Business Account to the messages field. The endpoint checks both the WABA ID and phone-number ID on every signed callback. Configure HTTPS, preserve X-Hub-Signature-256 at the reverse proxy, enforce a request-size limit there too, and redact hub.verify_token from access logs.
+
+This callback path is per tenant because the current settings model stores app secrets and verification tokens per tenant. It does not claim support for one shared Meta app/callback with different tenant secrets.
+
+### Not yet implemented / blocked
+
+- Inbound message handling and STOP/UNSUBSCRIBE consent revocation are not implemented. The current endpoint acknowledges inbound-message payloads without storing or processing them. Production sending must remain disabled until inbound opt-out is implemented and tested.
+- Template status-update webhook fields are not processed yet.
+- No automatic webhook-event retention/purge job is present. No destructive purge migration was added.
+- V56 is verified on fresh CI PostgreSQL only; it has not been applied to production.
+- No live Meta webhook registration, app approval, credentials, approved live template or delivery is claimed.
+- WhatsApp worker remains default-disabled; finance reminder queue remains fail-closed.
+
+### Next milestone — M7b-11
+
+Implement inbound STOP/UNSUBSCRIBE consent revocation first, with no raw message-body persistence, tenant-scoped sender fingerprint matching, webhook deduplication and PostgreSQL race tests against dispatch. Template status-update webhook handling follows as a separate milestone.## Milestones
 
 | Milestone | Status | Exit criteria |
 |---|---|---|
-| M0 architecture discovery / integration mapping | **Verified source mapping; no provider implementation** | Existing event/outbox/automation contracts documented |
-| M1 tenant WhatsApp settings + Meta provider foundation | **Verified in CI #572/#574; live Meta verification external** | Tenant-scoped config, credential encryption, connection validation, restricted access, mock tests; no secret exposed |
-| M2 outbound queue/dispatch | **In progress (gated worker verified in CI #775; message history/cancellation and queue action integration implemented, CI pending; live operational enablement remains gated)** | Persisted message state, bounded retries/backoff, idempotency, cancellation/disable checks, failure/dead-letter and rate limit handling |
-| M3 templates + consent | **M3a–M3c verified; M3d mapping persistence implemented, local helper tests 4/4, API/web CI pending** | Tenant templates, provider sync, component-aware variable mapping/preview, consent/revocation and dispatch-time revalidation |
-| M4 webhook processing | **Not started** | Verify token/signature, tenant mapping, event dedupe/replay protection, delivery/read/failure states and audit log |
-| M5 automation action | **In progress (SEND_WHATSAPP_TEMPLATE queue action, payload mapping and UI builder implemented; fresh CI pending; source-event recipient enrichment/wiring not verified)** | Integrate the queue action with the existing run/action ledger, idempotency and dispatch-time revalidation without synchronous provider sending |
-| M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts and payment confirmation wiring; live dispatch revalidation remains required |
-| M7 finance due/overdue reminder producer | **Verified by CI #804** | Tenant-local scheduler, offsets, idempotent outbox events, active-rule gating and migration tests |
-| M7b finance preflight + shared final-send boundary | **M7b-3 preflight CI #837; M7b-5/6a/6b verified in CI #925–#979; guard remains fail-closed and worker default-disabled** | Preserve payment/consent/tenant/settings/template/claim synchronization; add recipient-linkage and payment-confirmation contracts before enablement |
-| M8 other automations | **In progress (Faculty/Timetable source audit completed; Homework whole-module audit committed; no homework outbox event source yet)** | Add/verify transactional source events before homework reminders; continue exams/results, communication and support event-contract audits |
-| Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
+| M0 architecture discovery / integration mapping | **Verified** | Existing outbox, event, automation and tenant contracts documented |
+| M1 tenant settings + Meta provider foundation | **Code and mock CI verified; live Meta blocked externally** | Tenant-scoped config, credential encryption, validation, restricted access and mock connection tests |
+| M2 outbound queue/dispatch | **Implemented and CI-verified; operationally disabled** | Durable queue, idempotency, claim fencing, bounded retry, rate limit, cancellation, dead-letter and final-send checks |
+| M3 templates + consent | **Core template/consent paths verified; inbound opt-out pending** | Approved template/component/variable validation, explicit opt-in/revocation and dispatch-time consent |
+| M4 webhook processing | **Delivery-status webhook verified in CI #1285/#1286; inbound/template-status events pending** | Signature verification, tenant mapping, dedupe, replay handling and delivery/read/failure status |
+| M5 automation action | **SEND_WHATSAPP_TEMPLATE verified with mocked queue** | Existing Automation Engine action ledger, cooldown, idempotency and async queue integration |
+| M6 attendance/finance automation | **Source-event mapping partial; payment-confirmation linkage pending** | Attendance absent/late/session-close and payment confirmation with live balance/receipt preflight |
+| M7 finance due/overdue producer | **Producer verified; queue guard fail-closed** | Tenant-local scheduler, offsets, idempotent outbox and active-rule gating |
+| M7b shared final-send boundary | **Verified, including recipient ownership and homework lifecycle** | Tenant/settings/template/consent/invoice/claim/owner/assignment/enrollment/submission synchronization |
+| M7b-7 homework/results source events | **Verified with PostgreSQL and mocked queue** | Transactional assignment/results events, per-student cooldown and event dedupe |
+| M7b-8 homework due-soon scheduler | **Implemented and CI-verified behind default-false gates** | Tenant-local send window, durable reminder ledger, enrollment/submission checks and outbox rollback |
+| M7b-10 delivery-status webhooks | **Verified in CI #1285/#1286** | V56 event audit, HMAC, tenant mapping, bounded retry, monotonic status transitions and UI status display |
+| M7b-11 inbound STOP/UNSUBSCRIBE | **Not started** | Sender mapping, deduplication, no raw-body storage and opt-out/final-send race tests |
+| M8 other automations | **Partially mapped** | Admissions/CRM, timetable, staff, homework/exams/support beyond verified source events |
+| Phase 2 inbox/analytics | **Not started** | Inbound matching, staff assignment/reply, reporting and usage/cost controls after outbound foundation is stable |
 
 ## Security / privacy requirements
 
