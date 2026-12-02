@@ -2991,3 +2991,57 @@ Official Meta references:
 6. Keep account_update, account_alerts and phone_number_quality_update for a separate V61 account/phone operational-state milestone after V60 passes.
 
 No V60 migration or live Meta callback has been applied in this audit run. M7b-20 remains in progress until implementation and push/PR CI pass.
+
+
+## M7b-20 — Meta template quality/category signals — IMPLEMENTED; VERIFICATION PENDING
+
+Implementation commits on `audit/continuous-bugfix-loop-2026-11`:
+- `15800b6f` — V60, tenant webhook processor, shared WABA routing, template metadata API/UI and PostgreSQL regression suite.
+- `0c3d6143` — reject stale category snapshots and preserve a pending category until provider data confirms the change.
+- `d804535b` — stale provider snapshot regression.
+- `e7f3d905` — scheduled-category regression for a newer snapshot that still reports the old active category.
+- `8caca9ba` — fresh migration test expects V60 and asserts new schema objects.
+
+### Coverage
+
+- V60 adds template quality score and event watermark, pending category/scheduled timestamp, category webhook watermark, and provider category-sync timestamp.
+- Adds `whatsapp_template_signal_webhook_events` with tenant/event uniqueness, provider-template/timestamp/type uniqueness, normalized enum checks, processing-state constraints and indexes. No raw callback body, recipient, rejection prose or alert description is stored.
+- Tenant webhook processor validates Meta `message_template_quality_update` and both `template_category_update` forms. Quality score is metadata only; it does not imply approval or phone throughput.
+- Impending category change stores a pending category without changing the active category. Completed category change applies only when timestamp and previous/current category preconditions pass.
+- Duplicate callbacks are idempotent; conflicting reuse of a provider template/timestamp/type returns HTTP 409; stale callbacks are recorded as ignored.
+- Shared WABA router authenticates the raw-body HMAC first and fans out quality/category events only to tenant settings matching the uniquely verified Meta App Secret.
+- Graph API template sync now compares `last_updated_time` against category event/sync watermarks. Older snapshots cannot replace newer category state; a newer snapshot that still reports the current category does not prematurely apply a scheduled category change.
+- Template list API exposes quality/pending-category metadata; template manager displays both separately from provider approval status.
+
+### Regression coverage added
+
+`WhatsAppTemplateSignalWebhookPostgresTest` includes:
+1. Quality update, exact duplicate and stale event.
+2. Unknown quality score rejected without ledger insert.
+3. Impending category remains pending until completed event.
+4. Stale category callback cannot restore an older pending category.
+5. Shared WABA quality signal reaches only tenants using the verified Meta App Secret.
+6. Provider sync ordering: older snapshot ignored, still-current category retains pending state, completed provider snapshot applies category, stale sync cannot revert it.
+
+`PhaseOnePostgresMigrationTest` now expects V60 and checks the signal ledger, quality/pending-category columns and unique provider event constraint.
+
+### Verification state
+
+- Source-level delimiter checks passed for the three changed production Java files.
+- Signal insert SQL placeholder count: 12 placeholders / 12 arguments.
+- V60 filename/version and required schema objects checked.
+- Full Maven/PostgreSQL, Playwright and production build have **not** been verified for this commit.
+- Latest successful CI still belongs to the previous code/doc checkpoint (push #1502/#1505 and PR #1503/#1506, runs 46916028799, 46917669947 and 46917680569); no Actions run is currently associated with head `8caca9ba`. Do not treat those earlier runs as verification of V60.
+- The current tool session cannot dispatch a new workflow run; a normal repository push/Actions run is required before marking M7b-20 VERIFIED.
+
+Official Meta contracts reviewed 2026-12-02:
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/message_template_quality_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/template_category_update
+
+No V60 production migration, live Meta callback, credential change, worker activation or message delivery has occurred.
+
+### Next
+
+1. Obtain a full push and PR CI run for head `8caca9ba`; fix any failures before marking verified.
+2. Verify the migration on a fresh CI PostgreSQL database and the six new PostgreSQL regression scenarios.
+3. Continue M7b-21 for phone-number throughput and WABA account lifecycle signals only after M7b-20 passes.
