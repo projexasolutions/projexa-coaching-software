@@ -360,22 +360,29 @@ class WhatsAppWebhookPostgresTest {
         Fixture f = fixture();
         UUID tenant = tenant(f.db());
         long timestamp = Instant.now().minusSeconds(1).getEpochSecond();
-        StringBuilder json = new StringBuilder(
-            "{\\"object\\":\\"whatsapp_business_account\\",\\"entry\\":[{\\"id\\":\\"987654321\\",\\"changes\\":[");
+        ObjectMapper mapper = new ObjectMapper();
+        var root = mapper.createObjectNode();
+        root.put("object", "whatsapp_business_account");
+        var entries = root.putArray("entry");
+        var entry = entries.addObject();
+        entry.put("id", "987654321");
+        var changes = entry.putArray("changes");
         for (int change = 0; change < 6; change++) {
-            if (change > 0) json.append(',');
-            json.append("{\\"field\\":\\"messages\\",\\"value\\":{\\"metadata\\":{\\"phone_number_id\\":\\"123456789\\"},\\"messages\\":[");
+            var changeNode = changes.addObject();
+            changeNode.put("field", "messages");
+            var value = changeNode.putObject("value");
+            value.putObject("metadata").put("phone_number_id", "123456789");
+            var messages = value.putArray("messages");
             for (int message = 0; message < 100; message++) {
-                if (message > 0) json.append(',');
-                json.append("{\\"from\\":\\"919876543210\\",\\"id\\":\\"wamid.batch.")
-                    .append(change).append('.').append(message)
-                    .append("\\\",\\"timestamp\\":\\"").append(timestamp)
-                    .append("\\\",\\"type\\":\\"text\\",\\"text\\":{\\"body\\":\\"STOP\\"}}");
+                var inbound = messages.addObject();
+                inbound.put("from", "919876543210");
+                inbound.put("id", "wamid.batch." + change + "." + message);
+                inbound.put("timestamp", Long.toString(timestamp));
+                inbound.put("type", "text");
+                inbound.putObject("text").put("body", "STOP");
             }
-            json.append("]}}");
         }
-        json.append("]}]}");
-        byte[] body = json.toString().getBytes(StandardCharsets.UTF_8);
+        byte[] body = mapper.writeValueAsBytes(root);
         assertTrue(body.length < 256 * 1024, "The test payload must remain within the request-body limit.");
 
         try {
