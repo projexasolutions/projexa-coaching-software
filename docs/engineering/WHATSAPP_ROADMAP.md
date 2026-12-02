@@ -1251,3 +1251,14 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - Tests: missing/empty component response from Meta, empty provider component metadata, mismatched variable count, and valid multi-page templates with BODY metadata.
 - Template-sync snapshot finalization passed PR CI #46842883899 (static, API/PostgreSQL and web all passed) after a test-only missing import correction. This component-validation change is not verified until fresh CI passes.
 - No live Meta sync or template approval is claimed.
+
+
+## Meta Graph API egress restriction
+
+**Status: Implemented; fresh CI pending.**
+
+- The Meta Cloud API client previously accepted any HTTPS base URL while sending decrypted bearer tokens in Authorization headers. This allowed a misconfigured or malicious base URL to direct credentials to a non-Meta host or internal HTTPS endpoint.
+- The client now permits only the official `https://graph.facebook.com` host, with no user-info, custom port, path prefix, query or fragment. Connection-check and template-list calls validate identifiers, non-blank tokens and supported Graph API versions before HTTP.
+- Tests reject attacker domains, suffix lookalikes, loopback, custom ports, path/query overrides and malformed request inputs without invoking HttpClient.
+- Provider component validation and template-sync snapshot finalization passed PR CI #46843607497 (all three jobs). This egress restriction is not verified until fresh CI passes.
+- No live Meta request or credential was used.
