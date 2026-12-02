@@ -155,15 +155,15 @@ public class WhatsAppDispatchWorker {
         } catch (FinanceInvoiceReminderFinalSendService.InvoiceLockTimeoutException lockTimeout) {
             boolean deferred = claims.deferFinalSendLockContention(claim.id(), claim.tenantId(),
                     claim.claimToken(), Instant.now().plusSeconds(15));
-            if (!deferred) log.warn("Finance invoice lock deferral was not fenced for message {}", claim.id());
+            if (!deferred) log.warn("WhatsApp final-send lock deferral was not fenced for message {}", claim.id());
             return deferred;
         } catch (RuntimeException boundaryFailure) {
             // The provider may have accepted before a transaction/connection failure surfaced.
             return persist(claim, "DEAD_LETTER", null, null,
-                    "FINANCE_FINAL_SEND_BOUNDARY_FAILURE_REQUIRES_REVIEW");
+                    "FINAL_SEND_BOUNDARY_FAILURE_REQUIRES_REVIEW");
         }
         if (result == null) {
-            return persist(claim, "DEAD_LETTER", null, null, "FINANCE_FINAL_SEND_RESULT_INVALID");
+            return persist(claim, "DEAD_LETTER", null, null, "FINAL_SEND_RESULT_INVALID");
         }
         return switch (result.outcome()) {
             case CLAIM_LOST -> false;
