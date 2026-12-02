@@ -38,7 +38,7 @@ class SettingsControllerTest {
         assertFalse(result.containsKey("settings"));
         Map<?,?> restriction = (Map<?,?>) result.get("feeAttendanceRestriction");
         assertEquals(Boolean.FALSE, restriction.get("enabled"));
-        verify(db).queryForObject(contains("settings::text"), eq(String.class), any(Object[].class));
+        org.mockito.ArgumentCaptor<Object[]> getArgs = org.mockito.ArgumentCaptor.forClass(Object[].class);\n        verify(db).queryForObject(contains("settings::text"), eq(String.class), getArgs.capture());\n        assertEquals(TENANT, getArgs.getValue()[0]);
     }
 
     @Test void missingSettingsRowReturnsAnEmptyObject() {
