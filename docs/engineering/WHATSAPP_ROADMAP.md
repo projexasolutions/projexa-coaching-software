@@ -3194,3 +3194,19 @@ V62 implementation sequence:
 Tests required before verification: disable/reinstate monotonicity; duplicate and conflicting replay; account deletion/offboarding; messaging restriction blocks proactive sends; calling-only restriction does not block messaging; utility-only restriction blocks only incompatible template category; violation/alert warning does not itself block; phone/business entity mapping; wrong tenant and ambiguous ownership; provider failure does not roll back domain operations.
 
 Current evidence: source inspection only; no V62 migration/code/test/CI has been created or claimed. Keep WhatsApp worker default-disabled and finance DUE/OVERDUE fail-closed until account-state final-send checks are implemented and verified.
+
+
+## M7b-21b — account webhook contract re-audit (2026-12-03)
+
+**Status: contract audit complete; V62 implementation not started.**
+
+- Reverified current code head `286738abd778318896bd08f109e0cce807f37eaf`: push CI #1571 and PR CI #1572 both passed all four jobs. API 472/472, frontend unit 38/38, Playwright 23/23, backend-authenticated browser 1/1, TypeScript/Vite build passed.
+- The current processors ignore `account_update` and `account_alerts`; the final-send policy has no provider account restriction state.
+- Meta account_update reference: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
+- Meta account_alerts reference: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_alerts
+- Contract inventory and semantics are recorded in `BUGFIX_AUDIT.md`. In particular, restrictions are capability/scope-specific; calling-only, add-phone, customer-initiated and utility-template-creation restrictions must not be converted into a blanket proactive-template ban.
+- Partner events require explicit App ID + partner-business ownership mapping. For PARTNER_ADDED/PARTNER_REMOVED, `waba_info.waba_id` identifies the customer Messaging account while the outer entry can identify the partner-side account. Do not route by entry.id alone.
+- Account alerts with BUSINESS or CURRENT_STATUS_ID entities remain unmapped until the corresponding verified ownership identifiers exist. PHONE_NUMBER alerts may be routed only through the provider-verified phone-number mapping. Free-text alert descriptions and restriction remediation text are excluded from persistence.
+- V62 will first implement authenticated/mappable WABA account events, a normalized scoped restriction ledger, monotonic event processing, and final-send checks for only applicable proactive-messaging restrictions. REINSTATE will never auto-enable the local worker. Partner routing and ambiguous alert entities remain blocked pending verified mappings.
+
+No V62 migration or account-event code was added in this run. No production migration, live Meta callback/delivery, secret change or worker activation is claimed.
