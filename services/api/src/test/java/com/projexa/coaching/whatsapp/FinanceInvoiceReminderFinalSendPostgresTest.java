@@ -68,8 +68,8 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
     private UUID student(JdbcTemplate db,UUID tenant) {
         String suffix=UUID.randomUUID().toString().replace("-","");
         return db.queryForObject("""
-            insert into students(tenant_id,admission_number,first_name,status)
-            values(?,?,?,'ACTIVE') returning id
+            insert into students(tenant_id,admission_number,first_name,phone,status)
+            values(?,?,?,'+919876543210','ACTIVE') returning id
             """,UUID.class,tenant,"final-"+suffix,"Final Send Student");
     }
 
@@ -90,13 +90,15 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         db.update("""
             insert into whatsapp_messages(id,tenant_id,recipient_e164,recipient_hash,recipient_ciphertext,
                 template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,
-                status,attempt_count,claimed_at,claim_token,invoice_id,reminder_kind,reminder_date,days_overdue)
-            values(?,?,null,?,?, 'fee_reminder','en',?,?,?,'PROCESSING',1,now(),?,?,'DUE',current_date,0)
+                status,attempt_count,claimed_at,claim_token,invoice_id,reminder_kind,reminder_date,days_overdue,
+                recipient_owner_type)
+            values(?,?,null,?,?, 'fee_reminder','en',?,?,?,'PROCESSING',1,now(),?,?,'DUE',current_date,0,'PAYLOAD_PATH')
             """,id,tenant,cipher.fingerprint(tenant,recipient),cipher.encrypt(tenant,recipient),
             cipher.encrypt(tenant,parameters),digest,"final-send-"+UUID.randomUUID(),token,invoice);
         return new WhatsAppMessageClaimService.ClaimedMessage(id,tenant,null,
             cipher.fingerprint(tenant,recipient),cipher.encrypt(tenant,recipient),"fee_reminder","en",
-            cipher.encrypt(tenant,parameters),digest,1,token,invoice,"DUE",LocalDate.now(),0);
+            cipher.encrypt(tenant,parameters),digest,1,token,invoice,"DUE",LocalDate.now(),0,
+            "PAYLOAD_PATH",null,null);
     }
 
     private WhatsAppMessageClaimService.ClaimedMessage messageWithoutInvoice(
@@ -111,12 +113,46 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         db.update("""
             insert into whatsapp_messages(id,tenant_id,recipient_e164,recipient_hash,recipient_ciphertext,
                 template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,
-                status,attempt_count,claimed_at,claim_token)
-            values(?,?,null,?,?, 'fee_reminder','en',?,?,?,'PROCESSING',1,now(),?)
+                status,attempt_count,claimed_at,claim_token,recipient_owner_type)
+            values(?,?,null,?,?, 'fee_reminder','en',?,?,?,'PROCESSING',1,now(),?,'PAYLOAD_PATH')
             """,id,tenant,recipientHash,recipientCipher,parametersCipher,digest,
             "generic-final-send-"+UUID.randomUUID(),token);
         return new WhatsAppMessageClaimService.ClaimedMessage(id,tenant,null,recipientHash,recipientCipher,
-            "fee_reminder","en",parametersCipher,digest,1,token,null,null,null,null);
+            "fee_reminder","en",parametersCipher,digest,1,token,null,null,null,null,"PAYLOAD_PATH",null,null);
+    }
+
+    private UUID parent(JdbcTemplate db,UUID tenant,String phone) {
+        String suffix=UUID.randomUUID().toString().replace("-","");
+        return db.queryForObject("""
+            insert into parents(tenant_id,first_name,phone)
+            values(?,?,?) returning id
+            """,UUID.class,tenant,"Guardian "+suffix,phone);
+    }
+
+    private void linkPrimaryGuardian(JdbcTemplate db,UUID tenant,UUID student,UUID parent) {
+        db.update("""
+            insert into student_parents(tenant_id,student_id,parent_id,relation,is_primary)
+            values(?,?,?,'PARENT',true)
+            """,tenant,student,parent);
+    }
+
+    private WhatsAppMessageClaimService.ClaimedMessage messageWithOwner(
+            JdbcTemplate db,UUID tenant,String ownerType,UUID student,UUID parent) throws Exception {
+        UUID id=UUID.randomUUID(),token=UUID.randomUUID();
+        String recipient="+919876543210",parameters="{}";
+        String digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+            .digest(parameters.getBytes(StandardCharsets.UTF_8)));
+        String recipientHash=cipher.fingerprint(tenant,recipient),recipientCipher=cipher.encrypt(tenant,recipient);
+        String parametersCipher=cipher.encrypt(tenant,parameters);
+        db.update("""
+            insert into whatsapp_messages(id,tenant_id,recipient_e164,recipient_hash,recipient_ciphertext,
+                template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,
+                status,attempt_count,claimed_at,claim_token,recipient_owner_type,recipient_student_id,recipient_parent_id)
+            values(?,?,null,?,?, 'fee_reminder','en',?,?,?,'PROCESSING',1,now(),?,?,?,?)
+            """,id,tenant,recipientHash,recipientCipher,parametersCipher,digest,
+            "owner-final-send-"+UUID.randomUUID(),token,ownerType,student,parent);
+        return new WhatsAppMessageClaimService.ClaimedMessage(id,tenant,null,recipientHash,recipientCipher,
+            "fee_reminder","en",parametersCipher,digest,1,token,null,null,null,null,ownerType,student,parent);
     }
 
     private WhatsAppConsentService consentProxy(Database database) {
@@ -160,7 +196,132 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         db.update("delete from whatsapp_messages where tenant_id=?",tenant);
         db.update("delete from invoices where tenant_id=?",tenant);
         db.update("delete from students where tenant_id=?",tenant);
+        db.update("delete from parents where tenant_id=?",tenant);
         db.update("delete from tenants where id=?",tenant);
+    }
+
+    @Test void changedStudentPhoneSuppressesNonFinanceFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant);
+        var claim=messageWithOwner(db,tenant,"STUDENT",student,null);
+        db.update("update students set phone='+919876543211' where tenant_id=? and id=?",tenant,student);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("RECIPIENT_NO_LONGER_LINKED",result.reasonCode());
+            verify(rate,never()).reserve(any(),any());
+            verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void inactiveStudentSuppressesNonFinanceFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant);
+        var claim=messageWithOwner(db,tenant,"STUDENT",student,null);
+        db.update("update students set status='INACTIVE' where tenant_id=? and id=?",tenant,student);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("STUDENT_INACTIVE",result.reasonCode());
+            verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void changedPrimaryGuardianSuppressesNonFinanceFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant);
+        UUID guardianA=parent(db,tenant,"+919876543210"),guardianB=parent(db,tenant,"+919876543212");
+        linkPrimaryGuardian(db,tenant,student,guardianA);
+        var claim=messageWithOwner(db,tenant,"PRIMARY_GUARDIAN",student,guardianA);
+        db.update("update student_parents set is_primary=false where tenant_id=? and student_id=? and parent_id=?",
+            tenant,student,guardianA);
+        linkPrimaryGuardian(db,tenant,student,guardianB);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("RECIPIENT_NO_LONGER_LINKED",result.reasonCode());
+            verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void guardianPhoneChangeSuppressesNonFinanceFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant),guardian=parent(db,tenant,"+919876543210");
+        linkPrimaryGuardian(db,tenant,student,guardian);
+        var claim=messageWithOwner(db,tenant,"PRIMARY_GUARDIAN",student,guardian);
+        db.update("update parents set phone='+919876543213' where tenant_id=? and id=?",tenant,guardian);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("RECIPIENT_NO_LONGER_LINKED",result.reasonCode());
+            verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void studentPhoneUpdateWaitsForInFlightProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant);
+        var claim=messageWithOwner(db,tenant,"STUDENT",student,null);
+        WhatsAppConsentService consent=consentProxy(database);
+        consent.optIn(tenant,"+919876543210","WEB_FORM","student-owner-form");
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch providerEntered=new CountDownLatch(1),releaseProvider=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(invocation->{
+                providerEntered.countDown();
+                if(!releaseProvider.await(5,TimeUnit.SECONDS))throw new TimeoutException("Provider test release timed out.");
+                return MetaWhatsAppCloudApi.SendResult.success("wamid-student-owner");
+            });
+        var service=proxy(database,preparation,rate,provider,2000);
+        ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
+            Future<Integer> update=executor.submit(()->db.update(
+                "update students set phone='+919876543214' where tenant_id=? and id=?",tenant,student));
+            Thread.sleep(200);
+            assertFalse(update.isDone(),"Student phone change must wait while the final provider request holds the owner lock.");
+            releaseProvider.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,update.get(5,TimeUnit.SECONDS));
+        } finally { releaseProvider.countDown();executor.shutdownNow();cleanup(db,tenant); }
+    }
+
+    @Test void crossTenantStudentParentRelationshipIsRejected() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenantA=tenant(db),tenantB=tenant(db);
+        UUID student=student(db,tenantA),guardian=parent(db,tenantB,"+919876543215");
+        try {
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->db.update("""
+                insert into student_parents(tenant_id,student_id,parent_id,relation,is_primary)
+                values(?,?,?,'PARENT',true)
+                """,tenantA,student,guardian));
+        } finally { cleanup(db,tenantA);cleanup(db,tenantB); }
     }
 
     @Test void paymentLockAcquiredFirstCausesFinalPreflightToSuppressReminder() throws Exception {

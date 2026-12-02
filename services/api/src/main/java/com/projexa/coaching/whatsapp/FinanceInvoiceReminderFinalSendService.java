@@ -108,8 +108,10 @@ public class FinanceInvoiceReminderFinalSendService {
 
         // Invoice linkage is optional for general WhatsApp actions. When present, payment
         // verification and this provider side effect serialize on the invoice row.
-        if (claim.invoiceId() != null && !lockInvoice(claim)) {
-            return Result.denied("INVOICE_NOT_FOUND");
+        UUID invoiceStudentId = null;
+        if (claim.invoiceId() != null) {
+            invoiceStudentId = lockInvoiceStudent(claim);
+            if (invoiceStudentId == null) return Result.denied("INVOICE_NOT_FOUND");
         }
         if (!lockClaim(claim)) return Result.claimLost();
 
@@ -118,6 +120,14 @@ public class FinanceInvoiceReminderFinalSendService {
         if (latest == null || !latest.ready()) {
             return Result.denied(latest == null ? "FINAL_PREPARATION_INVALID" : latest.reasonCode());
         }
+        String ownerDenial;
+        try {
+            ownerDenial = lockRecipientOwner(claim,latest.prepared().recipient(),invoiceStudentId);
+        } catch (DataAccessException failure) {
+            if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
+        if (ownerDenial != null) return Result.denied(ownerDenial);
 
         WhatsAppTenantRateLimitService.Reservation reservation;
         try {
@@ -203,16 +213,96 @@ public class FinanceInvoiceReminderFinalSendService {
         }
     }
 
-    private boolean lockInvoice(WhatsAppMessageClaimService.ClaimedMessage claim) {
+    private UUID lockInvoiceStudent(WhatsAppMessageClaimService.ClaimedMessage claim) {
         try {
-            List<Map<String, Object>> rows = db.queryForList(
-                    "select id from invoices where tenant_id=? and id=? for update",
-                    claim.tenantId(), claim.invoiceId());
-            return rows.size() == 1;
+            List<Map<String,Object>> rows=db.queryForList(
+                    "select student_id from invoices where tenant_id=? and id=? for update",
+                    claim.tenantId(),claim.invoiceId());
+            return rows.isEmpty()?null:uuid(rows.get(0).get("student_id"));
         } catch (DataAccessException failure) {
             if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
             throw failure;
         }
+    }
+
+    /**
+     * Revalidates the current owner under row locks held through the provider request.
+     * Explicit payload-path contacts remain available for non-finance messages; invoice
+     * reminders must still resolve to the invoice student or current primary guardian.
+     */
+    private String lockRecipientOwner(WhatsAppMessageClaimService.ClaimedMessage claim,
+                                      String recipient,UUID invoiceStudentId) {
+        String type=claim.recipientOwnerType();
+        UUID studentId=claim.recipientStudentId(),parentId=claim.recipientParentId(),tenantId=claim.tenantId();
+        if (type==null||"LEGACY_UNVERIFIED".equals(type)) return "RECIPIENT_OWNER_METADATA_LEGACY";
+        if ("PAYLOAD_PATH".equals(type)) {
+            if (studentId!=null||parentId!=null) return "RECIPIENT_OWNER_METADATA_INVALID";
+            return invoiceStudentId==null?null:lockInvoiceRecipient(tenantId,invoiceStudentId,recipient);
+        }
+        if ("STUDENT".equals(type)) {
+            if (studentId==null||parentId!=null) return "RECIPIENT_OWNER_METADATA_INVALID";
+            if (invoiceStudentId!=null&&!invoiceStudentId.equals(studentId)) return "RECIPIENT_NO_LONGER_LINKED";
+            return lockStudentRecipient(tenantId,studentId,recipient);
+        }
+        if ("PRIMARY_GUARDIAN".equals(type)) {
+            if (studentId==null||parentId==null) return "RECIPIENT_OWNER_METADATA_INVALID";
+            if (invoiceStudentId!=null&&!invoiceStudentId.equals(studentId)) return "RECIPIENT_NO_LONGER_LINKED";
+            return lockGuardianRecipient(tenantId,studentId,parentId,recipient);
+        }
+        return "RECIPIENT_OWNER_METADATA_INVALID";
+    }
+
+    private String lockInvoiceRecipient(UUID tenantId,UUID studentId,String recipient) {
+        Map<String,Object> student=lockStudentRow(tenantId,studentId);
+        if (student==null) return "RECIPIENT_NO_LONGER_LINKED";
+        if (!"ACTIVE".equals(text(student,"status"))) return "STUDENT_INACTIVE";
+        if (recipient.equals(text(student,"phone"))) return null;
+        return lockPrimaryGuardianRecipient(tenantId,studentId,null,recipient);
+    }
+
+    private String lockStudentRecipient(UUID tenantId,UUID studentId,String recipient) {
+        Map<String,Object> student=lockStudentRow(tenantId,studentId);
+        if (student==null) return "RECIPIENT_NO_LONGER_LINKED";
+        if (!"ACTIVE".equals(text(student,"status"))) return "STUDENT_INACTIVE";
+        return recipient.equals(text(student,"phone"))?null:"RECIPIENT_NO_LONGER_LINKED";
+    }
+
+    private String lockGuardianRecipient(UUID tenantId,UUID studentId,UUID parentId,String recipient) {
+        Map<String,Object> student=lockStudentRow(tenantId,studentId);
+        if (student==null) return "RECIPIENT_NO_LONGER_LINKED";
+        if (!"ACTIVE".equals(text(student,"status"))) return "STUDENT_INACTIVE";
+        return lockPrimaryGuardianRecipient(tenantId,studentId,parentId,recipient);
+    }
+
+    private Map<String,Object> lockStudentRow(UUID tenantId,UUID studentId) {
+        List<Map<String,Object>> rows=db.queryForList(
+                "select status,phone from students where tenant_id=? and id=? for share",tenantId,studentId);
+        return rows.isEmpty()?null:rows.get(0);
+    }
+
+    private String lockPrimaryGuardianRecipient(UUID tenantId,UUID studentId,UUID expectedParentId,String recipient) {
+        List<Map<String,Object>> links=db.queryForList("""
+            select parent_id from student_parents
+            where tenant_id=? and student_id=? and is_primary=true
+            for share
+            """,tenantId,studentId);
+        if (links.size()!=1) return "RECIPIENT_NO_LONGER_LINKED";
+        UUID currentParent=uuid(links.get(0).get("parent_id"));
+        if (currentParent==null||(expectedParentId!=null&&!expectedParentId.equals(currentParent))) {
+            return "RECIPIENT_NO_LONGER_LINKED";
+        }
+        List<Map<String,Object>> parents=db.queryForList(
+                "select phone from parents where tenant_id=? and id=? for share",tenantId,currentParent);
+        if (parents.size()!=1) return "RECIPIENT_NO_LONGER_LINKED";
+        return recipient.equals(text(parents.get(0),"phone"))?null:"RECIPIENT_NO_LONGER_LINKED";
+    }
+
+    private UUID uuid(Object value) {
+        if (value==null) return null;
+        return value instanceof UUID id?id:UUID.fromString(value.toString());
+    }
+    private String text(Map<String,Object> row,String key) {
+        Object value=row.get(key);return value==null?null:value.toString();
     }
 
     private boolean lockClaim(WhatsAppMessageClaimService.ClaimedMessage claim) {
@@ -224,9 +314,13 @@ public class FinanceInvoiceReminderFinalSendService {
                   and reminder_kind is not distinct from ?
                   and reminder_date is not distinct from ?
                   and days_overdue is not distinct from ?
+                  and recipient_owner_type=?
+                  and recipient_student_id is not distinct from ?
+                  and recipient_parent_id is not distinct from ?
                 for update
                 """, claim.id(), claim.tenantId(), claim.claimToken(), claim.invoiceId(),
-                claim.reminderKind(), claim.reminderDate(), claim.daysOverdue());
+                claim.reminderKind(), claim.reminderDate(), claim.daysOverdue(),claim.recipientOwnerType(),
+                claim.recipientStudentId(),claim.recipientParentId());
             return rows.size() == 1;
         } catch (DataAccessException failure) {
             if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();

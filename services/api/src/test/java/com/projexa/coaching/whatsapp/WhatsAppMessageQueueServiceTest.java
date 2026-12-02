@@ -26,6 +26,7 @@ class WhatsAppMessageQueueServiceTest {
         row.put("id",id);row.put("recipient_e164",null);row.put("recipient_hash",cipher.fingerprint(tenant,recipient));
         row.put("recipient_ciphertext",cipher.encrypt(tenant,recipient));row.put("template_name",template);
         row.put("template_language",language);row.put("parameters_digest",digest);row.put("status",status);
+        row.put("recipient_owner_type","PAYLOAD_PATH");row.put("recipient_student_id",null);row.put("recipient_parent_id",null);
         return row;
     }
     private Map<String,Object> existingLegacy(UUID id, String recipient, String template, String language,
@@ -34,6 +35,7 @@ class WhatsAppMessageQueueServiceTest {
         row.put("id",id);row.put("recipient_e164",recipient);row.put("recipient_hash",null);
         row.put("recipient_ciphertext",null);row.put("template_name",template);row.put("template_language",language);
         row.put("parameters_digest",digest);row.put("status",status);
+        row.put("recipient_owner_type","LEGACY_UNVERIFIED");row.put("recipient_student_id",null);row.put("recipient_parent_id",null);
         return row;
     }
 
@@ -89,13 +91,11 @@ class WhatsAppMessageQueueServiceTest {
     }
 
     @Test
-    void legacyPlaintextRecipientRecordRemainsIdempotent() throws Exception {
+    void legacyPlaintextRecipientRecordIsNotReusedWithoutVerifiedOwnerMetadata() throws Exception {
         UUID id=UUID.randomUUID();
         readyWithExisting(existingLegacy(id,"+919876543210","fee_reminder","en",digest("{\"name\":\"Asha\"}"),"PENDING_POLICY"));
         when(db.update(anyString(),any(Object[].class))).thenReturn(0);
-        var result=service.enqueue(tenant,request(Map.of("name","Asha")));
-        assertEquals(id,result.messageId());
-        assertTrue(result.idempotent());
+        assertThrows(IllegalArgumentException.class,()->service.enqueue(tenant,request(Map.of("name","Asha"))));
     }
 
     @Test
@@ -121,6 +121,36 @@ class WhatsAppMessageQueueServiceTest {
         assertEquals("OVERDUE",args.getValue()[9]);
         assertEquals(java.time.LocalDate.of(2026,12,1),args.getValue()[10]);
         assertEquals(3,args.getValue()[11]);
+        assertEquals("PAYLOAD_PATH",args.getValue()[12]);
+        assertNull(args.getValue()[13]);
+        assertNull(args.getValue()[14]);
+    }
+
+    @Test
+    void recipientOwnerMetadataIsPersistedAndIncludedInIdempotency() throws Exception {
+        UUID id=UUID.randomUUID(),student=UUID.randomUUID();
+        String json="{}";
+        Map<String,Object> existing=existingProtected(id,"+919876543210","fee_reminder","en",digest(json),"PENDING_POLICY");
+        existing.put("recipient_owner_type","STUDENT");
+        existing.put("recipient_student_id",student);
+        readyWithExisting(existing);
+        when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+        var request=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","fee_reminder","en",Map.of(),
+            "idem-owner-001",null,null,null,null,"STUDENT",student,null);
+        service.enqueue(tenant,request);
+        ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+        verify(db).update(anyString(),args.capture());
+        assertEquals("STUDENT",args.getValue()[12]);
+        assertEquals(student,args.getValue()[13]);
+        assertNull(args.getValue()[14]);
+    }
+
+    @Test
+    void invalidRecipientOwnerMetadataIsRejectedBeforeDatabaseAccess() {
+        var invalid=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","fee_reminder","en",Map.of(),
+            "idem-owner-002",null,null,null,null,"PRIMARY_GUARDIAN",UUID.randomUUID(),null);
+        assertThrows(IllegalArgumentException.class,()->service.enqueue(tenant,invalid));
+        verify(db,never()).queryForMap(anyString(),any(Object[].class));
     }
 
     @Test

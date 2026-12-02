@@ -138,6 +138,9 @@ class AutomationExecutionServiceTest {
         assertEquals("attendance_absent",request.getValue().templateName());
         assertEquals("en",request.getValue().templateLanguage());
         assertEquals(Map.of("student_name","Asha","session_date","2026-12-01"),request.getValue().parameters());
+        assertEquals("PAYLOAD_PATH",request.getValue().recipientOwnerType());
+        assertNull(request.getValue().recipientStudentId());
+        assertNull(request.getValue().recipientParentId());
         assertTrue(request.getValue().idempotencyKey().matches("^automation-[0-9a-f-]{36}-0$"));
         verify(db).update(startsWith("insert into automation_run_actions"),any(Object[].class));
     }
@@ -166,10 +169,10 @@ class AutomationExecutionServiceTest {
     void whatsappTemplateActionResolvesPrimaryGuardianAndStudentVariablesWithoutPhoneInEvent() {
         JdbcTemplate db=mock(JdbcTemplate.class);
         WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
-        UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID(),studentId=UUID.randomUUID();
+        UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID(),studentId=UUID.randomUUID(),parentId=UUID.randomUUID();
         String config="{\"recipientMode\":\"PRIMARY_GUARDIAN_PHONE\",\"studentIdPath\":\"studentId\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{\"student_name\":\"student.name\",\"amount\":\"amount\"}}";
         String studentSql="select first_name,last_name,admission_number,phone from students where id=? and tenant_id=? and status='ACTIVE'";
-        String guardianSql="select p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=? join parents p on p.id=sp.parent_id and p.tenant_id=s.tenant_id where s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null";
+        String guardianSql="select p.id,p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=sp.tenant_id join parents p on p.id=sp.parent_id and p.tenant_id=sp.tenant_id where sp.tenant_id=? and s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null";
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("whatsapp.guardian"))).thenReturn(List.of(rule(ruleId,0,0)));
         when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
         when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
@@ -177,7 +180,7 @@ class AutomationExecutionServiceTest {
         when(db.queryForObject(eq(RULE_ACTIVE_SQL),eq(Boolean.class),eq(ruleId),any(UUID.class))).thenReturn(true);
         when(db.queryForObject(eq(ACTION_LEDGER_SQL),eq(Integer.class),any(UUID.class),eq(0))).thenReturn(0);
         when(db.queryForMap(eq(studentSql),any(Object[].class))).thenReturn(Map.of("first_name","Asha","last_name","Pote","admission_number","ADM-1","phone","+919000000001"));
-        when(db.queryForList(eq(guardianSql),any(Object[].class))).thenReturn(List.of(Map.of("phone","+919000000002")));
+        when(db.queryForList(eq(guardianSql),any(Object[].class))).thenReturn(List.of(Map.of("id",parentId,"phone","+919000000002")));
         Map<String,Object> payload=Map.of("studentId",studentId.toString(),"amount","125.50","_automationDepth",0);
 
         service(db,queue).executeEvent(tenant,"whatsapp.guardian","evt-whatsapp-guardian",payload);
@@ -186,6 +189,9 @@ class AutomationExecutionServiceTest {
         verify(queue).enqueue(eq(tenant),request.capture());
         assertEquals("+919000000002",request.getValue().recipientE164());
         assertEquals(Map.of("student_name","Asha Pote","amount","125.50"),request.getValue().parameters());
+        assertEquals("PRIMARY_GUARDIAN",request.getValue().recipientOwnerType());
+        assertEquals(studentId,request.getValue().recipientStudentId());
+        assertEquals(parentId,request.getValue().recipientParentId());
         verify(db).queryForMap(eq(studentSql),any(Object[].class));
         var guardianArgs=org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(db).queryForList(eq(guardianSql),guardianArgs.capture());
@@ -201,7 +207,7 @@ class AutomationExecutionServiceTest {
         UUID tenant=UUID.randomUUID(),ruleId=UUID.randomUUID(),studentId=UUID.randomUUID();
         String config="{\"recipientMode\":\"PRIMARY_GUARDIAN_PHONE\",\"studentIdPath\":\"studentId\",\"templateName\":\"attendance_absent\",\"language\":\"en\",\"parameters\":{}}";
         String studentSql="select first_name,last_name,admission_number,phone from students where id=? and tenant_id=? and status='ACTIVE'";
-        String guardianSql="select p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=? join parents p on p.id=sp.parent_id and p.tenant_id=s.tenant_id where s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null";
+        String guardianSql="select p.id,p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=sp.tenant_id join parents p on p.id=sp.parent_id and p.tenant_id=sp.tenant_id where sp.tenant_id=? and s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null";
         when(db.queryForList(eq(RULES_SQL),eq(tenant),eq("whatsapp.guardian"))).thenReturn(List.of(rule(ruleId,0,0)));
         when(db.queryForObject(eq(COOLDOWN_SQL),eq(Integer.class),eq(tenant),eq(ruleId))).thenReturn(0);
         when(db.queryForList(eq(CONDITIONS_SQL),eq(ruleId))).thenReturn(List.of());
@@ -234,6 +240,9 @@ class AutomationExecutionServiceTest {
         var request=org.mockito.ArgumentCaptor.forClass(WhatsAppMessageQueueService.EnqueueRequest.class);
         verify(queue).enqueue(eq(tenant),request.capture());
         assertEquals("+919000000001",request.getValue().recipientE164());
+        assertEquals("STUDENT",request.getValue().recipientOwnerType());
+        assertEquals(studentId,request.getValue().recipientStudentId());
+        assertNull(request.getValue().recipientParentId());
         verify(db).queryForMap(eq(studentSql),any(Object[].class));
     }
 

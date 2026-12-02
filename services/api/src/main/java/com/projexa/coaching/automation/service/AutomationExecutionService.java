@@ -426,21 +426,28 @@ public class AutomationExecutionService {
         String mode = String.valueOf(config.getOrDefault("recipientMode", "PAYLOAD_PATH"));
         String studentIdPath = config.get("studentIdPath") == null ? "studentId" : requiredString(config.get("studentIdPath"), "studentIdPath");
         UUID resolvedStudentId = null;
+        UUID resolvedParentId = null;
+        String recipientOwnerType;
         Map<String,Object> studentContext = null;
         String recipient;
         if ("PAYLOAD_PATH".equals(mode)) {
+            recipientOwnerType = "PAYLOAD_PATH";
             String recipientPath = requiredString(config.get("recipientPath"), "recipientPath");
             recipient = scalarString(resolvePath(payload, recipientPath), "recipient");
         } else if ("STUDENT_PHONE".equals(mode) || "PRIMARY_GUARDIAN_PHONE".equals(mode)) {
             resolvedStudentId = studentIdFromPayload(payload, studentIdPath);
             studentContext = activeStudentContext(tenant, resolvedStudentId);
             if ("STUDENT_PHONE".equals(mode)) {
+                recipientOwnerType = "STUDENT";
                 recipient = scalarString(studentContext.get("phone"), "recipient");
             } else {
+                recipientOwnerType = "PRIMARY_GUARDIAN";
                 List<Map<String,Object>> guardians = db.queryForList(
-                    "select p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=? join parents p on p.id=sp.parent_id and p.tenant_id=s.tenant_id where s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null",
+                    "select p.id,p.phone from student_parents sp join students s on s.id=sp.student_id and s.tenant_id=sp.tenant_id join parents p on p.id=sp.parent_id and p.tenant_id=sp.tenant_id where sp.tenant_id=? and s.id=? and s.status='ACTIVE' and sp.is_primary=true and p.phone is not null",
                     tenant, resolvedStudentId);
                 if (guardians.size() != 1) throw new IllegalArgumentException("Exactly one primary guardian phone is required");
+                resolvedParentId = uuid(guardians.get(0).get("id"));
+                if (resolvedParentId == null) throw new IllegalArgumentException("Primary guardian identity is invalid");
                 recipient = scalarString(guardians.get(0).get("phone"), "recipient");
             }
         } else {
@@ -472,7 +479,8 @@ public class AutomationExecutionService {
                 reminder == null ? null : reminder.invoiceId(),
                 reminder == null ? null : reminder.reminderKind(),
                 reminder == null ? null : reminder.reminderDate(),
-                reminder == null ? null : reminder.daysOverdue()));
+                reminder == null ? null : reminder.daysOverdue(),
+                recipientOwnerType,resolvedStudentId,resolvedParentId));
     }
 
     public record ReminderMetadata(UUID invoiceId, String reminderKind,

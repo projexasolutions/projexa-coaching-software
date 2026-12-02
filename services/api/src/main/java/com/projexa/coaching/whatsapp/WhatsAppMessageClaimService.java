@@ -35,7 +35,8 @@ public class WhatsAppMessageClaimService {
         WHERE m.id=candidate.id
         RETURNING m.id,m.tenant_id,m.recipient_e164,m.recipient_hash,m.recipient_ciphertext,
             m.template_name,m.template_language,m.parameters_ciphertext,m.parameters_digest,m.attempt_count,
-            m.invoice_id,m.reminder_kind,m.reminder_date,m.days_overdue
+            m.invoice_id,m.reminder_kind,m.reminder_date,m.days_overdue,
+            m.recipient_owner_type,m.recipient_student_id,m.recipient_parent_id
         """;
     private static final String FENCED_TRANSITION_SQL = """
         UPDATE whatsapp_messages
@@ -77,12 +78,22 @@ public class WhatsAppMessageClaimService {
                                 String recipientCiphertext, String templateName, String templateLanguage,
                                 String parametersCiphertext, String parametersDigest, int attemptCount,
                                 UUID claimToken, UUID invoiceId, String reminderKind,
-                                java.time.LocalDate reminderDate, Integer daysOverdue) {
+                                java.time.LocalDate reminderDate, Integer daysOverdue,
+                                String recipientOwnerType, UUID recipientStudentId, UUID recipientParentId) {
         public ClaimedMessage(UUID id, UUID tenantId, String recipientE164, String recipientHash,
                 String recipientCiphertext, String templateName, String templateLanguage,
                 String parametersCiphertext, String parametersDigest, int attemptCount, UUID claimToken) {
             this(id,tenantId,recipientE164,recipientHash,recipientCiphertext,templateName,templateLanguage,
-                parametersCiphertext,parametersDigest,attemptCount,claimToken,null,null,null,null);
+                parametersCiphertext,parametersDigest,attemptCount,claimToken,null,null,null,null,
+                "LEGACY_UNVERIFIED",null,null);
+        }
+        public ClaimedMessage(UUID id, UUID tenantId, String recipientE164, String recipientHash,
+                String recipientCiphertext, String templateName, String templateLanguage,
+                String parametersCiphertext, String parametersDigest, int attemptCount, UUID claimToken,
+                UUID invoiceId, String reminderKind, java.time.LocalDate reminderDate, Integer daysOverdue) {
+            this(id,tenantId,recipientE164,recipientHash,recipientCiphertext,templateName,templateLanguage,
+                parametersCiphertext,parametersDigest,attemptCount,claimToken,invoiceId,reminderKind,
+                reminderDate,daysOverdue,"LEGACY_UNVERIFIED",null,null);
         }
     }
 
@@ -96,7 +107,8 @@ public class WhatsAppMessageClaimService {
             text(row,"recipient_e164"),text(row,"recipient_hash"),text(row,"recipient_ciphertext"),
             text(row,"template_name"),text(row,"template_language"),text(row,"parameters_ciphertext"),
             text(row,"parameters_digest"),number(row,"attempt_count"),token,nullableUuid(row,"invoice_id"),
-            text(row,"reminder_kind"),nullableDate(row,"reminder_date"),nullableNumber(row,"days_overdue")));
+            text(row,"reminder_kind"),nullableDate(row,"reminder_date"),nullableNumber(row,"days_overdue"),
+            text(row,"recipient_owner_type"),nullableUuid(row,"recipient_student_id"),nullableUuid(row,"recipient_parent_id")));
     }
 
     /** Persist only while this worker still owns the processing claim. */
