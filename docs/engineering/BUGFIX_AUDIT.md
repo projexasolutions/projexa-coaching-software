@@ -2752,3 +2752,37 @@ No GO_LIVE state was changed in production. No data was deleted, no secret was a
 - CI #1460 (run 46906951421) also passed static, API/PostgreSQL and web jobs for the controller/UI changes before the dedicated PostgreSQL concurrency test was added.
 
 Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46907242096
+
+
+## M7b-19 preflight — backend-authenticated browser fixture
+
+**Status: architecture audit in progress; no fixture implementation committed yet.**
+
+### Confirmed integration points
+- Real login route: `POST /api/v1/auth/login` in `AuthController`, backed by `AuthService.login`.
+- Real identity route: `GET /api/v1/auth/me`.
+- `AuthService` authenticates against ACTIVE tenant slug, tenant-scoped email, ACTIVE user and BCrypt password hash; JWT carries tenant/user identity and authorities.
+- `JwtAuthenticationFilter` reloads current roles/permissions from PostgreSQL on each authenticated request, so the browser fixture must seed `users`, `roles`, `permissions`, `user_roles` and `role_permissions` consistently.
+- `AuthRateLimitFilter` uses Redis and deliberately fails closed with 503 when Redis is unavailable. A real login browser job therefore requires a Redis service; it must not bypass or disable this security filter.
+- `application.yml` requires a test JWT secret for application startup. The WhatsApp credential cipher also needs a test-only encryption key. The browser job must supply ephemeral CI-only values, never repository/production secrets.
+- WhatsApp dispatch and homework reminders are default-disabled and must remain disabled in the fixture. No Meta credentials or provider calls are needed.
+- Existing Playwright tests seed a localStorage session and mock API responses. They validate browser UI behavior but do not exercise the real login route, JWT filter, Redis rate limiter or live PostgreSQL tenant boundaries.
+
+### Next implementation
+1. Add a dedicated backend-browser CI job with an isolated PostgreSQL database and Redis service; confirm whether the application needs RabbitMQ at startup or for enabled listeners before choosing the minimal service set.
+2. Start the real Spring API with ephemeral test-only JWT/encryption values, all outbound/WhatsApp/homework workers disabled, and a readiness health check.
+3. Seed two isolated ACTIVE test tenants plus owner/admin/denied users, BCrypt password hashes, role/permission joins and setup profiles using only CI fixture data.
+4. Drive the actual login form in Chromium; verify `/auth/me`, tenant-specific institute setup responses, owner/admin permissions, denied access and cross-tenant isolation.
+5. Add cleanup that deletes only the unique fixture tenants created by the test. Do not use a shared or production database.
+6. Keep the existing mocked Playwright suite; the backend-authenticated suite is additive.
+
+### Limitations
+- No backend-authenticated browser fixture exists yet.
+- Redis-backed auth throttling is fail-closed; the fixture cannot run with Redis absent.
+- Test JWT and encryption values must be generated per CI run and never committed.
+- No Meta credentials, WhatsApp worker activation, production migration or live message is involved.
+
+### Verification
+- Auth service, JWT filter, rate-limit filter and application configuration were source-reviewed on the audit branch.
+- CI #1465 passed: 453 API/PostgreSQL tests, 38 frontend unit tests, 23 Chromium tests and TypeScript/Vite build.
+- Documentation CI #1474 was still running its web job at the time this preflight was recorded.
