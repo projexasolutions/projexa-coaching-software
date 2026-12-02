@@ -406,6 +406,9 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
             assertEquals(false, summary.get("enabled"));
             assertEquals("THROUGHPUT_UPGRADE", summary.get("providerPhoneSignalEvent"));
             assertEquals("TIER_2K", summary.get("providerPhoneLimitTier"));
+            assertEquals(cipher.fingerprint(tenant, "+14155550101"), f.db().queryForObject("""
+                select phone_fingerprint from whatsapp_phone_signal_webhook_events where tenant_id=?
+                """, String.class, tenant));
         } finally {
             cleanup(f, tenant);
         }
