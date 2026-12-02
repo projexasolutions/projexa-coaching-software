@@ -124,4 +124,57 @@ class InstituteSetupStateTransitionPostgresTest {
             db.update("delete from tenants where id=?", tenant);
         }
     }
+
+    @Test
+    void profileUpdateWaitsForGoLiveEvaluationSetupProfileLock() throws Exception {
+        Database database = database();
+        JdbcTemplate db = database.jdbc();
+        UUID tenant = tenant(db);
+        InstituteSetupController controller = transactionalController(database);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String updatedName = "Updated setup profile " + suffix;
+        String updatedSlug = "updated-setup-" + suffix;
+        try (Connection stateWriter = database.source().getConnection()) {
+            stateWriter.setAutoCommit(false);
+            try (PreparedStatement lock = stateWriter.prepareStatement("""
+                select setup_status from institute_setup_profiles where tenant_id=? for update
+                """)) {
+                lock.setObject(1, tenant);
+                try (var rows = lock.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertEquals("CONFIGURING", rows.getString(1));
+                }
+            }
+
+            Future<?> update = executor.submit(() -> {
+                TenantContextHolder.set(tenant);
+                try {
+                    controller.updateProfile(Map.of(
+                        "instituteName", updatedName,
+                        "slug", updatedSlug,
+                        "instituteType", "OTHER"));
+                } finally {
+                    TenantContextHolder.clear();
+                }
+            });
+
+            awaitProfileLockWait(db);
+            stateWriter.commit();
+            update.get(5, TimeUnit.SECONDS);
+
+            assertEquals(updatedName, db.queryForObject(
+                "select name from tenants where id=?", String.class, tenant));
+            assertEquals(updatedSlug, db.queryForObject(
+                "select slug from tenants where id=?", String.class, tenant));
+            assertEquals("OTHER", db.queryForObject(
+                "select institute_type from institute_setup_profiles where tenant_id=?",
+                String.class, tenant));
+        } finally {
+            executor.shutdownNow();
+            db.update("delete from institute_setup_profiles where tenant_id=?", tenant);
+            db.update("delete from tenants where id=?", tenant);
+        }
+    }
+
 }
