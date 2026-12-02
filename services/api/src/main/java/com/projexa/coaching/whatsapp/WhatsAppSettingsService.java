@@ -69,7 +69,7 @@ public class WhatsAppSettingsService {
    value(current,"access_token_ciphertext"),value(current,"app_secret_ciphertext"),value(current,"webhook_verify_token_ciphertext"),
    Boolean.TRUE.equals(current.get("enabled")),value(current,"connection_status"),current.get("last_checked_at"));
   if(updated==0)throw new IllegalStateException("WhatsApp settings changed during the connection check. Reload and test the current configuration.");
-  Map<String,Object> tested=new HashMap<>(current);tested.put("connection_status",status);tested.put("enabled",enabled);tested.put("verified_phone_number",result.verifiedPhoneNumber());tested.put("verified_name",result.verifiedName());tested.put("connection_error",result.error());tested.put("last_checked_at",Instant.now().toString());Map<String,Object> out=summary(tested);addPhoneSignalSummary(out,tenant,value(current,"business_account_id"),result.verifiedPhoneNumber());return out;
+  Map<String,Object> tested=new HashMap<>(current);tested.put("connection_status",status);tested.put("enabled",enabled);tested.put("verified_phone_number",result.verifiedPhoneNumber());tested.put("verified_name",result.verifiedName());tested.put("connection_error",result.error());tested.put("last_checked_at",Instant.now().toString());return summary(tested);
  }
  private void validate(SettingsRequest r){
   if(r==null||r.phoneNumberId()==null||!r.phoneNumberId().matches("[0-9]{5,32}"))throw new IllegalArgumentException("Phone-number ID must contain 5 to 32 digits.");
