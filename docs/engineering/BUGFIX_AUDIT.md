@@ -3258,3 +3258,67 @@ Implementation constraints for V62:
 8. Partner events remain blocked until Meta App ID / partner-WABA ownership is explicit and signature candidate selection is proven for that payload contract.
 
 Verification: source inspection only for this preflight. No V62 code, migration, tests or CI are claimed. Next: design the V62 schema and ownership mapping, then implement one WABA-level non-partner event slice with PostgreSQL replay/tenant tests before adding phone alerts or partner lifecycle events.
+
+
+## M7b-21b — official account webhook contract re-audit (2026-12-03)
+
+**Status: contract audit complete; V62 implementation not started.** This re-audit used the current audit branch head `286738abd778318896bd08f109e0cce807f37eaf`, not prior summary text.
+
+### Reverified CI on the current code head
+- Push workflow #1571 (run 46959926941): all four jobs passed — static, API/PostgreSQL, frontend and backend-authenticated browser tenant isolation.
+- PR workflow #1572 (run 46959941610): all four jobs passed.
+- API: 472 tests, zero failures/errors/skips; Maven BUILD SUCCESS.
+- Frontend unit: 38/38; Playwright: 23/23; backend-authenticated browser scenario: 1/1; TypeScript/Vite build passed.
+- `WhatsAppTemplateSignalWebhookPostgresTest` ran 13/13 tests in the API log, including V60 template signal and V61 phone-throughput cases.
+- Workflow job logs were inspected. The PostgreSQL duplicate-key/foreign-key/lock-timeout log entries are expected negative/concurrency test cases; the Maven suite completed successfully.
+
+### Source-level account webhook gap
+- `WhatsAppSharedWebhookService` and `WhatsAppWebhookService` currently route template status/quality/category, phone throughput and `messages`. `account_update` and `account_alerts` are not persisted or applied; they currently follow the unknown-field/ignored path.
+- `WhatsAppDispatchPreparationService` loads only tenant connection credentials, and `WhatsAppDispatchPolicyService` checks tenant enabled/connection state, approved template, variable mapping and consent. There is no provider account restriction state in final-send policy yet.
+- The final-send check must be extended in the existing policy/preparation path; do not create a second dispatch engine.
+
+### Current Meta account_update contract
+Official reference: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
+
+Supported event inventory in the current reference includes:
+`ACCOUNT_DELETED`, `ACCOUNT_RESTRICTION`, `ACCOUNT_VIOLATION`, `AD_ACCOUNT_LINKED`, `AUTH_INTL_PRICE_ELIGIBILITY_UPDATE`, `BUSINESS_PRIMARY_LOCATION_COUNTRY_UPDATE`, `DISABLED_UPDATE`, `MM_LITE_TERMS_SIGNED`, `PARTNER_ADDED`, `PARTNER_APP_INSTALLED`, `PARTNER_APP_UNINSTALLED`, `PARTNER_CLIENT_CERTIFICATION_STATUS_UPDATE`, `PARTNER_REMOVED`, `VOLUME_BASED_PRICING_TIER_UPDATE`, `ACCOUNT_OFFBOARDED`, `ACCOUNT_RECONNECTED`, and `CALLING_TIER_UPDATE`.
+
+Important payload rules:
+- `entry.id` is the outer Messaging/WABA identifier for ordinary account events.
+- For `PARTNER_ADDED` and `PARTNER_REMOVED`, `value.waba_info.waba_id` identifies the customer Messaging account. The outer `entry.id` can identify the partner-side account. Do not route those events by `entry.id` alone.
+- `PARTNER_APP_INSTALLED` / `PARTNER_APP_UNINSTALLED` include `partner_app_id`; `PARTNER_REMOVED` may instead require matching the configured partner business ID in `solution_partner_business_ids`.
+- `DISABLED_UPDATE` states are `DISABLE`, `REINSTATE`, and `SCHEDULE_FOR_DISABLE`. Use the webhook event timestamp for ordering; `waba_ban_date` is a human-readable date string, not a reliable event watermark.
+- `ACCOUNT_RESTRICTION` can include multiple `restriction_info` entries and an optional `phone_number` for phone-scoped events. Preserve scope; do not turn every restriction into an account-wide ban.
+- `remediation` is free text and must not be persisted.
+
+### Restriction semantics — do not over-block
+Meta lists these restriction types: `RESTRICTED_ADD_PHONE_NUMBER_ACTION`, `RESTRICTED_BIZ_INITIATED_AND_USER_INITIATED_CALLING`, `RESTRICTED_BIZ_INITIATED_MESSAGING`, `RESTRICTED_BUSINESS_INITIATED_CALLING`, `RESTRICTED_CUSTOMER_INITIATED_MESSAGING`, `RESTRICTED_DIRECT_SEND_UTILITY_TEMPLATES`, `RESTRICTED_USER_INITIATED_CALLING`, `RESTRICTED_USER_INITIATED_CALLING_CALL_BUTTON_HIDDEN`, and `RESTRICTED_UTILITY_TEMPLATES`.
+
+- Proactive template dispatch must be blocked by an active `RESTRICTED_BIZ_INITIATED_MESSAGING` restriction at the correct WABA/phone scope.
+- Calling-only restrictions and `RESTRICTED_ADD_PHONE_NUMBER_ACTION` must not block existing messaging.
+- `RESTRICTED_CUSTOMER_INITIATED_MESSAGING` concerns responses to customer-initiated messaging; do not misclassify it as a blanket proactive-template ban.
+- `RESTRICTED_UTILITY_TEMPLATES` describes inability to create utility templates; it is not automatically proof that already-approved utility templates cannot be sent.
+- `RESTRICTED_DIRECT_SEND_UTILITY_TEMPLATES` is scoped to Direct Send utility templates; do not apply it to the ordinary Cloud API template path without evidence that the path is affected.
+- `ACCOUNT_VIOLATION` and informational/warning alerts are operational signals, not automatically messaging restrictions.
+- A `REINSTATE` event must not activate the local worker or override the tenant's own disabled setting.
+
+### Current Meta account_alerts contract
+Official reference: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_alerts
+
+- `entity_type`: `BUSINESS`, `PHONE_NUMBER`, or `CURRENT_STATUS_ID`.
+- `alert_severity`: `CRITICAL`, `INFORMATIONAL`, or `WARNING`.
+- `alert_status`: `ACTIVE` or `NONE`.
+- Current alert types include `INCREASED_CAPABILITIES_ELIGIBILITY_DEFERRED`, `INCREASED_CAPABILITIES_ELIGIBILITY_FAILED`, `INCREASED_CAPABILITIES_ELIGIBILITY_NEED_MORE_INFO`, `OBA_APPROVED`, `OBA_REJECTED`, and `PROFILE_PICTURE_LOST`.
+- `entity_id` is a business portfolio ID or business phone-number ID depending on entity type. Current settings do not store a verified business portfolio ID; BUSINESS alerts must not be guessed onto a tenant. PHONE_NUMBER events may be resolved only against the existing provider-verified phone-number mapping. CURRENT_STATUS_ID requires its documented identity contract before routing.
+- Never persist `alert_description`; store normalized type/severity/status and safe timestamps only.
+
+### V62 implementation boundary
+1. Implement WABA-level `account_update` events that can be authenticated and mapped using the existing tenant WABA and verified Meta App Secret.
+2. Add a normalized restriction ledger with explicit WABA-vs-phone scope, event timestamp, event key/digest, and replay/conflict handling.
+3. Add a final-send policy check for only the applicable proactive-messaging restriction. Preserve the existing consent/template/finance checks and tenant/settings lock order.
+4. Treat DISABLE and ACCOUNT_DELETED as blocking; treat REINSTATE as a provider-state transition only, never a local enable action. Handle SCHEDULE_FOR_DISABLE conservatively with an explicit pending state and require a fresh provider connection/state check before resuming.
+5. Add normalized `account_alerts` only for entities with verified ownership mappings; leave BUSINESS and CURRENT_STATUS_ID unmapped until a verified business-portfolio/status-ID association exists.
+6. Keep partner events blocked until explicit Meta App ID and partner-business ownership mappings are available. Do not fan out based on an unverified `waba_info` or `solution_partner_business_ids` value.
+7. Add PostgreSQL tests for all restriction scopes, event ordering, duplicate/conflicting events, unmapped alert entities, partner mismatch, and final-send suppression.
+
+**Production boundary:** no V62 migration or account-event code was added in this run. V61 remains verified only in disposable CI PostgreSQL; no production migration, Meta registration, live callback, live delivery or worker activation is claimed. The WhatsApp worker remains default-disabled and finance DUE/OVERDUE queueing remains fail-closed.
