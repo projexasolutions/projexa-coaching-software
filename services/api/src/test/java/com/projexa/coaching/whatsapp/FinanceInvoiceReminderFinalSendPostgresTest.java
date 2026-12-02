@@ -31,6 +31,8 @@ import static org.mockito.Mockito.*;
 
 class FinanceInvoiceReminderFinalSendPostgresTest {
     private record Database(DataSource dataSource, JdbcTemplate jdbc) {}
+    private record HomeworkFixture(UUID student,UUID batch,UUID alternateBatch,UUID assignment,
+                                   java.time.LocalDateTime dueAt) {}
 
     private final WhatsAppCredentialCipher cipher =
         new WhatsAppCredentialCipher(Base64.getEncoder().encodeToString(new byte[32]));
@@ -71,6 +73,57 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             insert into students(tenant_id,admission_number,first_name,phone,status)
             values(?,?,?,'+919876543210','ACTIVE') returning id
             """,UUID.class,tenant,"final-"+suffix,"Final Send Student");
+    }
+
+
+    private HomeworkFixture homeworkFixture(JdbcTemplate db,UUID tenant) {
+        String suffix=UUID.randomUUID().toString().replace("-","");
+        UUID student=student(db,tenant);
+        UUID year=db.queryForObject("""
+            insert into academic_years(tenant_id,name,start_date,end_date,status)
+            values(?,?,current_date,current_date+365,'ACTIVE') returning id
+            """,UUID.class,tenant,"Homework Year "+suffix);
+        UUID classId=db.queryForObject("insert into classes(tenant_id,name,active) values(?,?,true) returning id",
+            UUID.class,tenant,"Homework Class "+suffix);
+        UUID batch=db.queryForObject("""
+            insert into batches(tenant_id,academic_year_id,class_id,name,status)
+            values(?,?,?,?,'ACTIVE') returning id
+            """,UUID.class,tenant,year,classId,"Homework Batch "+suffix);
+        UUID alternateBatch=db.queryForObject("""
+            insert into batches(tenant_id,academic_year_id,class_id,name,status)
+            values(?,?,?,?,'ACTIVE') returning id
+            """,UUID.class,tenant,year,classId,"Homework Alternate "+suffix);
+        db.update("""
+            insert into enrollments(tenant_id,student_id,academic_year_id,class_id,batch_id,status)
+            values(?,?,?,?,?,'ACTIVE')
+            """,tenant,student,year,classId,batch);
+        java.time.LocalDateTime dueAt=java.time.LocalDateTime.now().plusDays(2).withNano(0);
+        UUID assignment=UUID.randomUUID();
+        db.update("insert into assignments(id,tenant_id,batch_id,title,due_at) values(?,?,?,?,?)",
+            assignment,tenant,batch,"Homework "+suffix,dueAt);
+        return new HomeworkFixture(student,batch,alternateBatch,assignment,dueAt);
+    }
+
+    private WhatsAppMessageClaimService.ClaimedMessage messageWithHomework(
+            JdbcTemplate db,UUID tenant,HomeworkFixture homework) throws Exception {
+        UUID id=UUID.randomUUID(),token=UUID.randomUUID();
+        String recipient="+919876543210",parameters="{}";
+        String digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+            .digest(parameters.getBytes(StandardCharsets.UTF_8)));
+        String recipientHash=cipher.fingerprint(tenant,recipient),recipientCipher=cipher.encrypt(tenant,recipient);
+        String parametersCipher=cipher.encrypt(tenant,parameters);
+        db.update("""
+            insert into whatsapp_messages(id,tenant_id,recipient_e164,recipient_hash,recipient_ciphertext,
+                template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,
+                status,attempt_count,claimed_at,claim_token,recipient_owner_type,recipient_student_id,
+                assignment_id,assignment_batch_id,assignment_due_at)
+            values(?,?,null,?,?, 'fee_reminder','en',?,?,?,'PROCESSING',1,now(),?,'STUDENT',?,?,?,?)
+            """,id,tenant,recipientHash,recipientCipher,parametersCipher,digest,
+            "homework-final-send-"+UUID.randomUUID(),token,homework.student(),homework.assignment(),
+            homework.batch(),homework.dueAt());
+        return new WhatsAppMessageClaimService.ClaimedMessage(id,tenant,null,recipientHash,recipientCipher,
+            "fee_reminder","en",parametersCipher,digest,1,token,null,null,null,null,"STUDENT",
+            homework.student(),null,homework.assignment(),homework.batch(),homework.dueAt());
     }
 
     private UUID invoice(JdbcTemplate db,UUID tenant,UUID student) {
@@ -195,8 +248,15 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
     private void cleanup(JdbcTemplate db,UUID tenant) {
         db.update("delete from whatsapp_messages where tenant_id=?",tenant);
         db.update("delete from invoices where tenant_id=?",tenant);
+        db.update("delete from assignment_submissions where tenant_id=?",tenant);
+        db.update("delete from assignments where tenant_id=?",tenant);
+        db.update("delete from enrollments where tenant_id=?",tenant);
+        db.update("delete from student_parents where tenant_id=?",tenant);
         db.update("delete from students where tenant_id=?",tenant);
         db.update("delete from parents where tenant_id=?",tenant);
+        db.update("delete from batches where tenant_id=?",tenant);
+        db.update("delete from classes where tenant_id=?",tenant);
+        db.update("delete from academic_years where tenant_id=?",tenant);
         db.update("delete from tenants where id=?",tenant);
     }
 
@@ -212,7 +272,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             if(waiting!=null&&waiting>0)return;
             Thread.sleep(25);
         }
-        fail("Expected the guardian relationship update to be blocked by the final-send row lock.");
+        fail("Expected the database operation to wait on a final-send PostgreSQL row lock.");
     }
 
     @Test void changedStudentPhoneSuppressesNonFinanceFinalSend() throws Exception {
@@ -805,4 +865,139 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
                 "A message tenant must not reference a guardian owned by another tenant.");
         } finally { cleanup(db,tenantA);cleanup(db,tenantB); }
     }
+    @Test void deletedHomeworkAssignmentSuppressesFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        db.update("delete from assignments where tenant_id=? and id=?",tenant,homework.assignment());
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("HOMEWORK_ASSIGNMENT_STALE",result.reasonCode());verifyNoInteractions(preparation,rate,provider);
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void changedHomeworkDueDateSuppressesFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        db.update("update assignments set due_at=? where tenant_id=? and id=?",homework.dueAt().plusDays(1),tenant,homework.assignment());
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("HOMEWORK_ASSIGNMENT_STALE",result.reasonCode());verifyNoInteractions(preparation,rate,provider);
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void movedHomeworkBatchSuppressesFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        db.update("update assignments set batch_id=? where tenant_id=? and id=?",homework.alternateBatch(),tenant,homework.assignment());
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("HOMEWORK_ASSIGNMENT_STALE",result.reasonCode());verifyNoInteractions(preparation,rate,provider);
+            assertNull(db.queryForObject("select assignment_id from whatsapp_messages where id=?",UUID.class,claim.id()));
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void inactiveHomeworkEnrollmentSuppressesFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        db.update("update enrollments set status='INACTIVE' where tenant_id=? and student_id=? and batch_id=?",
+            tenant,homework.student(),homework.batch());
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("HOMEWORK_ENROLLMENT_INACTIVE",result.reasonCode());verifyNoInteractions(rate,provider);
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void homeworkAssignmentDeleteWaitsForInFlightProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(inv->{entered.countDown();if(!release.await(5,TimeUnit.SECONDS))throw new TimeoutException();return MetaWhatsAppCloudApi.SendResult.success("wamid-homework-delete");});
+        var service=proxy(database,preparation,rate,provider,2000);ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(entered.await(5,TimeUnit.SECONDS));
+            Future<Integer> deletion=executor.submit(()->db.update("""
+                /* homework-assignment-delete-test */
+                delete from assignments where tenant_id=? and id=?
+                """,tenant,homework.assignment()));
+            awaitDatabaseLockWait(db,"homework-assignment-delete-test");assertFalse(deletion.isDone());release.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,deletion.get(5,TimeUnit.SECONDS));
+            assertNull(db.queryForObject("select assignment_id from whatsapp_messages where id=?",UUID.class,claim.id()));
+        } finally {release.countDown();executor.shutdownNow();cleanup(db,tenant);}
+    }
+
+    @Test void homeworkDueDateChangeWaitsForInFlightProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        java.time.LocalDateTime changed=homework.dueAt().plusDays(1);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(inv->{entered.countDown();if(!release.await(5,TimeUnit.SECONDS))throw new TimeoutException();return MetaWhatsAppCloudApi.SendResult.success("wamid-homework-due");});
+        var service=proxy(database,preparation,rate,provider,2000);ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(entered.await(5,TimeUnit.SECONDS));
+            Future<Integer> update=executor.submit(()->db.update("""
+                /* homework-assignment-due-update-test */
+                update assignments set due_at=? where tenant_id=? and id=?
+                """,changed,tenant,homework.assignment()));
+            awaitDatabaseLockWait(db,"homework-assignment-due-update-test");assertFalse(update.isDone());release.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,update.get(5,TimeUnit.SECONDS));
+            assertEquals(changed,db.queryForObject("select due_at from assignments where tenant_id=? and id=?",
+                java.time.LocalDateTime.class,tenant,homework.assignment()));
+        } finally {release.countDown();executor.shutdownNow();cleanup(db,tenant);}
+    }
+
+    @Test void homeworkBatchMoveWaitsForInFlightProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(inv->{entered.countDown();if(!release.await(5,TimeUnit.SECONDS))throw new TimeoutException();return MetaWhatsAppCloudApi.SendResult.success("wamid-homework-batch");});
+        var service=proxy(database,preparation,rate,provider,2000);ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(entered.await(5,TimeUnit.SECONDS));
+            Future<Integer> move=executor.submit(()->db.update("""
+                /* homework-assignment-batch-move-test */
+                update assignments set batch_id=? where tenant_id=? and id=?
+                """,homework.alternateBatch(),tenant,homework.assignment()));
+            awaitDatabaseLockWait(db,"homework-assignment-batch-move-test");assertFalse(move.isDone());release.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,move.get(5,TimeUnit.SECONDS));
+            assertNull(db.queryForObject("select assignment_id from whatsapp_messages where id=?",UUID.class,claim.id()));
+            assertNull(db.queryForObject("select assignment_batch_id from whatsapp_messages where id=?",UUID.class,claim.id()));
+        } finally {release.countDown();executor.shutdownNow();cleanup(db,tenant);}
+    }
+
 }
