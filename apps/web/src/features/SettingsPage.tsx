@@ -4,7 +4,7 @@ import {api} from '../services';
 import {useAuth} from './auth/authStore';
 import WhatsAppTemplatesPanel from './WhatsAppTemplatesPanel';
 import WhatsAppMessagesPanel from './WhatsAppMessagesPanel';
-import {feeAttendanceRestrictionEnabled,withFeeAttendanceRestrictionEnabled,studentRanksEnabled,withStudentRanksEnabled} from './settingsPreferences.js';
+import {feeAttendanceRestrictionEnabled,withFeeAttendanceRestrictionEnabled,studentRanksEnabled,withStudentRanksEnabled,settingsCanSave} from './settingsPreferences.js';
 import {createTenantRequestFence} from './tenantRequestFence.js';
 
 const defaultWhatsAppSettings={graphApiVersion:'v27.0'};
@@ -90,7 +90,7 @@ function SettingsPageContent(){
 
  const set=(k:string,v:any)=>setS((x:any)=>({...x,[k]:v}));
  async function save(){
-  if(!tenantId||!settingsReady||settingsLoading||settingsSaving)return;
+  if(!settingsCanSave({tenantId,ready:settingsReady,loading:settingsLoading,saving:settingsSaving}))return;
   const token=tenantFence.current.capture();
   const requestId=++settingsRequest.current;
   setSettingsSaving(true);setE('');setOk(false);
@@ -159,7 +159,7 @@ function SettingsPageContent(){
    <TextField label="Support email" value={s.supportEmail||''} onChange={e=>set('supportEmail',e.target.value)} fullWidth/>
    <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Fee-based attendance restriction</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Block student self check-in when configured fees are overdue.</Typography></div><Switch checked={feeAttendanceRestrictionEnabled(s)} onChange={e=>setS((x:any)=>withFeeAttendanceRestrictionEnabled(x,e.target.checked))}/></Stack>
    <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Show student ranks</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Controls rank visibility in published results.</Typography></div><Switch checked={studentRanksEnabled(s)} onChange={e=>setS((x:any)=>withStudentRanksEnabled(x,e.target.checked))}/></Stack>
-   <Button variant="contained" onClick={save} disabled={!tenantId||!settingsReady||settingsLoading||settingsSaving}>{settingsSaving?'Saving…':'Save Settings'}</Button>
+   <Button variant="contained" onClick={save} disabled={!settingsCanSave({tenantId,ready:settingsReady,loading:settingsLoading,saving:settingsSaving})}>{settingsSaving?'Saving…':'Save Settings'}</Button>
   </Stack></CardContent></Card>}
   {wAccess&&<Card variant="outlined"><CardContent><Stack spacing={2}>
    <Typography sx={{fontWeight:900,fontSize:20}}>WhatsApp Business Cloud API</Typography>
