@@ -115,7 +115,7 @@ public class FacultyController {
   }
 
   @GetMapping("/classrooms")
-  @PreAuthorize("hasAuthority('academics.read') or hasAuthority('dashboard.read')")
+  @PreAuthorize("hasAuthority('academics.read') or hasAuthority('teachers.read') or hasAuthority('dashboard.read')")
   public List<Map<String,Object>> classrooms(){
     UUID t=TenantContextHolder.getRequired();
     return db.queryForList("select id,name,room_code,capacity,active from classrooms where tenant_id=? order by name",t);
