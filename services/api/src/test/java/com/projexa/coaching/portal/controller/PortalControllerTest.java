@@ -6,6 +6,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -46,5 +48,16 @@ class PortalControllerTest {
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of("id",ASSIGNMENT,"batch_id",BATCH));
     when(db.update(anyString(),any(Object[].class))).thenReturn(0);
     assertThrows(IllegalArgumentException.class,()->controller.submitHomework(STUDENT,ASSIGNMENT,auth));
+  }
+  @Test void missingOrInactiveAssignmentMapsToDomainValidation(){
+    when(db.queryForMap(anyString(),any(Object[].class))).thenThrow(new EmptyResultDataAccessException(1));
+    assertThrows(IllegalArgumentException.class,()->controller.submitHomework(STUDENT,ASSIGNMENT,auth));
+    verify(db,never()).update(anyString(),any(Object[].class));
+  }
+
+  @Test void databaseFailureDuringHomeworkSubmissionPropagates(){
+    when(db.queryForMap(anyString(),any(Object[].class))).thenThrow(new DataAccessResourceFailureException("database unavailable"));
+    assertThrows(DataAccessResourceFailureException.class,()->controller.submitHomework(STUDENT,ASSIGNMENT,auth));
+    verify(db,never()).update(anyString(),any(Object[].class));
   }
 }
