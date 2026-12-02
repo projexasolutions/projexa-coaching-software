@@ -31,9 +31,10 @@ public class WhatsAppSharedWebhookService {
     private static final int MAX_TOTAL_INBOUND = 500;
     private static final int MAX_TOTAL_TEMPLATE_EVENTS = 100;
     private static final int MAX_TOTAL_TEMPLATE_SIGNAL_EVENTS = 100;
+    private static final int MAX_TOTAL_PHONE_SIGNAL_EVENTS = 100;
 
     private static final String SETTINGS_FOR_WABAS_SQL_PREFIX = """
-        select s.tenant_id,s.business_account_id,s.phone_number_id,s.app_secret_ciphertext
+        select s.tenant_id,s.business_account_id,s.phone_number_id,s.verified_phone_number,s.app_secret_ciphertext
         from tenant_whatsapp_settings s
         join tenants t on t.id=s.tenant_id and t.status='ACTIVE'
         where s.business_account_id in
@@ -97,6 +98,7 @@ public class WhatsAppSharedWebhookService {
         int totalInbound = 0;
         int totalTemplateEvents = 0;
         int totalTemplateSignalEvents = 0;
+        int totalPhoneSignalEvents = 0;
         for (JsonNode entry : entries) {
             String waba = entry.path("id").asText("");
             if (!waba.matches("[0-9]{5,32}")) {
@@ -118,6 +120,16 @@ public class WhatsAppSharedWebhookService {
                     if (++totalTemplateSignalEvents > MAX_TOTAL_TEMPLATE_SIGNAL_EVENTS) {
                         throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
                             "Webhook contains too many template quality/category events.");
+                    }
+                } else if ("phone_number_quality_update".equals(field)) {
+                    if (++totalPhoneSignalEvents > MAX_TOTAL_PHONE_SIGNAL_EVENTS) {
+                        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                            "Webhook contains too many phone-number quality events.");
+                    }
+                    if (WhatsAppPhoneNumberIdentity.normalizeDisplayPhone(
+                            change.path("value").path("display_phone_number").asText("")) == null) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Webhook verified display number is invalid.");
                     }
                 } else if ("messages".equals(field)) {
                     JsonNode value = change.path("value");
@@ -224,6 +236,21 @@ public class WhatsAppSharedWebhookService {
                     for (Map<String,Object> row : authorizedByWaba.get(waba)) {
                         route(rowByTenant, routedEntries, row, entry, change);
                     }
+                } else if ("phone_number_quality_update".equals(field)) {
+                    String normalized = WhatsAppPhoneNumberIdentity.normalizeDisplayPhone(
+                        change.path("value").path("display_phone_number").asText(""));
+                    List<Map<String,Object>> matches = authorizedByWaba.get(waba).stream()
+                        .filter(row -> normalized.equals(WhatsAppPhoneNumberIdentity.normalizeDisplayPhone(
+                            value(row, "verified_phone_number")))).toList();
+                    if (matches.isEmpty()) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "Webhook display number does not match a verified tenant phone.");
+                    }
+                    if (matches.size() != 1) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Webhook display-number mapping is ambiguous.");
+                    }
+                    route(rowByTenant, routedEntries, matches.get(0), entry, change);
                 } else if ("messages".equals(field)) {
                     String phoneId = change.path("value").path("metadata").path("phone_number_id").asText();
                     List<Map<String,Object>> matches = authorizedByWaba.get(waba).stream()
