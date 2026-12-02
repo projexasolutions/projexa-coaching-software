@@ -26,7 +26,7 @@ public class WhatsAppTemplateService {
             select id,template_name,template_language,category,expected_variable_count,provider_status,
                 provider_template_id,provider_status_checked_at,provider_status_reason,
                 components_json::text as components_json,variable_mapping_json::text as variable_mapping_json
-            from whatsapp_templates where tenant_id=? and template_name=? and template_language=?
+            from whatsapp_templates where tenant_id=? and template_name=? and template_language=? for update
             """,tenantId,request.templateName(),request.language());
         if(rows.isEmpty())throw new IllegalStateException("WhatsApp template metadata was not persisted.");
         Map<String,Object> existing=rows.get(0);
@@ -44,7 +44,7 @@ public class WhatsAppTemplateService {
         if(mapping.size()>20)throw new IllegalArgumentException("Template variable mapping is limited to 20 slots.");
         List<Map<String,Object>> rows=db.queryForList("""
             select expected_variable_count,components_json::text as components_json
-            from whatsapp_templates where tenant_id=? and id=?
+            from whatsapp_templates where tenant_id=? and id=? for update
             """,tenantId,templateId);
         if(rows.isEmpty())throw new IllegalArgumentException("Template was not found for this tenant.");
         Map<String,Object> row=rows.get(0);
@@ -84,6 +84,8 @@ public class WhatsAppTemplateService {
     private String mappedStatus(String status){String normalized=status==null?"":status.trim().toUpperCase(Locale.ROOT);return recognizedStatus(normalized)?normalized:"PENDING_SYNC";}
     private boolean recognizedStatus(String status){return status!=null&&Set.of("APPROVED","REJECTED","PAUSED").contains(status.trim().toUpperCase(Locale.ROOT));}
     @Transactional public SyncSummary syncFromProvider(UUID tenantId,List<MetaWhatsAppCloudApi.ProviderTemplate> providerTemplates){
+        // Stable lock order prevents approval/mapping changes from racing final sends.
+        db.queryForList("select id from whatsapp_templates where tenant_id=? order by template_name,template_language for update",tenantId);
         int synced=0,skipped=0;Set<String> keys=new HashSet<>();Instant checkedAt=Instant.now();
         for(MetaWhatsAppCloudApi.ProviderTemplate item:providerTemplates==null?List.<MetaWhatsAppCloudApi.ProviderTemplate>of():providerTemplates){
             if(!validProviderTemplate(item)||!keys.add(item.name()+"|"+item.language())){skipped++;continue;}
