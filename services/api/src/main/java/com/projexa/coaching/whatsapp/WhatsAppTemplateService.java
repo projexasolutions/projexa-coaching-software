@@ -71,15 +71,29 @@ public class WhatsAppTemplateService {
         return WhatsAppTemplateComponentSlots.parse(json);
     }
     private boolean validProviderTemplate(MetaWhatsAppCloudApi.ProviderTemplate item){
-        return item!=null&&item.id()!=null&&item.id().matches("^[A-Za-z0-9_-]{1,128}$")
-            &&item.name()!=null&&item.name().matches("^[a-z0-9_]{1,128}$")
-            &&item.language()!=null&&item.language().matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")
-            &&item.category()!=null&&CATEGORIES.contains(item.category().trim().toUpperCase(Locale.ROOT))
-            &&item.variableCount()>=0&&item.variableCount()<=20&&validComponentsJson(item.componentsJson());
+        if(item==null||item.id()==null||!item.id().matches("^[A-Za-z0-9_-]{1,128}$")
+            ||item.name()==null||!item.name().matches("^[a-z0-9_]{1,128}$")
+            ||item.language()==null||!item.language().matches("^[a-z]{2,3}([_-][A-Za-z]{2,8})?$")
+            ||item.category()==null||!CATEGORIES.contains(item.category().trim().toUpperCase(Locale.ROOT))
+            ||item.variableCount()<0||item.variableCount()>20||!validComponentsJson(item.componentsJson()))return false;
+        try{return componentSlots(item.componentsJson()).size()==item.variableCount();}
+        catch(IllegalArgumentException invalidSlots){return false;}
     }
     private boolean validComponentsJson(String json){
         if(json==null||json.isBlank()||json.length()>MAX_COMPONENTS_JSON)return false;
-        try{JsonNode parsed=mapper.readTree(json);return parsed.isArray()&&parsed.size()<=10;}catch(Exception invalid){return false;}
+        try{
+            JsonNode parsed=mapper.readTree(json);
+            if(!parsed.isArray()||parsed.isEmpty()||parsed.size()>10)return false;
+            int bodyCount=0;
+            for(JsonNode component:parsed){
+                if(!component.isObject()||!component.path("type").isTextual())return false;
+                if("BODY".equalsIgnoreCase(component.path("type").asText())){
+                    if(!component.path("text").isTextual()||component.path("text").asText().isBlank())return false;
+                    bodyCount++;
+                }
+            }
+            return bodyCount==1;
+        }catch(Exception invalid){return false;}
     }
     private String mappedStatus(String status){String normalized=status==null?"":status.trim().toUpperCase(Locale.ROOT);return recognizedStatus(normalized)?normalized:"PENDING_SYNC";}
     private boolean recognizedStatus(String status){return status!=null&&Set.of("APPROVED","REJECTED","PAUSED").contains(status.trim().toUpperCase(Locale.ROOT));}
