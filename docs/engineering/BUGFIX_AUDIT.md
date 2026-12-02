@@ -3190,3 +3190,39 @@ Next:
 - Obtain full push and PR CI on the corrected branch head.
 - Fix any migration/test/runtime failures conservatively and rerun.
 - Only after V61 passes, begin M7b-21b account lifecycle signals.
+
+
+## M7b-21b — Meta account lifecycle / alert contract audit (in progress)
+
+Contract review date: 2026-12-03. Official references:
+- `account_update`: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
+- `account_alerts`: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_alerts
+
+Confirmed current payload details:
+- `account_update` is WABA/Messaging-account scoped. It includes `ACCOUNT_RESTRICTION`, `ACCOUNT_VIOLATION`, `DISABLED_UPDATE`, `ACCOUNT_DELETED`, `ACCOUNT_OFFBOARDED`, `ACCOUNT_RECONNECTED`, partner install/uninstall/add/remove, and other non-messaging lifecycle/pricing/verification events.
+- `ACCOUNT_RESTRICTION.restriction_info` is an array. The event may contain multiple restriction codes and optional expiration values. `remediation` is free text and must not be stored.
+- `DISABLED_UPDATE.ban_info.waba_ban_state` values are `DISABLE`, `REINSTATE`, and `SCHEDULE_FOR_DISABLE`; `waba_ban_date` is a display string, not a reliable event watermark.
+- `ACCOUNT_VIOLATION` supplies a normalized `violation_type`; a violation event alone is not proof that messaging is currently restricted.
+- Some account-update events include a single phone's `phone_number` display value. Those must route by WABA + normalized provider-verified display number; WABA-level events may fan out only to active tenants matching the verified Meta App Secret.
+- Partner events can include `waba_info.waba_id` different from `entry.id`, plus `partner_app_id`, `owner_business_id`, `solution_id` and partner IDs. The current shared router discovers candidate App Secrets from `entry.id`; this is not sufficient to safely route all partner events to a customer WABA. Do not implement partner fan-out until an explicit Meta App/WABA relationship mapping is designed.
+- `account_alerts` uses `entity_type` = BUSINESS, PHONE_NUMBER or CURRENT_STATUS_ID. BUSINESS alerts identify a business portfolio; PHONE_NUMBER/CURRENT_STATUS_ID alerts identify a phone_number_id. Route phone alerts through V59's WABA + phone_number_id ownership mapping and business alerts at WABA scope. Do not assume `entity_id` is always a WABA ID.
+- Alert severity/status/type are normalized fields. `alert_description` is free text and can include business names and remediation instructions; never persist it. Store normalized codes, a tenant-scoped entity fingerprint, provider timestamp and digest only.
+
+Dispatch policy decision:
+- Only documented messaging restrictions should block the corresponding outbound action. Calling-only/add-phone restrictions must not accidentally disable messaging.
+- `DISABLE`, `ACCOUNT_DELETED`, `ACCOUNT_OFFBOARDED`, confirmed partner-app uninstall/removal and `RESTRICTED_BIZ_INITIATED_MESSAGING` require fail-closed send protection.
+- `REINSTATE`, `ACCOUNT_RECONNECTED` and `PARTNER_APP_INSTALLED` must not automatically re-enable local dispatch; require a successful safe connection revalidation and explicit tenant enablement.
+- `ACCOUNT_VIOLATION` and account alerts are recorded as operational warnings unless a separate documented restriction is present.
+- Utility-template-only restrictions must be checked against the selected template category rather than globally blocking marketing/authentication templates.
+
+Current code finding:
+- Shared and tenant webhook processors still ignore `account_update` and `account_alerts` fields; no normalized account-state ledger or final-send restriction revalidation exists yet.
+- Partner-event routing is a concrete architecture blocker because `entry.id` and `waba_info.waba_id` can differ and the settings model does not yet persist a Meta App ID / explicit partner mapping.
+- No V62 migration or account lifecycle handler has been created in this audit step.
+
+Next:
+1. Design V62 normalized account-event ledger and per-tenant operational state without storing raw descriptions or remediation text.
+2. Add explicit Meta App ID / partner WABA relationship mapping before processing PARTNER_* events.
+3. Implement exact phone-specific vs WABA-wide routing and replay/monotonic protections.
+4. Add final-send checks for only the documented messaging restrictions, preserving local enabled/disabled state.
+5. Add PostgreSQL tests for disable/reinstate, account deletion/offboarding, calling-only restriction non-blocking, utility-only category behavior, partner mapping, account alerts and cross-tenant routing.
