@@ -131,6 +131,7 @@ class HomeworkControllerTest {
       Map<?,?> payload=(Map<?,?>)event.payload();
       assertEquals(assignmentId,payload.get("assignmentId"));
       assertEquals(BATCH,payload.get("batchId"));
+      assertEquals(payload.get("studentId").toString(),payload.get("_automationCooldownKey"));
       assertEquals(dueAt.toString(),payload.get("dueAt"));
     }
   }

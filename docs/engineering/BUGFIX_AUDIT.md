@@ -2097,3 +2097,14 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 2. Add a dedicated results-published event per student inside the existing result publication transaction.
 3. Add PostgreSQL rollback/idempotency tests for results publication.
 4. Only then wire the verified source events to mock-provider WhatsApp automation tests.
+
+
+## Per-student cooldown scope for homework assignment fan-out (2026-12-02)
+
+**Status: Implemented; CI verification pending.**
+
+- Homework assignment events include the internal `_automationCooldownKey` equal to the student UUID.
+- The existing automation cooldown reservation remains tenant/rule advisory-locked, but checks SUCCESS/RUNNING records within the same cooldown key when one is supplied. Events without a scope key retain the existing rule-global cooldown semantics.
+- This prevents a non-zero rule cooldown from sending to only the first student in an assignment fan-out, while still suppressing duplicate/in-flight events for the same student.
+- Added PostgreSQL tests for two concurrent students executing the same rule independently and for a RUNNING reservation suppressing a second event for the same student.
+- No change to action execution transaction boundaries or event idempotency. WhatsApp worker remains default-disabled.

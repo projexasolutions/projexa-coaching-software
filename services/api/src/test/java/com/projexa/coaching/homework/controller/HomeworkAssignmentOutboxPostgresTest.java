@@ -111,6 +111,7 @@ class HomeworkAssignmentOutboxPostgresTest {
                 JsonNode payload=mapper.readTree(String.valueOf(row.get("payload")));
                 assertEquals(assignmentId.toString(),payload.get("assignmentId").asText());
                 assertEquals(fixture.batch().toString(),payload.get("batchId").asText());
+                assertEquals(payload.get("studentId").asText(),payload.get("_automationCooldownKey").asText());
                 assertNotNull(payload.get("dueAt"));
                 assertTrue(payload.get("studentId").asText().equals(fixture.activeStudentOne().toString())
                     || payload.get("studentId").asText().equals(fixture.activeStudentTwo().toString()));

@@ -24,6 +24,7 @@ public class AutomationExecutionService {
     private static final String ACTIONS_SQL = "select action_type,action_config from automation_actions where rule_id=? order by action_order";
     private static final String COOLDOWN_SQL = "select coalesce(cooldown_seconds,0) from automation_rules where tenant_id=? and id=?";
     private static final String SUCCESS_COUNT_SQL = "select count(*) from automation_runs where tenant_id=? and rule_id=? and ((status='SUCCESS' and started_at>?) or status='RUNNING')";
+    private static final String SUCCESS_COUNT_SCOPED_SQL = "select count(*) from automation_runs where tenant_id=? and rule_id=? and ((status='SUCCESS' and started_at>?) or status='RUNNING') and event_payload->>'_automationCooldownKey'=?";
     private static final String ACTION_LEDGER_COUNT_SQL = "select count(*) from automation_run_actions where run_id=? and action_order=?";
     private static final String RULE_ACTIVE_SQL = "select active from automation_rules where id=? and tenant_id=?";
     private static final String CLAIM_RETRIES_SQL =
@@ -95,7 +96,7 @@ public class AutomationExecutionService {
             UUID ruleId = (UUID) rule.get("id");
             int maxDepth = rule.get("max_depth") == null ? 0 : ((Number) rule.get("max_depth")).intValue();
             if (maxDepth > 0 && depth >= maxDepth) continue;
-            if (cooldownActive(tenant, ruleId)) continue;
+            if (cooldownActive(tenant, ruleId, payload)) continue;
             List<Map<String,Object>> conditions = db.queryForList(CONDITIONS_SQL, ruleId);
             if (!matches(conditions, payload)) continue;
 
@@ -111,14 +112,14 @@ public class AutomationExecutionService {
                               List<Map<String,Object>> actionSnapshot, UUID runId, UUID claimToken) {
         try {
             if (reservationTransaction == null) {
-                if (cooldownActive(tenant, ruleId)) return false;
+                if (cooldownActive(tenant, ruleId, payload)) return false;
                 insertRun(tenant, ruleId, eventId, payload, actionSnapshot, runId, claimToken);
                 return true;
             }
             Boolean reserved = reservationTransaction.execute(status -> {
                 db.queryForList("select pg_advisory_xact_lock(hashtext(?::text),hashtext(?::text))",
                         tenant.toString(), ruleId.toString());
-                if (cooldownActive(tenant, ruleId)) return false;
+                if (cooldownActive(tenant, ruleId, payload)) return false;
                 insertRun(tenant, ruleId, eventId, payload, actionSnapshot, runId, claimToken);
                 return true;
             });
@@ -322,7 +323,7 @@ public class AutomationExecutionService {
         boolean depthAllowed = depth.isPresent() && depth.getAsInt() < 100 && (maxDepth <= 0 || depth.getAsInt() < maxDepth);
         List<Map<String,Object>> conditions = db.queryForList(CONDITIONS_SQL, ruleId);
         boolean conditionMatch = matches(conditions, payload);
-        boolean cooling = active && cooldownActive(tenant, ruleId);
+        boolean cooling = active && cooldownActive(tenant, ruleId, payload);
         List<Map<String,Object>> actions = db.queryForList(ACTIONS_SQL, ruleId);
         List<String> types = actions.stream().map(a -> String.valueOf(a.get("action_type"))).toList();
         boolean wouldExecute = active && depthAllowed && !cooling && conditionMatch;
@@ -336,11 +337,24 @@ public class AutomationExecutionService {
         return result;
     }
 
-    private boolean cooldownActive(UUID tenant, UUID rule) {
+    private boolean cooldownActive(UUID tenant, UUID rule, Object payload) {
         Integer seconds = db.queryForObject(COOLDOWN_SQL, Integer.class, tenant, rule);
         if (seconds == null || seconds <= 0) return false;
-        Integer count = db.queryForObject(SUCCESS_COUNT_SQL, Integer.class, tenant, rule, LocalDateTime.now().minusSeconds(seconds));
+        LocalDateTime since = LocalDateTime.now().minusSeconds(seconds);
+        String scopeKey = cooldownScopeKey(payload);
+        Integer count = scopeKey == null
+                ? db.queryForObject(SUCCESS_COUNT_SQL, Integer.class, tenant, rule, since)
+                : db.queryForObject(SUCCESS_COUNT_SCOPED_SQL, Integer.class, tenant, rule, since, scopeKey);
         return count != null && count > 0;
+    }
+
+    private String cooldownScopeKey(Object payload) {
+        if (!(payload instanceof Map<?,?> map) || map.get("_automationCooldownKey") == null) return null;
+        Object raw = map.get("_automationCooldownKey");
+        if (!(raw instanceof String key) || !key.matches("^[A-Za-z0-9._:-]{1,128}$")) {
+            throw new IllegalArgumentException("Automation cooldown scope key is invalid");
+        }
+        return key;
     }
 
     private boolean matches(List<Map<String,Object>> conditions, Object payload) {

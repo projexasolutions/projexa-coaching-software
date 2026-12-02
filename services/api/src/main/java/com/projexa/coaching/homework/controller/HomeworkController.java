@@ -150,6 +150,7 @@ public class HomeworkController {
       payload.put("assignmentId",assignmentId);
       payload.put("studentId",studentId);
       payload.put("batchId",batchId);
+      payload.put("_automationCooldownKey",studentId.toString());
       if(teacherId!=null)payload.put("teacherId",teacherId);
       if(dueAt!=null)payload.put("dueAt",dueAt.toString());
       events.publish(new DomainEvent(null,tenant,"HOMEWORK_ASSIGNMENT","homework.assignment.assigned",assignmentId,payload));

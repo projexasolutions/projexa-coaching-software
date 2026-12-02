@@ -56,6 +56,13 @@ class AutomationCooldownReservationPostgresTest {
 
     private Map<String,Object> payload() { return Map.of("phone","+919876543210","_automationDepth",0); }
 
+
+    private Map<String,Object> payload(String cooldownKey) {
+        Map<String,Object> scoped=new HashMap<>(payload());
+        scoped.put("_automationCooldownKey",cooldownKey);
+        return scoped;
+    }
+
     private Connection holdRuleAdvisoryLock(Database database,UUID tenant,UUID rule) throws Exception {
         Connection connection=database.dataSource().getConnection();
         connection.setAutoCommit(false);
@@ -153,6 +160,52 @@ class AutomationCooldownReservationPostgresTest {
             release.countDown();
             if(externalLock!=null){try{externalLock.rollback();}catch(Exception ignored){}try{externalLock.close();}catch(Exception ignored){}}
             executor.shutdownNow();cleanup(db,tenant,rule);
+        }
+    }
+
+
+    @Test
+    void concurrentEventsForDifferentStudentsHaveIndependentCooldownScopes() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db),rule=rule(db,tenant,300);
+        WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
+        AtomicInteger calls=new AtomicInteger();CountDownLatch entered=new CountDownLatch(2),release=new CountDownLatch(1);
+        blockQueue(queue,calls,entered,release);
+        ExecutorService executor=Executors.newFixedThreadPool(2);
+        UUID studentOne=UUID.randomUUID(),studentTwo=UUID.randomUUID();
+        try {
+            AutomationExecutionService service=service(database,queue);
+            Future<?> first=executor.submit(()->service.executeEvent(tenant,"audit.cooldown.test","student-one-event",payload(studentOne.toString())));
+            Future<?> second=executor.submit(()->service.executeEvent(tenant,"audit.cooldown.test","student-two-event",payload(studentTwo.toString())));
+            assertTrue(entered.await(8,TimeUnit.SECONDS),"Both student-scoped events should pass the same rule cooldown.");
+            assertEquals(2,calls.get());
+            release.countDown();first.get(8,TimeUnit.SECONDS);second.get(8,TimeUnit.SECONDS);
+            assertEquals(2,db.queryForObject("select count(*) from automation_runs where tenant_id=? and rule_id=? and status='SUCCESS'",Integer.class,tenant,rule));
+            service.executeEvent(tenant,"audit.cooldown.test","student-one-repeat",payload(studentOne.toString()));
+            service.executeEvent(tenant,"audit.cooldown.test","student-two-repeat",payload(studentTwo.toString()));
+            assertEquals(2,calls.get(),"A successful run suppresses repeats only for the same student scope.");
+        } finally {
+            release.countDown();executor.shutdownNow();executor.awaitTermination(5,TimeUnit.SECONDS);cleanup(db,tenant,rule);
+        }
+    }
+
+    @Test
+    void inFlightReservationSuppressesAnotherEventForTheSameStudentScope() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db),rule=rule(db,tenant,300);
+        WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
+        AtomicInteger calls=new AtomicInteger();CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        blockQueue(queue,calls,entered,release);
+        ExecutorService executor=Executors.newSingleThreadExecutor();
+        UUID student=UUID.randomUUID();
+        try {
+            AutomationExecutionService service=service(database,queue);
+            Future<?> first=executor.submit(()->service.executeEvent(tenant,"audit.cooldown.test","student-event-a",payload(student.toString())));
+            assertTrue(entered.await(5,TimeUnit.SECONDS));
+            service.executeEvent(tenant,"audit.cooldown.test","student-event-b",payload(student.toString()));
+            assertEquals(1,calls.get(),"The RUNNING reservation should suppress another event for the same student.");
+            assertEquals(1,db.queryForObject("select count(*) from automation_runs where tenant_id=? and rule_id=?",Integer.class,tenant,rule));
+            release.countDown();first.get(8,TimeUnit.SECONDS);
+        } finally {
+            release.countDown();executor.shutdownNow();executor.awaitTermination(5,TimeUnit.SECONDS);cleanup(db,tenant,rule);
         }
     }
 

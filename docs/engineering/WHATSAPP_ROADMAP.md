@@ -1051,3 +1051,8 @@ Tests cover stale student phone, inactive student, changed guardian, changed gua
 
 ### Next milestone — results.published source event
 Publish one minimal event per student in the same transaction that changes DRAFT results to PUBLISHED and marks the exam COMPLETED. Add rollback, duplicate-publication and tenant-isolation PostgreSQL tests before wiring result WhatsApp automations.
+
+
+### M7b-7a cooldown interaction correction (2026-12-02)
+
+A source-level integration review found that per-student assignment events would otherwise share the existing rule-global cooldown and suppress later students in the same batch. Added an internal `_automationCooldownKey=studentId` to these events and scoped cooldown checks to that key when present. Unscoped events retain global rule cooldown behavior. PostgreSQL tests cover concurrent different-student delivery and same-student in-flight suppression. CI verification pending.
