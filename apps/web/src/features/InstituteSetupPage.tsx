@@ -1,10 +1,12 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {
  Alert,Box,Button,Card,CardContent,Chip,Divider,LinearProgress,MenuItem,
  Stack,Step,StepLabel,Stepper,TextField,Typography
 } from '@mui/material';
 import {CheckCircleRounded,ArrowForwardRounded,SaveRounded,PlayArrowRounded} from '@mui/icons-material';
 import {api} from '../services';
+import {useAuth} from './auth/authStore';
+import {createTenantRequestFence} from './tenantRequestFence.js';
 
 const steps=[
  ['INSTITUTE_PROFILE','Institute Profile'],
@@ -37,13 +39,20 @@ export default function InstituteSetupPage(){
  const[data,setData]=useState<any>(null),[form,setForm]=useState<any>({}),[active,setActive]=useState(0);
  const[done,setDone]=useState<string[]>([]),[error,setError]=useState(''),[saved,setSaved]=useState(false);
  const[busy,setBusy]=useState(false);
+ const session=useAuth(s=>s.session);
+ const tenantId=session?.tenantId??null;
+ const canManage=Boolean(session?.roles?.includes('INSTITUTE_OWNER')||session?.permissions?.some((p:string)=>['setup.manage','settings.manage'].includes(p)));
+ const requestFence=useRef(createTenantRequestFence());
+ const[dataTenantId,setDataTenantId]=useState<string|null>(null),[loading,setLoading]=useState(true);
 
- async function load(){
+ async function load(request=requestFence.current.capture()){
+  setLoading(true);
+  setError('');
   try{
-   setError('');
    const r=await api.get('/institute-setup');
+   if(!requestFence.current.isCurrent(request))return;
    const d=r?.data?.data??r?.data??{};
-   setData(d);
+   setData(d);setDataTenantId(request.tenantId);
    const p=d.profile||{};
    setForm({
     instituteName:p.institute_name||'',slug:p.slug||'',instituteType:p.institute_type||'',
@@ -56,9 +65,22 @@ export default function InstituteSetupPage(){
    setDone(Array.isArray(raw)?raw:[]);
    const idx=steps.findIndex(s=>s[0]===p.current_step);
    setActive(idx<0?0:idx);
-  }catch(e:any){setError(e?.response?.data?.message||'Unable to load institute setup.')}
+  }catch(e:any){
+   if(!requestFence.current.isCurrent(request))return;
+   setData(null);setDataTenantId(request.tenantId);
+   setError(e?.response?.data?.message||'Unable to load institute setup.');
+  }finally{
+   if(requestFence.current.isCurrent(request))setLoading(false);
+  }
  }
- useEffect(()=>{load()},[]);
+ useEffect(()=>{
+  const request=requestFence.current.setTenant(tenantId);
+  setData(null);setDataTenantId(null);setForm({});setDone([]);setActive(0);setError('');setBusy(false);setSaved(false);
+  if(tenantId)void load(request);
+  else {setLoading(false);setError('Institute session is unavailable.');}
+  return ()=>requestFence.current.invalidate();
+ },[tenantId]);
+
 
  const progress=useMemo(()=>Math.round((done.length/steps.length)*100),[done]);
  const counts=data?.counts||{};
@@ -66,19 +88,31 @@ export default function InstituteSetupPage(){
  const current=steps[active]?.[0]||'INSTITUTE_PROFILE';
 
  async function saveProfile(){
-  try{setBusy(true);setError('');await api.put('/institute-setup/profile',form);await saveProgress(current);setSaved(true);setTimeout(()=>setSaved(false),2200);await load()}
-  catch(e:any){setError(e?.response?.data?.message||'Unable to save setup.')}finally{setBusy(false)}
+  const request=requestFence.current.capture();
+  if(!canManage||!request.tenantId)return;
+  try{
+   setBusy(true);setError('');
+   await api.put('/institute-setup/profile',form);
+   if(!requestFence.current.isCurrent(request))return;
+   await saveProgress(current,undefined,request);
+   if(!requestFence.current.isCurrent(request))return;
+   setSaved(true);setTimeout(()=>setSaved(false),2200);await load(request);
+  }catch(e:any){if(requestFence.current.isCurrent(request))setError(e?.response?.data?.message||'Unable to save setup.')}
+  finally{if(requestFence.current.isCurrent(request))setBusy(false)}
  }
 
- async function saveProgress(step=current,status?:string){
+ async function saveProgress(step=current,status?:string,request=requestFence.current.capture()){
+  if(!canManage||!requestFence.current.isCurrent(request))return;
   const next=done.includes(step)?done:[...done,step];
   await api.put('/institute-setup/progress',{
    currentStep:step,status:status||'CONFIGURING',completedSteps:JSON.stringify(next)
   });
-  setDone(next);
+  if(requestFence.current.isCurrent(request))setDone(next);
  }
 
  async function next(){
+  const request=requestFence.current.capture();
+  if(!canManage||!request.tenantId)return;
   try{
    setBusy(true);setError('');
    if(active===0){
@@ -86,37 +120,52 @@ export default function InstituteSetupPage(){
     const slug=String(form.slug||'').trim();
     if(!name||!slug) throw new Error('Institute name and slug are required.');
     await api.put('/institute-setup/profile',form);
+    if(!requestFence.current.isCurrent(request))return;
    }
    const nextIndex=Math.min(active+1,steps.length-1);
-   const step=steps[nextIndex][0];
-   await saveProgress(current,undefined);
-   setActive(nextIndex);
-   await api.put('/institute-setup/progress',{currentStep:step,status:'CONFIGURING',completedSteps:JSON.stringify(done.includes(current)?done:[...done,current])});
-  }catch(e:any){setError(e?.response?.data?.message||'Unable to save setup progress.')}finally{setBusy(false)}
+   const nextStep=steps[nextIndex][0];
+   const completed=done.includes(current)?done:[...done,current];
+   await api.put('/institute-setup/progress',{currentStep:nextStep,status:'CONFIGURING',completedSteps:JSON.stringify(completed)});
+   if(!requestFence.current.isCurrent(request))return;
+   setDone(completed);setActive(nextIndex);
+  }catch(e:any){if(requestFence.current.isCurrent(request))setError(e?.response?.data?.message||'Unable to save setup progress.')}
+  finally{if(requestFence.current.isCurrent(request))setBusy(false)}
  }
 
  async function ready(){
+  const request=requestFence.current.capture();
+  if(!canManage||!readiness.ready||!request.tenantId)return;
   try{
-   setBusy(true);const all=steps.map(s=>s[0]);
-   await api.put('/institute-setup/progress',{currentStep:'REVIEW_GO_LIVE',status:'READY_FOR_REVIEW',completedSteps:JSON.stringify(all)});
-   setDone(all);setActive(8);await load();
-  }catch(e:any){setError(e?.response?.data?.message||'Unable to mark setup ready.')}finally{setBusy(false)}
+   setBusy(true);
+   const completed=done.includes(current)?done:[...done,current];
+   await api.put('/institute-setup/progress',{currentStep:'REVIEW_GO_LIVE',status:'READY_FOR_REVIEW',completedSteps:JSON.stringify(completed)});
+   if(!requestFence.current.isCurrent(request))return;
+   setDone(completed);setActive(8);await load(request);
+  }catch(e:any){if(requestFence.current.isCurrent(request))setError(e?.response?.data?.message||'Unable to mark setup ready.')}
+  finally{if(requestFence.current.isCurrent(request))setBusy(false)}
  }
 
  async function goLive(){
+  const request=requestFence.current.capture();
+  if(!canManage||!readiness.ready||status!=='READY_FOR_REVIEW'||!request.tenantId)return;
   try{
    setBusy(true);
-   await api.put('/institute-setup/progress',{currentStep:'REVIEW_GO_LIVE',status:'GO_LIVE',completedSteps:JSON.stringify(steps.map(s=>s[0]))});
-   await load();
-  }catch(e:any){setError(e?.response?.data?.message||'Unable to complete go-live.')}finally{setBusy(false)}
+   const completed=done.includes('REVIEW_GO_LIVE')?done:[...done,'REVIEW_GO_LIVE'];
+   await api.put('/institute-setup/progress',{currentStep:'REVIEW_GO_LIVE',status:'GO_LIVE',completedSteps:JSON.stringify(completed)});
+   if(!requestFence.current.isCurrent(request))return;
+   setDone(completed);await load(request);
+  }catch(e:any){if(requestFence.current.isCurrent(request))setError(e?.response?.data?.message||'Unable to complete go-live.')}
+  finally{if(requestFence.current.isCurrent(request))setBusy(false)}
  }
 
- if(!data) return <LinearProgress/>;
+
+ if(!data||dataTenantId!==tenantId) return error&&dataTenantId===tenantId?<Alert severity="error">{error}<Button size="small" onClick={()=>void load()}>Retry</Button></Alert>:<LinearProgress/>;
 
  const status=data.profile?.setup_status||'DRAFT';
 
  return <Stack spacing={2.5}>
-  {error&&<Alert severity="error">{error}</Alert>}
+  {error&&<Alert severity="error">{error}<Button size="small" onClick={()=>void load()}>Retry</Button></Alert>}
+  {!canManage&&<Alert severity="info">Read-only setup view. You can review onboarding progress, but setup changes require setup.manage or settings.manage.</Alert>}
   {saved&&<Alert severity="success">Institute setup saved.</Alert>}
 
   <Card variant="outlined" sx={{borderRadius:3}}>
@@ -153,26 +202,26 @@ export default function InstituteSetupPage(){
     <Typography sx={{fontSize:18,fontWeight:900,mb:2}}>Institute Profile</Typography>
     <Stack spacing={2}>
      <Stack direction={{xs:'column',md:'row'}} spacing={2}>
-      <TextField fullWidth label="Institute name" value={form.instituteName||''} onChange={e=>setForm({...form,instituteName:e.target.value})}/>
-      <TextField fullWidth label="Institute slug" value={form.slug||''} onChange={e=>setForm({...form,slug:e.target.value})}/>
+      <TextField fullWidth disabled={!canManage||busy} label="Institute name" value={form.instituteName||''} onChange={e=>setForm({...form,instituteName:e.target.value})}/>
+      <TextField fullWidth disabled={!canManage||busy} label="Institute slug" value={form.slug||''} onChange={e=>setForm({...form,slug:e.target.value})}/>
      </Stack>
      <Stack direction={{xs:'column',md:'row'}} spacing={2}>
-      <TextField select fullWidth label="Institute type" value={form.instituteType||''} onChange={e=>setForm({...form,instituteType:e.target.value})}>
+      <TextField select fullWidth disabled={!canManage||busy} label="Institute type" value={form.instituteType||''} onChange={e=>setForm({...form,instituteType:e.target.value})}>
        {['SCHOOL_COACHING','COMPETITIVE_COACHING','MULTI_EXAM','HYBRID','OTHER'].map(x=><MenuItem key={x} value={x}>{x.replaceAll('_',' ')}</MenuItem>)}
       </TextField>
-      <TextField fullWidth label="Timezone" value={form.timezone||''} onChange={e=>setForm({...form,timezone:e.target.value})}/>
+      <TextField fullWidth disabled={!canManage||busy} label="Timezone" value={form.timezone||''} onChange={e=>setForm({...form,timezone:e.target.value})}/>
      </Stack>
      <Stack direction={{xs:'column',md:'row'}} spacing={2}>
-      <TextField fullWidth label="Contact email" value={form.contactEmail||''} onChange={e=>setForm({...form,contactEmail:e.target.value})}/>
-      <TextField fullWidth label="Contact phone" value={form.contactPhone||''} onChange={e=>setForm({...form,contactPhone:e.target.value})}/>
+      <TextField fullWidth disabled={!canManage||busy} label="Contact email" value={form.contactEmail||''} onChange={e=>setForm({...form,contactEmail:e.target.value})}/>
+      <TextField fullWidth disabled={!canManage||busy} label="Contact phone" value={form.contactPhone||''} onChange={e=>setForm({...form,contactPhone:e.target.value})}/>
      </Stack>
-     <TextField fullWidth multiline minRows={2} label="Address" value={form.address||''} onChange={e=>setForm({...form,address:e.target.value})}/>
+     <TextField fullWidth disabled={!canManage||busy} multiline minRows={2} label="Address" value={form.address||''} onChange={e=>setForm({...form,address:e.target.value})}/>
      <Stack direction={{xs:'column',md:'row'}} spacing={2}>
-      <TextField fullWidth label="Logo URL" value={form.logoUrl||''} onChange={e=>setForm({...form,logoUrl:e.target.value})}/>
-      <TextField fullWidth label="Primary color" value={form.primaryColor||''} onChange={e=>setForm({...form,primaryColor:e.target.value})}/>
-      <TextField fullWidth label="Secondary color" value={form.secondaryColor||''} onChange={e=>setForm({...form,secondaryColor:e.target.value})}/>
+      <TextField fullWidth disabled={!canManage||busy} label="Logo URL" value={form.logoUrl||''} onChange={e=>setForm({...form,logoUrl:e.target.value})}/>
+      <TextField fullWidth disabled={!canManage||busy} label="Primary color" value={form.primaryColor||''} onChange={e=>setForm({...form,primaryColor:e.target.value})}/>
+      <TextField fullWidth disabled={!canManage||busy} label="Secondary color" value={form.secondaryColor||''} onChange={e=>setForm({...form,secondaryColor:e.target.value})}/>
      </Stack>
-     <TextField fullWidth multiline minRows={2} label="Implementation notes" value={form.notes||''} onChange={e=>setForm({...form,notes:e.target.value})}/>
+     <TextField fullWidth disabled={!canManage||busy} multiline minRows={2} label="Implementation notes" value={form.notes||''} onChange={e=>setForm({...form,notes:e.target.value})}/>
      <Stack direction="row" justifyContent="flex-end" spacing={1.25}>
       <Button variant="outlined" startIcon={<SaveRounded/>} onClick={saveProfile} disabled={busy}>Save profile</Button>
       <Button variant="contained" endIcon={<ArrowForwardRounded/>} onClick={next} disabled={busy}>Save & continue</Button>
@@ -203,8 +252,8 @@ export default function InstituteSetupPage(){
        {(readiness.checks||[]).map((x:any)=><Alert key={x.name} severity={x.ready?'success':'warning'} icon={x.ready?<CheckCircleRounded/>:undefined} sx={{py:.25}}>{x.name}: {x.detail}</Alert>)}
       </Stack>
       <Stack direction={{xs:'column',sm:'row'}} spacing={1.25} sx={{mt:2}}>
-      <Button variant="outlined" onClick={ready} disabled={busy||status==='GO_LIVE'}>Mark ready for review</Button>
-      <Button variant="contained" color="success" startIcon={<PlayArrowRounded/>} onClick={goLive} disabled={busy||status!=='READY_FOR_REVIEW'||status==='GO_LIVE'||!readiness.ready}>Go Live</Button>
+      {canManage&&<Button variant="outlined" onClick={ready} disabled={busy||status==='GO_LIVE'||!readiness.ready}>Mark ready for review</Button>}
+      {canManage&&<Button variant="contained" color="success" startIcon={<PlayArrowRounded/>} onClick={goLive} disabled={busy||status!=='READY_FOR_REVIEW'||status==='GO_LIVE'||!readiness.ready}>Go Live</Button>}
       </Stack>
     </Box>}
    </CardContent>
@@ -212,7 +261,7 @@ export default function InstituteSetupPage(){
 
   {active>0&&<Stack direction="row" justifyContent="space-between">
    <Button disabled={active===0||busy} onClick={()=>setActive(Math.max(0,active-1))}>Back</Button>
-   <Button variant="contained" endIcon={<ArrowForwardRounded/>} disabled={busy||active===8} onClick={next}>Save & continue</Button>
+   {canManage&&<Button variant="contained" endIcon={<ArrowForwardRounded/>} disabled={busy||active===8} onClick={next}>Save & continue</Button>}
   </Stack>}
  </Stack>;
 }
