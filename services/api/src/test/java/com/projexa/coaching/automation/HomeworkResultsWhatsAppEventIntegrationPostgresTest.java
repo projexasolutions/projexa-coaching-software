@@ -8,6 +8,7 @@ import com.projexa.coaching.common.events.JdbcDomainEventPublisher;
 import com.projexa.coaching.common.security.ResourceAccess;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
 import com.projexa.coaching.homework.controller.HomeworkController;
+import com.projexa.coaching.homework.reminders.HomeworkReminderEventService;
 import com.projexa.coaching.results.controller.ResultsAnalyticsController;
 import com.projexa.coaching.whatsapp.WhatsAppMessageQueueService;
 import org.flywaydb.core.Flyway;
@@ -83,6 +84,14 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
         return (HomeworkController)factory.getProxy();
     }
 
+    private HomeworkReminderEventService reminderService(Database d,JdbcDomainEventPublisher publisher) {
+        HomeworkReminderEventService target=new HomeworkReminderEventService(d.jdbc(),publisher);
+        ProxyFactory factory=new ProxyFactory(target);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(new TransactionInterceptor(d.transactions(),new AnnotationTransactionAttributeSource()));
+        return (HomeworkReminderEventService)factory.getProxy();
+    }
+
     private ResultsAnalyticsController resultsController(Database d,JdbcDomainEventPublisher publisher) {
         ResultsAnalyticsController target=new ResultsAnalyticsController(d.jdbc(),mock(ResourceAccess.class),publisher);
         ProxyFactory factory=new ProxyFactory(target);
@@ -106,7 +115,8 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
         db.update("delete from automation_actions where rule_id in (select id from automation_rules where tenant_id=?)",tenant);
         db.update("delete from automation_conditions where rule_id in (select id from automation_rules where tenant_id=?)",tenant);
         db.update("delete from automation_rules where tenant_id=?",tenant);
-        db.update("delete from outbox_events where tenant_id=? and event_type in ('homework.assignment.assigned','results.published')",tenant);
+        db.update("delete from outbox_events where tenant_id=? and event_type in ('homework.assignment.assigned','homework.assignment.due_soon','results.published')",tenant);
+        db.update("delete from homework_reminder_events where tenant_id=?",tenant);
         db.update("delete from assignment_submissions where tenant_id=?",tenant);
         db.update("delete from assignments where tenant_id=?",tenant);
         db.update("delete from result_subjects where result_id in (select id from results where tenant_id=?)",tenant);
@@ -132,14 +142,23 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
         ObjectMapper mapper=new ObjectMapper();
         JdbcDomainEventPublisher publisher=new JdbcDomainEventPublisher(db,mapper);
         try {
-            LocalDateTime dueAt=LocalDateTime.now().plusDays(2);
+            LocalDateTime dueAt=LocalDateTime.now().plusHours(23);
+            dueAt=dueAt.withNano((dueAt.getNano()/1000)*1000);
             homeworkController(d,publisher).create(new HomeworkController.HomeworkRequest(f.batch(),null,"Integration homework",null,dueAt));
             resultsController(d,publisher).publish(f.exam());
 
+            UUID assignment=db.queryForObject("select id from assignments where tenant_id=? and title=?",
+                UUID.class,f.tenant(),"Integration homework");
+            createRule(db,f.tenant(),"homework.assignment.due_soon",
+              "{\\"recipientMode\\":\\"PRIMARY_GUARDIAN_PHONE\\",\\"studentIdPath\\":\\"studentId\\",\\"templateName\\":\\"homework_due_soon\\",\\"language\\":\\"en\\",\\"parameters\\":{\\"student_name\\":\\"student.name\\",\\"due_at\\":\\"dueAt\\"}}");
+            assertTrue(reminderService(d,publisher).publishReminder(
+              new HomeworkReminderEventService.ReminderRequest(f.tenant(),assignment,f.batch(),f.student(),
+                dueAt,1440,LocalDateTime.now())));
+
             List<Map<String,Object>> outbox=db.queryForList(
-              "select id,event_type,payload from outbox_events where tenant_id=? and event_type in ('homework.assignment.assigned','results.published') order by event_type",
+              "select id,event_type,payload from outbox_events where tenant_id=? and event_type in ('homework.assignment.assigned','homework.assignment.due_soon','results.published') order by event_type",
               f.tenant());
-            assertEquals(2,outbox.size());
+            assertEquals(3,outbox.size());
 
             UUID homeworkRule=createRule(db,f.tenant(),"homework.assignment.assigned",
               "{\"recipientMode\":\"PRIMARY_GUARDIAN_PHONE\",\"studentIdPath\":\"studentId\",\"templateName\":\"homework_assigned\",\"language\":\"en\",\"parameters\":{\"student_name\":\"student.name\",\"due_at\":\"dueAt\"}}");
@@ -157,18 +176,22 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
             }
 
             engine.executeEvent(f.tenant(),"homework.assignment.assigned",eventIds.get("homework.assignment.assigned"),payloads.get("homework.assignment.assigned"));
+            engine.executeEvent(f.tenant(),"homework.assignment.due_soon",eventIds.get("homework.assignment.due_soon"),payloads.get("homework.assignment.due_soon"));
             engine.executeEvent(f.tenant(),"results.published",eventIds.get("results.published"),payloads.get("results.published"));
             // Simulate Rabbit redelivery of the same outbox event IDs.
             engine.executeEvent(f.tenant(),"homework.assignment.assigned",eventIds.get("homework.assignment.assigned"),payloads.get("homework.assignment.assigned"));
+            engine.executeEvent(f.tenant(),"homework.assignment.due_soon",eventIds.get("homework.assignment.due_soon"),payloads.get("homework.assignment.due_soon"));
             engine.executeEvent(f.tenant(),"results.published",eventIds.get("results.published"),payloads.get("results.published"));
 
             var captured=org.mockito.ArgumentCaptor.forClass(WhatsAppMessageQueueService.EnqueueRequest.class);
-            verify(queue,times(2)).enqueue(eq(f.tenant()),captured.capture());
+            verify(queue,times(3)).enqueue(eq(f.tenant()),captured.capture());
             Map<String,WhatsAppMessageQueueService.EnqueueRequest> byTemplate=new HashMap<>();
             for(var request:captured.getAllValues())byTemplate.put(request.templateName(),request);
             var homeworkRequest=byTemplate.get("homework_assigned");
+            var dueSoonRequest=byTemplate.get("homework_due_soon");
             var resultsRequest=byTemplate.get("results_published");
             assertNotNull(homeworkRequest);
+            assertNotNull(dueSoonRequest);
             assertNotNull(resultsRequest);
             assertEquals("+919000000002",homeworkRequest.recipientE164());
             assertEquals("PRIMARY_GUARDIAN",homeworkRequest.recipientOwnerType());
@@ -180,6 +203,15 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
                 Integer.class,f.tenant(),homeworkRequest.assignmentId()));
             assertEquals(f.batch(),homeworkRequest.assignmentBatchId());
             assertEquals(dueAt,homeworkRequest.assignmentDueAt());
+            assertEquals("+919000000002",dueSoonRequest.recipientE164());
+            assertEquals("PRIMARY_GUARDIAN",dueSoonRequest.recipientOwnerType());
+            assertEquals(f.student(),dueSoonRequest.recipientStudentId());
+            assertEquals(f.parent(),dueSoonRequest.recipientParentId());
+            assertEquals("Asha Pote",dueSoonRequest.parameters().get("student_name"));
+            assertEquals(dueAt.toString(),dueSoonRequest.parameters().get("due_at"));
+            assertEquals(assignment,dueSoonRequest.assignmentId());
+            assertEquals(f.batch(),dueSoonRequest.assignmentBatchId());
+            assertEquals(dueAt,dueSoonRequest.assignmentDueAt());
             assertEquals("+919000000001",resultsRequest.recipientE164());
             assertEquals("STUDENT",resultsRequest.recipientOwnerType());
             assertEquals(f.student(),resultsRequest.recipientStudentId());
@@ -187,7 +219,7 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
             assertEquals("Asha Pote",resultsRequest.parameters().get("student_name"));
             assertEquals(f.exam().toString(),resultsRequest.parameters().get("exam_id"));
             assertNull(resultsRequest.assignmentId());assertNull(resultsRequest.assignmentBatchId());assertNull(resultsRequest.assignmentDueAt());
-            assertEquals(2,db.queryForObject("select count(*) from automation_runs where tenant_id=? and status='SUCCESS'",Integer.class,f.tenant()));
+            assertEquals(3,db.queryForObject("select count(*) from automation_runs where tenant_id=? and status='SUCCESS'",Integer.class,f.tenant()));
         } finally {
             TenantContextHolder.clear();
             cleanup(db,f.tenant());
