@@ -11,9 +11,9 @@
 - **M7 finance due/overdue:** tenant-local producer/outbox is implemented and verified, but the finance DUE/OVERDUE queue guard remains fail-closed.
 - **M7b shared final-send:** tenant, settings, template, consent, invoice/payment, claim, recipient owner, guardian relationship, homework assignment/batch, active enrollment and submission state are revalidated under bounded locks. V53–V55 and due-soon ledger/scheduler are CI-verified behind default-false gates.
 - **M7b-12 template status:** V58 webhook event ledger, provider timestamp watermark, stale callback rejection, dedupe and final-send-compatible template locking are verified by push/PR CI #1326/#1327.
-- **M7b-13 shared callback:** implemented; CI pending. New /api/v1/whatsapp/webhook/meta validates the original raw-body signature against candidate encrypted tenant Meta App Secrets, routes message events by WABA + phone ID, fans out WABA-level template events only to matching active tenants, and uses V59 to enforce unique phone ownership within a WABA.
+- **M7b-13 shared callback and tenant settings lifecycle:** verified in CI #1373/#1378; 436 API tests passed with no failures. New /api/v1/whatsapp/webhook/meta validates the original raw-body signature against candidate encrypted tenant Meta App Secrets, routes message events by WABA + phone ID, fans out WABA-level template events only to matching active tenants, and uses V59 to enforce unique phone ownership within a WABA.
 - **Operational state:** WhatsApp worker, HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta registration, approved live template or delivery is claimed.
-- **Next:** pass M7b-13 push/PR CI, then complete tenant/settings lifecycle and deployment-readiness checks.
+- **Next:** browser-level tenant-switch/role matrix for WhatsApp settings/templates, then verified category/quality/account webhook lifecycle contracts.
 
 **Branch:** audit/continuous-bugfix-loop-2026-11  
 **Status date:** 2026-12-02  
@@ -2687,36 +2687,32 @@ Implement inbound STOP/UNSUBSCRIBE consent revocation first, with no raw message
 Verify the app-level callback/subscription topology, implement template category lifecycle updates where supported, and complete tenant/setup deployment-readiness checks. Do not enable sending until Meta app approval, WABA subscription, approved templates, consent and production operational controls are verified.
 
 
-## M7b-13 — shared Meta app-level callback routing
+## M7b-13 — shared Meta app-level callback and tenant settings lifecycle
 
-**Status: Implemented; fresh push/PR CI pending.**
+**Status: verified in push/PR CI #1373 (run 46873978762) and #1378 (run 46874312754).**
 
-- Added the shared callback route /api/v1/whatsapp/webhook/meta; the tenant-specific /api/v1/whatsapp/webhook/{tenantId} remains supported.
-- Shared GET verification uses the deployment setting WHATSAPP_META_SHARED_WEBHOOK_VERIFY_TOKEN, separate from the Meta App Secret. It fails closed if unset.
-- Shared POST validates the original raw request body with HMAC-SHA256 before event processing. The WABA ID is used only to locate candidate active tenant settings; candidate app secrets are decrypted with tenant-scoped AAD and compared in constant time.
-- The valid signature selects the matching Meta App Secret. A callback mixing WABAs signed by different Meta Apps is rejected atomically.
-- Message delivery/inbound events route by WABA ID + Phone Number ID. WABA-level template-status events route to matching active tenant configurations for that verified Meta App.
-- V59 enforces unique (business_account_id, phone_number_id) ownership. A preflight detects existing duplicates and aborts migration without modifying data.
-- The existing tenant webhook processor is reused after signature validation; delivery status, inbound opt-out, template status, tenant isolation and deduplication behavior remain centralized.
-- Regression tests cover multi-WABA routing, template-status fan-out for tenants sharing a WABA, mixed app-secret rejection, duplicate phone mapping, shared challenge verification, body limits and retry response.
-- CI is pending. Do not mark verified until push and PR static/API/PostgreSQL/frontend workflows pass.
+- Shared /api/v1/whatsapp/webhook/meta callback routes multiple WABAs/Meta Apps using original raw-body HMAC-SHA256 verification. Tenant App Secrets remain encrypted; message events route by WABA + Phone Number ID and WABA-level template-status events fan out only to active tenants matching the verified App Secret.
+- V59 enforces unique (business_account_id, phone_number_id) ownership and aborts on existing duplicates without modifying rows.
+- WhatsAppSettingsService.save() now locks the tenant lifecycle row before settings, rejects missing/inactive tenants and follows the same tenant → settings lock order as final dispatch.
+- PostgreSQL concurrency test proves a settings save waits behind a tenant suspension and rejects after the suspension commits. Unit tests cover inactive-tenant rejection.
+- A TypeScript declaration was added for the shared JS tenant request fence.
+- CI #1366 initially caught the stale V58 migration assertion, colliding static WABA/phone fixtures and missing JS declaration. These were corrected without weakening V59 or changing production behavior.
+- CI #1373: 434 API tests passed; CI #1378: **436 API tests passed**, both with 0 failures/errors/skips. Both workflows passed static checks, API/PostgreSQL and frontend unit/build jobs.
 
-### Setup
+### Shared callback setup
 
-- Set WHATSAPP_META_SHARED_WEBHOOK_VERIFY_TOKEN in the API runtime secret manager and use the same random verify token in each Meta App Dashboard targeting this shared callback.
-- Keep each tenant's own Meta App Secret encrypted in its tenant WhatsApp settings; the shared router verifies against the app secret associated with the signed WABA configuration.
-- Configure the callback URL as https://<api-host>/api/v1/whatsapp/webhook/meta and subscribe each WABA to the required fields.
-- Preserve the raw body and X-Hub-Signature-256 header through the reverse proxy; enforce HTTPS and body limits; redact hub.verify_token from logs.
-- Verify unique WABA/phone mapping before applying V59.
+- Set WHATSAPP_META_SHARED_WEBHOOK_VERIFY_TOKEN in the API runtime secret manager; use the same high-entropy verify token in each Meta App Dashboard that targets the shared route.
+- Configure the callback as https://<api-host>/api/v1/whatsapp/webhook/meta.
+- Keep each tenant's Meta App Secret encrypted in its tenant settings.
+- Preserve raw body and X-Hub-Signature-256 through the reverse proxy; enforce HTTPS and request-size limits; redact hub.verify_token from logs.
+- Confirm unique WABA + phone-number ownership before applying V59.
 
 ### Limitations
 
-- Shared callback verification requires the same configured verify token across Meta Apps using that callback. Tenants needing different verify tokens can continue using the existing tenant-specific route.
-- A single callback request containing WABAs signed by different Meta Apps is rejected; each Meta App must deliver its own signed callback.
-- Template-status updates are fanned out to active tenant configurations for the WABA that match the verified app secret. Unknown local templates are safely ignored by the existing processor.
-- V59 has not been applied to production. No live Meta registration, credentials, approved production template or delivery is claimed.
-- Worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
+- V59 has not been applied to production. No live Meta app registration, WABA subscription, credentials, approved production template or delivery is verified.
+- WhatsApp worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
+- Category/quality/account webhook fields are not implemented until their exact provider payload contracts are verified.
 
 ### Next milestone
 
-Complete M7b-13 CI and validate the shared route behind the deployment reverse proxy. Then audit tenant suspension, settings changes, credential rotation and role permissions as one complete lifecycle slice. Implement category/quality/account webhook fields only after confirming their current Meta payload contracts.
+M7b-14: browser-level tenant-switch and role-permission tests for WhatsApp settings/template manager, followed by verified category/quality/account webhook lifecycle support.
