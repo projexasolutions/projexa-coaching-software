@@ -333,7 +333,7 @@ public class WhatsAppWebhookService {
         String senderHash = cipher.fingerprint(tenantId, recipientE164);
         String canonical = tenantId + "\n" + messageId + "\n" + senderHash + "\n" + keyword;
         try {
-            String payloadCanonical = canonical + "\\n" + timestamp.getEpochSecond();
+            String payloadCanonical = canonical + "\n" + timestamp.getEpochSecond();
             return new InboundOptOutEvent(messageId, recipientE164, keyword, timestamp, senderHash,
                 sha256(canonical.getBytes(StandardCharsets.UTF_8)),
                 sha256(payloadCanonical.getBytes(StandardCharsets.UTF_8)),
