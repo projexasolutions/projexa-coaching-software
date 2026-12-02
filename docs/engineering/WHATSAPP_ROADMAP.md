@@ -13,7 +13,8 @@
 - **M7b-12 template status:** V58 webhook event ledger, provider timestamp watermark, stale callback rejection, dedupe and final-send-compatible template locking are verified by push/PR CI #1326/#1327.
 - **M7b-13 shared callback and tenant settings lifecycle:** verified in CI #1373/#1378; 436 API tests passed with no failures. New /api/v1/whatsapp/webhook/meta validates the original raw-body signature against candidate encrypted tenant Meta App Secrets, routes message events by WABA + phone ID, fans out WABA-level template events only to matching active tenants, and uses V59 to enforce unique phone ownership within a WABA.
 - **Operational state:** WhatsApp worker, HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta registration, approved live template or delivery is claimed.
-- **Next:** browser-level tenant-switch/role matrix for WhatsApp settings/templates, then verified category/quality/account webhook lifecycle contracts.
+- **Latest UI checkpoint:** M7b-14 tenant-safe settings/template/message lifecycle verified in CI #1396/#1397; 38 frontend unit tests and 436 API tests passed.
+- **Next:** browser-level tenant/role matrix when an authenticated browser test harness is available, then verified category/quality/account webhook lifecycle contracts.
 
 **Branch:** audit/continuous-bugfix-loop-2026-11  
 **Status date:** 2026-12-02  
@@ -2716,3 +2717,25 @@ Verify the app-level callback/subscription topology, implement template category
 ### Next milestone
 
 M7b-14: browser-level tenant-switch and role-permission tests for WhatsApp settings/template manager, followed by verified category/quality/account webhook lifecycle support.
+
+
+## M7b-14 — tenant-safe settings and WhatsApp UI request lifecycle
+
+**Status: verified in push CI #1396 (run 46875183014) and PR CI #1397 (run 46875204012).**
+
+- SettingsPage remounts tenant-owned state when tenant ID changes. Existing request fences invalidate pending reads/writes during cleanup.
+- Institute settings cannot be edited or saved until GET /settings succeeds. Failed reads keep the form unavailable and expose Retry; save is disabled during load and concurrent save. This prevents a premature empty-object PUT from overwriting tenant preferences.
+- settingsCanSave centralizes the save preconditions and is unit-tested.
+- WhatsAppTemplatesPanel suppresses stale rows during tenant changes and fences asynchronous template operations.
+- WhatsAppMessagesPanel now fences list and cancellation requests by tenant, load sequence and mutation sequence; tenant switch/unmount clears all view state and stale responses are ignored.
+- tenantRequestFence.test.js is included in npm run test:unit. Frontend unit suite: **38/38 passed**; TypeScript and Vite production builds passed.
+- Push CI #1396 and PR CI #1397 passed static checks, API Maven/PostgreSQL and frontend unit/build. API suite: **436 tests, 0 failures/errors/skips; BUILD SUCCESS**.
+
+### Limitations
+
+- No browser automation package or authenticated browser E2E harness exists in apps/web. The new protections have unit/build verification but not real-browser tenant-switch/role-flow verification.
+- No production migration or live Meta integration/delivery is claimed. Worker remains default-disabled; finance DUE/OVERDUE queue remains fail-closed.
+
+### Next milestone
+
+M7b-15: add/enable an authenticated browser test harness for the WhatsApp settings/template/message screens and verify the role/tenant matrix. Then implement Meta category/quality/account webhook fields only after verifying the current Graph API payload contracts.
