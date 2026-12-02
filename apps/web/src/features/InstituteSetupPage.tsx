@@ -159,7 +159,7 @@ export default function InstituteSetupPage(){
  }
 
 
- if(!data||dataTenantId!==tenantId) return error&&dataTenantId===tenantId?<Alert severity="error">{error}<Button size="small" onClick={()=>void load()}>Retry</Button></Alert>:<LinearProgress/>;
+ if(loading||!data||dataTenantId!==tenantId) return error&&dataTenantId===tenantId?<Alert severity="error">{error}<Button size="small" onClick={()=>void load()}>Retry</Button></Alert>:<LinearProgress/>;
 
  const status=data.profile?.setup_status||'DRAFT';
 
@@ -223,8 +223,8 @@ export default function InstituteSetupPage(){
      </Stack>
      <TextField fullWidth disabled={!canManage||busy} multiline minRows={2} label="Implementation notes" value={form.notes||''} onChange={e=>setForm({...form,notes:e.target.value})}/>
      <Stack direction="row" justifyContent="flex-end" spacing={1.25}>
-      <Button variant="outlined" startIcon={<SaveRounded/>} onClick={saveProfile} disabled={busy}>Save profile</Button>
-      <Button variant="contained" endIcon={<ArrowForwardRounded/>} onClick={next} disabled={busy}>Save & continue</Button>
+      <Button variant="outlined" startIcon={<SaveRounded/>} onClick={saveProfile} disabled={!canManage||busy}>Save profile</Button>
+      <Button variant="contained" endIcon={<ArrowForwardRounded/>} onClick={next} disabled={!canManage||busy}>Save & continue</Button>
      </Stack>
     </Stack>
    </CardContent>
