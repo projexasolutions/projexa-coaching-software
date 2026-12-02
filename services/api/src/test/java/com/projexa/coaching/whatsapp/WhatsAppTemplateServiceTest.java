@@ -3,6 +3,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.*;
+import java.time.Instant;
+import java.sql.Timestamp;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -25,4 +27,14 @@ class WhatsAppTemplateServiceTest {
  @Test void providerVariableCountMustMatchComponentSlots(){UUID tenant=UUID.randomUUID(),id=UUID.randomUUID();stubSync(List.of(Map.of("id",id,"template_name","fee_reminder","template_language","en")));var invalid=new MetaWhatsAppCloudApi.ProviderTemplate("meta_mismatch","fee_reminder","en","UTILITY","APPROVED",0,"[{\"type\":\"BODY\",\"text\":\"{{1}}\"}]");var summary=service.syncFromProvider(tenant,List.of(invalid),snapshot());assertEquals(0,summary.synced());assertEquals(1,summary.skipped());verify(db).update(contains("set provider_status='PAUSED'"),any(Object[].class));}
  @Test void inactiveTenantCannotApplyProviderResults(){UUID tenant=UUID.randomUUID();when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of("status","SUSPENDED")));assertThrows(IllegalStateException.class,()->service.syncFromProvider(tenant,List.of(),snapshot()));verify(db,never()).update(anyString(),any(Object[].class));}
  @Test void changedSettingsCannotApplyStaleProviderResults(){UUID tenant=UUID.randomUUID();when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of("status","ACTIVE")),List.of(Map.of("business_account_id","changed-account","graph_api_version","v23.0","access_token_ciphertext","ciphertext-fixture","enabled",false,"connection_status","NOT_TESTED")));assertThrows(IllegalStateException.class,()->service.syncFromProvider(tenant,List.of(),snapshot()));verify(db,never()).update(anyString(),any(Object[].class));}
+ @Test void providerSyncPersistsMetaLastUpdatedTimeForMonotonicWebhookOrdering(){
+  UUID tenant=UUID.randomUUID();stubSync(List.of());Instant updated=Instant.parse("2026-12-02T10:00:00Z");
+  var providerTemplate=new MetaWhatsAppCloudApi.ProviderTemplate("meta_123","fee_reminder","en","UTILITY","APPROVED",0,
+      "[{\"type\":\"BODY\",\"text\":\"Fee reminder\"}]",updated);
+  service.syncFromProvider(tenant,List.of(providerTemplate),snapshot());
+  ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+  verify(db).update(contains("provider_status_event_at"),args.capture());
+  assertEquals(Timestamp.from(updated),args.getValue()[9]);
+ }
+
 }
