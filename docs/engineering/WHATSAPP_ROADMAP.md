@@ -3142,3 +3142,30 @@ Official Meta reference:
 https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/phone_number_quality_update
 
 Next milestone: M7b-21b WABA account restrictions, disabled/reinstated lifecycle, partner app installation/offboarding and normalized account alerts. Raw alert descriptions/remediation prose remain excluded.
+
+
+## M7b-21b — WABA account lifecycle and account-alert contract audit
+
+**Status: IN PROGRESS — contract review complete; implementation not started.**
+
+Official Meta references checked 2026-12-03:
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_alerts
+
+Contract findings:
+- `account_update` includes WABA restriction, violation, disable/reinstate, deleted, offboarded/reconnected and partner lifecycle events. `ACCOUNT_RESTRICTION.restriction_info` is an array; never store its free-text `remediation`.
+- `DISABLED_UPDATE` uses `waba_ban_state` = `DISABLE`, `REINSTATE`, or `SCHEDULE_FOR_DISABLE`.
+- `ACCOUNT_VIOLATION` supplies a normalized violation type but is not itself proof of an active messaging restriction.
+- Phone-specific account events may include `phone_number`; route by WABA + normalized verified display number.
+- Partner events may contain `waba_info.waba_id` different from `entry.id`. Current candidate-secret lookup by entry WABA is insufficient to safely route those events. Add explicit Meta App ID / partner WABA mapping before processing PARTNER_* events.
+- `account_alerts` entity types: BUSINESS, PHONE_NUMBER, CURRENT_STATUS_ID. BUSINESS entity IDs are business portfolio IDs; phone entities use phone_number_id. Route with the correct ownership key.
+- Store normalized severity/status/type, entity fingerprint, timestamp and digest only. Never store `alert_description` or remediation prose.
+
+Safety policy:
+- Block only the documented messaging restrictions that apply to the outbound action. Calling-only/add-phone restrictions must not block messaging.
+- DISABLE, account deletion/offboarding, confirmed app uninstall/removal and RESTRICTED_BIZ_INITIATED_MESSAGING require fail-closed send checks.
+- REINSTATE / ACCOUNT_RECONNECTED / PARTNER_APP_INSTALLED do not auto-enable the local worker; require safe connection revalidation and explicit tenant enablement.
+- Utility-only restrictions are category-specific; they must not globally block unrelated template categories.
+- ACCOUNT_VIOLATION and account alerts are operational warnings unless a separate active messaging restriction is present.
+
+**Current status:** shared/tenant processors currently ignore account_update/account_alerts; no V62 code/migration has been committed. Partner-event mapping is a blocker that must be designed before PARTNER_* handling. Next implementation: V62 normalized event ledger + tenant/WABA operational state, then final-send restriction checks and PostgreSQL regressions.
