@@ -1665,3 +1665,45 @@ CI:
 - Correction commit: c097e197bbc3bb13bed561b989f73b788410a34c.
 - Fresh CI #999 was queued for the declaration correction; full verification is pending.
 
+## Faculty ↔ Timetable reference synchronization audit (2026-12-02)
+
+**Status: implementation and regression tests committed; CI #1024/#1025 pending at the last check.**
+
+### Coverage
+- Faculty routes: teacher list/detail/create/update/archive, teacher batch/subject assignment replacement, assignment reads, classroom list/create/update/archive and faculty resources.
+- Authorization: teachers.read/create/update/delete, academics.read/manage and settings.manage gates reviewed; tenant context scopes teacher, classroom, batch and subject queries.
+- Schema: V3 teacher/assignment/classroom tables; V12 indexes for tenant/status/name, batch assignments, subject assignments and active classrooms; V12 CHECK constraints for teacher status and non-negative classroom capacity.
+- Frontend: FacultyPage teacher/classroom CRUD, assignment dialogs, loading/error/retry/empty states and request-sequence fencing.
+- Cross-module: TimetableController reference validation and V11 timetable transaction/overlap-lock path reviewed together with FacultyController lifecycle/assignment writes.
+
+### Findings and fixes
+1. **Inactive teachers could receive new batch/subject assignments.** saveAssignments previously called requireTeacher (existence only), so INACTIVE/ON_LEAVE/ARCHIVED teachers could be assigned. It now locks and requires an ACTIVE teacher row FOR UPDATE. Active batch and subject rows are locked FOR SHARE first, then the teacher row, before replacing assignment rows.
+2. **Timetable reference checks could race Faculty/Academics changes.** Subject, class-subject, teacher, teacher-batch assignment, teacher-subject and classroom checks were read-only. TimetableController now takes FOR SHARE locks on the exact active/reference rows before conflict checks and insert/update. This serializes with teacher status updates, assignment replacement, classroom status updates and subject/class-subject changes.
+3. **Faculty UI exposed assignment controls for inactive teachers.** The assignment control is now disabled unless the teacher status is ACTIVE.
+4. **Faculty load failure retained stale records/resources.** A failed Promise.all load previously left previous teachers, classrooms, batches and subjects visible. Added a typed failure-state helper that clears all lists and preserves a safe error message; two frontend unit tests cover API and fallback errors.
+
+### Lock ordering
+- Faculty assignment replacement: active batches (UUID-sorted) FOR SHARE → active subjects (UUID-sorted) FOR SHARE → active teacher FOR UPDATE → per-teacher assignment advisory lock → assignment delete/insert.
+- Timetable create/update: batch/year/class and optional stream/class-stream locks → active subject/class-subject locks → active teacher and teacher-batch/teacher-subject locks → active classroom lock → sorted batch/teacher/classroom conflict advisory locks → overlap queries and write.
+- Teacher/classroom/subject lifecycle updates lock their own rows through UPDATE and therefore wait for timetable FOR SHARE locks. This order avoids acquiring the teacher row before the batch/subject rows in assignment replacement.
+
+### Regression coverage and commits
+- FacultyControllerTest: rejects inactive teacher, rejects inactive batch, verifies batch/subject locks precede teacher lock, verifies transactional assignment replacement.
+- TimetableControllerTest: rejects inactive teacher, rejects unmapped subject/unassigned teacher, verifies tenant-scoped delete and conflict lock ordering.
+- Faculty frontend helper tests: clears teachers/classrooms/batches/subjects after load failure.
+- Production commits: 2951b2dcb031f9e98f94bc8e64dbf43341448f57 (faculty assignment lifecycle); 7e2cb3a96c8d160670d7df29c694ebaabe1c6136 (timetable reference row locks); 01e2f62e9dd575e9f89d4cbb0c3e9a728564b06a (faculty UI stale-state/active control).
+- Test commits: 5e24782f6ff6bb204d3e646e74f70110b10d530c, 84b606f7dadd96a39ee02089eb4b27ded22cc9a0, 15405139ca4d67e4d24900ee03af3a3da8f174e4, 8e0ed2e2f6fe1f80a7cd13b528e22e8cce121181, d16550cb0ff2990a05e3d00bd5777183215203c8, a4ffd18f05dfbb3f7d9b658f97db193590a1a6ea, 29e3c5f09b46e01f83bea4ed65e30beec75a546d, bc1e6331f0a7244304ac206898f8e1decbbc1738, aee1157bdf11313c901187ac37f25f949a93e9cd.
+
+### Verification and limitations
+- Timetable type-declaration correction CI #999 passed static, API Maven/PostgreSQL and frontend unit/build.
+- CI #1022/#1023 failed on two FacultyControllerTest mock stubs that did not match JdbcTemplate varargs queryForList calls; production code compiled and the other test suite portions ran. Updated the stubs to match the typed varargs overload and inspect SQL. CI #1024/#1025 are the fresh verification runs; no full pass is claimed yet.
+- Dedicated PostgreSQL concurrency tests for teacher archive vs timetable create, assignment replacement vs timetable create, classroom deactivation vs timetable create and subject/class-subject removal vs timetable create remain outstanding.
+- FacultyPage still shows edit/archive controls to read-only users; backend authorization remains authoritative, but permission-aware action visibility is a UI follow-up.
+- No migration or existing data was changed.
+
+### Next
+1. Verify CI #1024/#1025.
+2. Add PostgreSQL concurrency tests for Faculty/Timetable lock ordering.
+3. Add permission-aware FacultyPage action visibility.
+4. Continue the next complete vertical slice without repeating the already-reviewed finance, attendance, admissions, timetable or automation modules.
+
