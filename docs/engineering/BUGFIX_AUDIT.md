@@ -2175,3 +2175,22 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 
 - Updated the existing trigger-event helper text and student-ID mapping guidance to include the verified `homework.assignment.assigned` and `results.published` source events.
 - This is discoverability only; the existing free-text trigger input, recipient selector, template mapping and activation controls remain unchanged. No rule is created or activated by this UI change.
+
+
+## Homework final-send linkage gap — M7b-7d (2026-12-02)
+
+**Status: Blocked pending implementation; homework WhatsApp activation is not safe yet.**
+
+The M7b-7a/M7b-7c source-event and mock-queue path is verified, but a final-send review found that the current message record/claim does not persist homework assignment linkage. `whatsapp_messages` currently carries invoice metadata and recipient-owner metadata, but not assignmentId/batchId/dueAt. `FinanceInvoiceReminderFinalSendService.sendAny` locks tenant, settings, template, consent, optional invoice, claim and recipient owner, but does not lock/revalidate the homework assignment.
+
+Consequently an assignment could be edited, moved or deleted after the automation queues a message but before provider dispatch. The event-to-mock-queue test does not prove this final-send lifecycle is safe.
+
+### Required M7b-7d work
+1. Add a forward-only V54 migration with nullable assignment linkage metadata and tenant-safe composite foreign keys/indexes.
+2. Extend `EnqueueRequest`, WhatsApp message persistence/idempotency comparison and claimed-message projection with assignmentId, assignmentBatchId and assignmentDueAt.
+3. Extend the shared final-send transaction to lock the tenant-scoped assignment and verify it still exists, remains in the expected batch and has the same dueAt before rate reservation/provider send.
+4. Revalidate the recipient student remains ACTIVE and enrolled in the current assignment batch; keep the current student/guardian contact and consent locks.
+5. Add PostgreSQL tests for assignment deletion, due-date change and batch move racing final send; stale messages must be cancelled without provider calls.
+6. Only after those tests pass, design the tenant-local due-soon scheduler and unique per-student reminder ledger.
+
+**Do not activate** `homework.assignment.assigned` or `homework.assignment.due_soon` WhatsApp rules until M7b-7d is verified. Due-soon scheduling has not been implemented. Worker remains default-disabled.

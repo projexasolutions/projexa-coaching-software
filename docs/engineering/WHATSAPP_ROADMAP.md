@@ -1117,3 +1117,22 @@ A follow-up compile check also identified the checked `NoSuchMethodException` fr
 ### Automation UI event examples
 
 The Automation Center trigger examples now include `homework.assignment.assigned` and `results.published`, and its student-ID path guidance lists homework/results alongside attendance/finance. This only exposes the already-verified event names; it does not create or activate any rule.
+
+
+## M7b-7d — Homework final-send lifecycle safety
+
+**Status: Blocked / next implementation milestone.**
+
+M7b-7a and M7b-7c verify the transactional source event and the event → AutomationExecutionService → mocked queue mapping. They do not yet make homework delivery activation-safe.
+
+The current WhatsApp message schema/claim omits assignment linkage, and the shared final-send transaction does not lock/revalidate an assignment. A queued homework message could therefore outlive an assignment deletion, due-date edit or batch move.
+
+Required before homework WhatsApp activation:
+- Forward-only V54: tenant-scoped assignmentId, assignmentBatchId and assignmentDueAt metadata with composite FKs/indexes.
+- Propagate metadata through EnqueueRequest, message idempotency, claim projection and final-send validation.
+- Lock/revalidate assignment and active student enrollment through the bounded provider request.
+- PostgreSQL races: delete-vs-send, due-date-change-vs-send, batch-move-vs-send; stale message must be cancelled with no provider call.
+
+Only after M7b-7d passes should the due-soon scheduler be implemented. Scheduler design must use tenant-local date/time, a unique per-tenant/assignment/student/reminder-date ledger, assignment revalidation and safe handling of DST/reschedule/cancellation.
+
+No homework WhatsApp rules should be activated; worker remains default-disabled.
