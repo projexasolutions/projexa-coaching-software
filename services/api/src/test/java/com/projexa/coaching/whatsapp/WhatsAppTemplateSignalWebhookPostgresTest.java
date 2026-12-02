@@ -213,6 +213,29 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
         }
     }
 
+    @Test void conflictingSignalReusingProviderTemplateTimestampIsRejected() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        long timestamp = Instant.now().minusSeconds(20).getEpochSecond();
+        try {
+            settings(f.db(), tenant, APP_SECRET);
+            UUID id = template(f.db(), tenant, "UTILITY");
+            assertEquals(1, processTenant(f, tenant,
+                qualityPayload("GREEN", "YELLOW", timestamp)).applied());
+
+            ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
+                () -> processTenant(f, tenant, qualityPayload("GREEN", "RED", timestamp)));
+            assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+            assertEquals(1, f.db().queryForObject("""
+                select count(*) from whatsapp_template_signal_webhook_events where tenant_id=?
+                """, Integer.class, tenant));
+            assertEquals("YELLOW", f.db().queryForObject(
+                "select provider_quality_score from whatsapp_templates where id=?", String.class, id));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
     @Test void impendingCategoryChangeRemainsPendingUntilCompletedProviderEvent() throws Exception {
         Fixture f = fixture();
         UUID tenant = tenant(f.db());
