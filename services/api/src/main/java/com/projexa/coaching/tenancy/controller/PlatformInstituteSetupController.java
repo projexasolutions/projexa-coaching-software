@@ -83,6 +83,7 @@ public class PlatformInstituteSetupController {
             throw new ApiException("VALIDATION_ERROR", "This institute slug is already in use.");
 
         ensureProfile(tenantId);
+        lockSetupStatus(tenantId);
         db.update("""
             update tenants
             set name=?,slug=?,logo_url=?,primary_color=?,secondary_color=?,
@@ -139,7 +140,21 @@ public class PlatformInstituteSetupController {
         }
 
         ensureProfile(tenantId);
+        String currentStatus = lockSetupStatus(tenantId);
+
+        if ("GO_LIVE".equals(currentStatus)) {
+            if (status != null && !"GO_LIVE".equals(status)) {
+                throw new ApiException("INVALID_SETUP_TRANSITION", "A live institute cannot leave GO_LIVE through setup progress.");
+            }
+            if ("GO_LIVE".equals(status)) {
+                return ApiResponse.ok(null);
+            }
+        }
+
         if ("GO_LIVE".equals(status)) {
+            if (!"READY_FOR_REVIEW".equals(currentStatus)) {
+                throw new ApiException("SETUP_REVIEW_REQUIRED", "Institute setup must be marked READY_FOR_REVIEW before go-live.");
+            }
             Map<String,Object> tenant = db.queryForMap(
                 "select name,slug from tenants where id=?", tenantId);
             Map<String,Object> checks = new LinkedHashMap<>();
@@ -193,6 +208,12 @@ public class PlatformInstituteSetupController {
             "select count(*) from tenants where id=?", Integer.class, tenantId);
         if (count == null || count == 0)
             throw new ApiException("NOT_FOUND", "Institute not found.");
+    }
+
+    private String lockSetupStatus(UUID tenantId) {
+        return db.queryForObject(
+            "select setup_status from institute_setup_profiles where tenant_id=? for update",
+            String.class, tenantId);
     }
 
     private void ensureProfile(UUID tenantId) {
