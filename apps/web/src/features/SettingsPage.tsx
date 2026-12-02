@@ -4,6 +4,7 @@ import {api} from '../services';
 import {useAuth} from './auth/authStore';
 import WhatsAppTemplatesPanel from './WhatsAppTemplatesPanel';
 import WhatsAppMessagesPanel from './WhatsAppMessagesPanel';
+import {feeAttendanceRestrictionEnabled,withFeeAttendanceRestrictionEnabled,studentRanksEnabled,withStudentRanksEnabled} from './settingsPreferences.js';
 
 export default function SettingsPage(){
  const session=useAuth(x=>x.session);
@@ -30,8 +31,8 @@ export default function SettingsPage(){
   <Card variant="outlined"><CardContent><Typography sx={{fontWeight:900,fontSize:20,mb:2}}>Institute Settings</Typography><Stack spacing={2}>
    <TextField label="Institute display name" value={s.instituteName||''} onChange={e=>set('instituteName',e.target.value)} fullWidth/>
    <TextField label="Support email" value={s.supportEmail||''} onChange={e=>set('supportEmail',e.target.value)} fullWidth/>
-   <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Fee-based attendance restriction</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Block student self check-in when configured fees are overdue.</Typography></div><Switch checked={Boolean(s.feeAttendanceRestriction&&typeof s.feeAttendanceRestriction==='object'?s.feeAttendanceRestriction.enabled:s.feeAttendanceRestriction)} onChange={e=>setS((x:any)=>({...x,feeAttendanceRestriction:{...(x.feeAttendanceRestriction&&typeof x.feeAttendanceRestriction==='object'?x.feeAttendanceRestriction:{}),enabled:e.target.checked}}))}/></Stack>
-   <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Show student ranks</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Controls rank visibility in published results.</Typography></div><Switch checked={typeof s.ranking?.visibility==='string'?s.ranking.visibility!=='HIDDEN':s.showRanks!==false} onChange={e=>setS((x:any)=>({...x,ranking:{...(x.ranking&&typeof x.ranking==='object'?x.ranking:{}),visibility:e.target.checked?'STUDENT_PARENT':'HIDDEN'}}))}/></Stack>
+   <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Fee-based attendance restriction</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Block student self check-in when configured fees are overdue.</Typography></div><Switch checked={feeAttendanceRestrictionEnabled(s)} onChange={e=>setS((x:any)=>withFeeAttendanceRestrictionEnabled(x,e.target.checked))}/></Stack>
+   <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Show student ranks</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Controls rank visibility in published results.</Typography></div><Switch checked={studentRanksEnabled(s)} onChange={e=>setS((x:any)=>withStudentRanksEnabled(x,e.target.checked))}/></Stack>
    <Button variant="contained" onClick={save}>Save Settings</Button>
   </Stack></CardContent></Card>
   {wAccess&&<Card variant="outlined"><CardContent><Stack spacing={2}>
