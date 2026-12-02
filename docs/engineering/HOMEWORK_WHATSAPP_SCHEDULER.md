@@ -1,6 +1,6 @@
 # Homework WhatsApp Due-Soon Scheduler — Engineering Design
 
-**Status:** Implemented behind default-disabled gates; CI verification pending.  
+**Status:** Implemented behind default-disabled gates; scheduler push/PR CI passed; UI helper PR CI passed.  
 **Scope:** Outbound homework due-soon reminders only. No inbox/conversation work.
 
 ## 1. Existing infrastructure
@@ -125,3 +125,12 @@ No direct RabbitMQ publish and no provider call from the scheduler.
 - Existing Portal submission and teacher grading paths lock the assignment first. The final-send path also locks assignment first, then owner/enrollment and submission, preserving the source lock order. A submission insert racing with a provider request waits behind the assignment lock; submission-first is observed and suppresses the reminder.
 - Final-send now also rejects a queued due-soon reminder after the assignment dueAt has passed in the tenant's IANA timezone. A null dueAt remains valid for non-deadline assignment notifications.
 - PostgreSQL tests cover submitted suppression, past-due suppression and submission-insert-vs-provider-send serialization.
+
+
+## 10. CI and rollout checkpoint — 2026-12-02
+
+- Scheduler, V55 and event service: push CI #46838892957 and PR CI #46838902665 passed all three jobs.
+- Final-send submission/deadline safety tests are included in those passing API/PostgreSQL jobs.
+- Automation Center trigger/mapping helper update: PR CI #46839035496 passed all jobs. Push CI #46839027125 had API still running at last check.
+- Use WHATSAPP_HOMEWORK_REMINDER_RUNBOOK.md for prerequisites and controlled rollout. All feature flags remain default-disabled.
+

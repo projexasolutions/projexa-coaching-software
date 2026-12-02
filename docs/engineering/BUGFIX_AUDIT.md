@@ -2264,3 +2264,13 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - Shared final-send now revalidates and locks the assignment submission after the student/enrollment locks. A completed submission is denied before rate reservation/provider call. Existing Portal and grading writers lock assignment first, so submission-first is observed and dispatch-first holds the assignment lock until the bounded provider request returns.
 - Shared final-send also rejects a queued due-soon reminder after assignment dueAt has passed in the tenant IANA timezone. Assignment notifications with null dueAt remain unaffected.
 - Added PostgreSQL coverage for submitted suppression, past-due suppression, and a submission insert blocked behind an in-flight provider request. CI for these corrections is pending.
+
+
+### M7b-8 — verification and rollout safeguards
+
+- V55, the tenant-local due-soon scheduler, transactional reminder ledger and outbox service passed push CI #46838892957 and PR CI #46838902665. Both workflows passed static, API Maven/PostgreSQL and frontend jobs.
+- A test-only failure in the earlier #468378 runs was corrected: the DST-gap test now evaluates at 09:00 local, after the spring-forward gap and inside the configured send window. A second test-only failure in #468387 was corrected by stubbing the dispatch-preparation result before asserting the completed-submission denial. The corrected #468388/#468389 runs passed.
+- Shared final-send now rejects homework messages after tenant-local dueAt and suppresses SUBMITTED/GRADED/LATE work. The PostgreSQL test serializes a new submission insert against an in-flight provider request using the same assignment-first lock order as Portal submission and teacher grading.
+- Automation Center helper text now lists homework.assignment.due_soon and provides student_name/due_at mapping examples. PR CI #46839035496 passed all three jobs; push run #46839027125 had static and web passed, API still running at documentation time.
+- Added a pilot runbook and documented safe environment flags. HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta send, approved-template verification or tenant opt-in is claimed.
+

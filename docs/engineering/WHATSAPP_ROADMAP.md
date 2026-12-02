@@ -1194,3 +1194,13 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - The shared final-send boundary locks and revalidates assignment_submissions after owner/enrollment locks. Completed submissions are denied before rate reservation/provider send. A PostgreSQL test proves a new submission waits behind an in-flight provider request because both paths lock the assignment first.
 - Final-send also suppresses due-soon messages after the assignment's dueAt in the tenant IANA timezone. Null dueAt remains valid for assignment-created notifications.
 - New PostgreSQL regressions cover submission-before-send, submission insert vs provider request, and past-due final-send suppression. Fresh push/PR CI required before verification.
+
+
+### M7b-8 — CI verification and safe rollout checkpoint
+
+- V55 and the homework due-soon scheduler/event ledger passed push CI #46838892957 and PR CI #46838902665 (static, API/PostgreSQL, frontend all passed).
+- Earlier #468378 failure was a DST test fixture outside the 09:00–20:00 send window; #468387 failure was a missing mock preparation result in a new final-send regression. Both test-only issues were corrected; the subsequent push/PR runs passed.
+- Final-send now revalidates tenant-local dueAt and locks assignment_submissions after student/enrollment. SUBMITTED/GRADED/LATE are suppressed; PENDING remains eligible. A PostgreSQL race test verifies a new submission waits behind an in-flight provider request.
+- Automation Center examples now include homework.assignment.due_soon and student_name/due_at mappings. PR CI #46839035496 passed; the corresponding push API job #46839027125 was still running at the last check.
+- Pilot runbook added. Both HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta connection, approved template or delivery is claimed.
+
