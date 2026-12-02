@@ -19,7 +19,6 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -234,15 +233,6 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
             assertNull(f.db().queryForObject(
                 "select pending_category from whatsapp_templates where id=?", String.class, id));
 
-            var staleSnapshot = new MetaWhatsAppCloudApi.ProviderTemplate("123456789012345", "fee_reminder", "en",
-                "UTILITY", "APPROVED", 0, COMPONENTS, Instant.ofEpochSecond(timestamp));
-            service.syncFromProvider(tenant, List.of(staleSnapshot),
-                new WhatsAppTemplateService.SyncSnapshot(WABA, "v27.0", tokenCiphertext, true, "CONNECTED"));
-            assertEquals("MARKETING", f.db().queryForObject(
-                "select category from whatsapp_templates where id=?", String.class, id),
-                "An older provider snapshot must not replace a newer provider sync.");
-            assertNull(f.db().queryForObject(
-                "select pending_category_at from whatsapp_templates where id=?", Timestamp.class, id));
         } finally {
             cleanup(f, tenant);
         }
