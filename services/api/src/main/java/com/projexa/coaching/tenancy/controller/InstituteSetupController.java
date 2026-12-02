@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -14,6 +15,7 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/institute-setup")
 public class InstituteSetupController {
+    private static final Set<String> SETUP_STEPS = Set.of("INSTITUTE_PROFILE", "ACADEMIC_STRUCTURE", "PROGRAMS_EXAMS", "SUBJECTS", "BATCHES", "FACULTY", "FEE_PLANS", "DATA_IMPORT", "REVIEW_GO_LIVE");
     private final JdbcTemplate db;
     private final ObjectMapper mapper;
 
@@ -55,11 +57,10 @@ public class InstituteSetupController {
     }
 
     @PutMapping("/profile")
+    @Transactional
     @PreAuthorize("hasAuthority('setup.manage') or hasAuthority('settings.manage')")
     public ApiResponse<Void> updateProfile(@RequestBody Map<String,Object> p) {
         UUID t = TenantContextHolder.getRequired();
-        ensureProfile(t);
-
         String name = text(p.get("instituteName"));
         String slug = text(p.get("slug"));
         if (name == null || name.length() > 150) throw new ApiException("VALIDATION_ERROR", "Institute name is required and must be 150 characters or fewer.");
@@ -68,6 +69,7 @@ public class InstituteSetupController {
         Integer duplicate = db.queryForObject("select count(*) from tenants where lower(slug)=lower(?) and id<>?", Integer.class, slug, t);
         if (duplicate != null && duplicate > 0) throw new ApiException("DUPLICATE_SLUG", "This institute slug is already in use.");
 
+        ensureProfile(t);
         db.update("""
             update tenants set name=?,slug=?,logo_url=?,primary_color=?,secondary_color=?,
                    timezone=?,contact_email=?,contact_phone=?,address=?,updated_at=current_timestamp
@@ -85,32 +87,24 @@ public class InstituteSetupController {
     }
 
     @PutMapping("/progress")
+    @Transactional
     @PreAuthorize("hasAuthority('setup.manage') or hasAuthority('settings.manage')")
     public ApiResponse<Void> progress(@RequestBody Map<String,Object> p) {
         UUID t = TenantContextHolder.getRequired();
-        ensureProfile(t);
-
         String step = nullable(p.get("currentStep"));
         String status = nullable(p.get("status"));
         String completed = nullable(p.get("completedSteps"));
         String notes = nullable(p.get("notes"));
 
-        if (completed != null) {
-            try {
-                JsonNode node = mapper.readTree(completed);
-                if (!node.isArray()) throw new IllegalArgumentException();
-            } catch (Exception e) {
-                throw new ApiException("VALIDATION_ERROR", "completedSteps must be a JSON array");
-            }
-        }
+        validateCompletedSteps(completed);
 
-        if (step != null && !Set.of(
-                "INSTITUTE_PROFILE","ACADEMIC_STRUCTURE","PROGRAMS_EXAMS","SUBJECTS",
-                "BATCHES","FACULTY","FEE_PLANS","DATA_IMPORT","REVIEW_GO_LIVE"
-        ).contains(step)) throw new IllegalArgumentException("Invalid setup step.");
+        if (step != null && !SETUP_STEPS.contains(step))
+            throw new ApiException("VALIDATION_ERROR", "Invalid setup step.");
 
         if (status != null && !Set.of("DRAFT","CONFIGURING","READY_FOR_REVIEW","GO_LIVE").contains(status))
             throw new ApiException("VALIDATION_ERROR", "Invalid setup status.");
+
+        ensureProfile(t);
 
         if (status != null && status.equals("GO_LIVE")) {
             Map<String,Object> profile = db.queryForMap("select tn.name institute_name,tn.slug,p.institute_type from institute_setup_profiles p join tenants tn on tn.id=p.tenant_id where p.tenant_id=?", t);
@@ -138,6 +132,21 @@ public class InstituteSetupController {
         """, step, status, completed, notes, t);
 
         return ApiResponse.ok(null);
+    }
+
+    private void validateCompletedSteps(String completed) {
+        if (completed == null) return;
+        try {
+            JsonNode node = mapper.readTree(completed);
+            if (!node.isArray()) throw new IllegalArgumentException();
+            Set<String> seen = new HashSet<>();
+            for (JsonNode value : node) {
+                if (!value.isTextual() || !SETUP_STEPS.contains(value.asText()) || !seen.add(value.asText()))
+                    throw new IllegalArgumentException();
+            }
+        } catch (Exception invalid) {
+            throw new ApiException("VALIDATION_ERROR", "completedSteps must contain unique valid setup step names.");
+        }
     }
 
     private void ensureProfile(UUID t) {
