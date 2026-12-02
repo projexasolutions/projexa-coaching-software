@@ -89,8 +89,13 @@ public class FinanceInvoiceReminderFinalSendService {
 
         // Reserve capacity only after the invoice and claim locks are held. A lock timeout
         // therefore does not consume tenant rate capacity or a provider attempt.
-        WhatsAppTenantRateLimitService.Reservation reservation = rateLimit.reserve(
-                claim.tenantId(), claim.claimToken());
+        WhatsAppTenantRateLimitService.Reservation reservation;
+        try {
+            reservation = rateLimit.reserve(claim.tenantId(), claim.claimToken());
+        } catch (DataAccessException failure) {
+            if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
         if (reservation == null || reservation.outcome() == null) {
             return Result.denied("RATE_RESERVATION_INVALID");
         }
@@ -138,8 +143,10 @@ public class FinanceInvoiceReminderFinalSendService {
             List<Map<String, Object>> rows = db.queryForList("""
                 select id from whatsapp_messages
                 where id=? and tenant_id=? and status='PROCESSING' and claim_token=?
+                  and invoice_id=? and reminder_kind=? and reminder_date=? and days_overdue=?
                 for update
-                """, claim.id(), claim.tenantId(), claim.claimToken());
+                """, claim.id(), claim.tenantId(), claim.claimToken(), claim.invoiceId(),
+                claim.reminderKind(), claim.reminderDate(), claim.daysOverdue());
             return rows.size() == 1;
         } catch (DataAccessException failure) {
             if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
