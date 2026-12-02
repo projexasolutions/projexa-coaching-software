@@ -86,6 +86,11 @@ public class WhatsAppTemplateService {
     @Transactional public SyncSummary syncFromProvider(UUID tenantId,List<MetaWhatsAppCloudApi.ProviderTemplate> providerTemplates){
         // Stable lock order prevents approval/mapping changes from racing final sends.
         db.queryForList("select id from whatsapp_templates where tenant_id=? order by template_name,template_language for update",tenantId);
+        List<Map<String,Object>> previouslyApproved=db.queryForList("""
+            select id,template_name,template_language from whatsapp_templates
+            where tenant_id=? and provider_status='APPROVED'
+            order by template_name,template_language
+            """,tenantId);
         int synced=0,skipped=0;Set<String> keys=new HashSet<>();Instant checkedAt=Instant.now();
         for(MetaWhatsAppCloudApi.ProviderTemplate item:providerTemplates==null?List.<MetaWhatsAppCloudApi.ProviderTemplate>of():providerTemplates){
             if(!validProviderTemplate(item)||!keys.add(item.name()+"|"+item.language())){skipped++;continue;}
@@ -104,6 +109,17 @@ public class WhatsAppTemplateService {
                         then '{}'::jsonb else whatsapp_templates.variable_mapping_json end,
                     components_json=excluded.components_json,updated_at=now()
                 """,tenantId,item.name(),item.language(),category,item.variableCount(),status,item.id(),Timestamp.from(checkedAt),reason,item.componentsJson());synced++;
+        }
+        String missingReason="Template was not present in the latest complete provider sync or returned invalid metadata; sending is paused.";
+        for(Map<String,Object> existing:previouslyApproved) {
+            String key=String.valueOf(existing.get("template_name"))+"|"+String.valueOf(existing.get("template_language"));
+            if(!keys.contains(key)) {
+                db.update("""
+                    update whatsapp_templates
+                    set provider_status='PAUSED',provider_status_checked_at=?,provider_status_reason=?,updated_at=now()
+                    where tenant_id=? and id=? and provider_status='APPROVED'
+                    """,Timestamp.from(checkedAt),missingReason,tenantId,existing.get("id"));
+            }
         }
         return new SyncSummary(synced,skipped,checkedAt.toString());
     }

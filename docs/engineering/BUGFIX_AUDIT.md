@@ -2274,3 +2274,14 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - Automation Center helper text now lists homework.assignment.due_soon and provides student_name/due_at mapping examples. PR CI #46839035496 passed all three jobs; push run #46839027125 had static and web passed, API still running at documentation time.
 - Added a pilot runbook and documented safe environment flags. HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta send, approved-template verification or tenant opt-in is claimed.
 
+
+
+## WhatsApp template-management audit — provider sync fail-closed correction
+
+- Reviewed template controller permissions/tenant context, local registration, provider synchronization/pagination, component parsing, variable mapping, UI loading/error/retry and final-send approved-template checks.
+- Confirmed Meta template listing follows provider pagination and returns success only after all pages complete. Provider request failure/timeout does not call local sync.
+- **Finding:** a previously APPROVED local template absent from a later successful complete provider list remained locally APPROVED. A deleted/removed provider template could therefore pass local approval checks and only fail after a send attempt.
+- **Correction:** sync now snapshots the tenant's previously approved rows under the existing stable row-lock order. After a successful complete provider sync, any previously approved template not present as a valid provider template is marked PAUSED with a bounded reason and current check timestamp. New local PENDING_SYNC metadata is not paused merely because it has not yet been created in Meta. Invalid provider component metadata also fails closed.
+- Added unit regressions for a missing approved template and invalid provider components. Provider failures remain non-mutating. CI pending.
+- No credentials, provider templates or tenant settings were changed; no live Meta call was made by this audit.
+

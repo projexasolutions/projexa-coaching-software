@@ -1204,3 +1204,12 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - Automation Center examples now include homework.assignment.due_soon and student_name/due_at mappings. PR CI #46839035496 passed; the corresponding push API job #46839027125 was still running at the last check.
 - Pilot runbook added. Both HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta connection, approved template or delivery is claimed.
 
+
+
+## Template management — missing-provider-template fail-closed correction
+
+- Template controller remains tenant-scoped and requires whatsapp.templates.manage. Registration remains PENDING_SYNC; variable mapping is constrained to provider component slots; final-send still requires provider APPROVED.
+- Confirmed Meta listTemplates follows pagination and only returns success after all pages complete. Failed provider sync leaves local template state unchanged.
+- Fixed a concrete stale-approval defect: after a successful complete provider sync, previously APPROVED local templates not present as valid provider templates are now PAUSED with a check timestamp/reason. New local PENDING_SYNC templates remain pending. Invalid returned component metadata also causes a prior approval to be paused.
+- Added unit tests for missing approved templates and invalid provider components. CI pending. No live Meta sync or approval is claimed.
+

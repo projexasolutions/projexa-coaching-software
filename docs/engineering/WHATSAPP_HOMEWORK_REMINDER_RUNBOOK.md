@@ -89,3 +89,9 @@ The current CI verifies PostgreSQL migration, ledger/outbox behavior, mock queue
 - Provider-approved template and language confirmation.
 - Live connection test and a controlled, consented delivery test.
 - Production migration approval and deployment record for V55.
+
+
+## Template synchronization safety
+
+A successful complete provider sync is authoritative for previously approved local templates. If a previously APPROVED template is not returned, or its returned component metadata is invalid, local status is changed to PAUSED so final-send fails closed. A local PENDING_SYNC template that has not yet been created in Meta remains PENDING_SYNC. If the provider request fails or pagination is incomplete, local template statuses are not changed.
+
