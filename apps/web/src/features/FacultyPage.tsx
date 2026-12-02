@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Card,CardContent,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControl,IconButton,InputLabel,MenuItem,Select,Stack,Table,TableBody,TableCell,TableHead,TableRow,TextField,Tooltip,Typography} from '@mui/material';
 import {AddRounded,DeleteOutlineRounded,EditRounded,GroupsRounded,MeetingRoomRounded,AssignmentIndRounded} from '@mui/icons-material';
 import {api} from '../services';
+import {createFacultyLoadFailure} from './facultyLoadState.js';
 
 type Teacher={id:string;employee_code?:string;first_name:string;last_name?:string;email?:string;phone?:string;status:string;batch_count:number;subject_count:number};
 type Classroom={id:string;name:string;room_code?:string;capacity?:number;active:boolean};
@@ -26,7 +27,13 @@ export default function FacultyPage(){
     const [t,c,r]=await Promise.all([api.get('/teachers'),api.get('/classrooms'),api.get('/faculty/resources')]);
     if(sequence!==loadSequence.current)return;
     setTeachers(unwrap(t));setClassrooms(unwrap(c));const rr=unwrap(r);setBatches(rr.batches??[]);setSubjects(rr.subjects??[]);
-   }catch(e:any){if(sequence===loadSequence.current)setError(err(e,'Unable to load faculty data'))}
+   }catch(e:any){
+    if(sequence===loadSequence.current){
+     const failure=createFacultyLoadFailure(e);
+     setTeachers(failure.teachers);setClassrooms(failure.classrooms);
+     setBatches(failure.batches);setSubjects(failure.subjects);setError(failure.error);
+    }
+   }
    finally{if(sequence===loadSequence.current)setLoading(false)}
  }
  useEffect(()=>{load();return()=>{loadSequence.current++}},[]);
@@ -50,7 +57,7 @@ export default function FacultyPage(){
   <Box sx={{display:'grid',gridTemplateColumns:{xs:'1fr',md:'2fr 1fr'},gap:2}}>
    <Card variant="outlined" sx={{borderRadius:3}}><CardContent>
     <Stack direction="row" spacing={1} sx={{mb:1,alignItems:'center'}}><AssignmentIndRounded color="primary"/><Typography sx={{fontWeight:900}}>Faculty</Typography><Chip size="small" label={teachers.length}/></Stack>
-    {loading?<Typography sx={{py:4,textAlign:'center',color:'#64748b'}}>Loading faculty…</Typography>:error&&!teachers.length?<Typography sx={{py:4,textAlign:'center',color:'#64748b'}}>Faculty data could not be loaded. Retry above.</Typography>:!teachers.length?<Typography sx={{py:4,textAlign:'center',color:'#64748b'}}>No teachers configured yet.</Typography>:<Table size="small"><TableHead><TableRow><TableCell>Teacher</TableCell><TableCell>Status</TableCell><TableCell>Assignments</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead><TableBody>{teachers.map(t=><TableRow key={t.id} hover><TableCell><Typography sx={{fontWeight:800}}>{t.first_name} {t.last_name||''}</Typography><Typography sx={{fontSize:11,color:'#64748b'}}>{t.employee_code||t.email||'No employee code'}</Typography></TableCell><TableCell><Chip size="small" label={t.status}/></TableCell><TableCell>{t.batch_count} batches · {t.subject_count} subjects</TableCell><TableCell align="right"><Tooltip title="Assignments"><IconButton size="small" onClick={()=>openAssignments(t)}><GroupsRounded fontSize="small"/></IconButton></Tooltip><Tooltip title="Edit"><IconButton size="small" onClick={()=>openTeacher(t)}><EditRounded fontSize="small"/></IconButton></Tooltip><Tooltip title="Archive"><IconButton size="small" onClick={()=>removeTeacher(t)}><DeleteOutlineRounded fontSize="small"/></IconButton></Tooltip></TableCell></TableRow>)}</TableBody></Table>}
+    {loading?<Typography sx={{py:4,textAlign:'center',color:'#64748b'}}>Loading faculty…</Typography>:error&&!teachers.length?<Typography sx={{py:4,textAlign:'center',color:'#64748b'}}>Faculty data could not be loaded. Retry above.</Typography>:!teachers.length?<Typography sx={{py:4,textAlign:'center',color:'#64748b'}}>No teachers configured yet.</Typography>:<Table size="small"><TableHead><TableRow><TableCell>Teacher</TableCell><TableCell>Status</TableCell><TableCell>Assignments</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead><TableBody>{teachers.map(t=><TableRow key={t.id} hover><TableCell><Typography sx={{fontWeight:800}}>{t.first_name} {t.last_name||''}</Typography><Typography sx={{fontSize:11,color:'#64748b'}}>{t.employee_code||t.email||'No employee code'}</Typography></TableCell><TableCell><Chip size="small" label={t.status}/></TableCell><TableCell>{t.batch_count} batches · {t.subject_count} subjects</TableCell><TableCell align="right"><Tooltip title={t.status === 'ACTIVE' ? "Assignments" : "Only active teachers can receive assignments"}><IconButton size="small" disabled={t.status !== 'ACTIVE'} onClick={() => openAssignments(t)}><GroupsRounded fontSize="small" /></IconButton></Tooltip><Tooltip title="Edit"><IconButton size="small" onClick={()=>openTeacher(t)}><EditRounded fontSize="small"/></IconButton></Tooltip><Tooltip title="Archive"><IconButton size="small" onClick={()=>removeTeacher(t)}><DeleteOutlineRounded fontSize="small"/></IconButton></Tooltip></TableCell></TableRow>)}</TableBody></Table>}
    </CardContent></Card>
    <Card variant="outlined" sx={{borderRadius:3}}><CardContent>
     <Stack direction="row" spacing={1} sx={{mb:1,alignItems:'center'}}><MeetingRoomRounded color="primary"/><Typography sx={{fontWeight:900}}>Classrooms</Typography><Chip size="small" label={classrooms.length}/></Stack>
