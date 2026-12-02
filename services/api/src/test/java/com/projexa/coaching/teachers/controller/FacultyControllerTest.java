@@ -19,6 +19,7 @@ import static org.mockito.Mockito.*;
 class FacultyControllerTest {
   private static final UUID TENANT=UUID.fromString("00000000-0000-0000-0000-000000000001");
   private static final UUID TEACHER=UUID.fromString("50000000-0000-0000-0000-000000000001");
+  private static final UUID SUBJECT=UUID.fromString("40000000-0000-0000-0000-000000000001");
   private static final UUID BATCH=UUID.fromString("20000000-0000-0000-0000-000000000001");
   private static final UUID ROOM=UUID.fromString("60000000-0000-0000-0000-000000000001");
   private static final String LOCK_SQL="select pg_advisory_xact_lock(hashtext(?),hashtext(?))";
@@ -70,7 +71,7 @@ class FacultyControllerTest {
       eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of(TEACHER));
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
 
-    controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of(ROOM)));
+    controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of(SUBJECT)));
 
     org.mockito.InOrder order=inOrder(db);
     order.verify(db).queryForList(contains("from batches where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(BATCH));
