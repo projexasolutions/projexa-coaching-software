@@ -4,7 +4,8 @@ import {
   feeAttendanceRestrictionEnabled,
   withFeeAttendanceRestrictionEnabled,
   studentRanksEnabled,
-  withStudentRanksEnabled
+  withStudentRanksEnabled,
+  settingsCanSave
 } from './settingsPreferences.js';
 
 test('nested fee restriction reads the enabled flag rather than object truthiness', () => {
@@ -29,4 +30,13 @@ test('rank visibility maps to the nested ranking schema', () => {
 test('legacy flat preferences remain readable during rollout', () => {
   assert.equal(feeAttendanceRestrictionEnabled({ feeAttendanceRestriction: true }), true);
   assert.equal(studentRanksEnabled({ showRanks: false }), false);
+});
+
+test('settings cannot be saved before the current tenant settings have loaded', () => {
+  assert.equal(settingsCanSave({ tenantId: 'tenant-a', ready: false, loading: true, saving: false }), false);
+  assert.equal(settingsCanSave({ tenantId: 'tenant-a', ready: false, loading: false, saving: false }), false);
+  assert.equal(settingsCanSave({ tenantId: null, ready: true, loading: false, saving: false }), false);
+  assert.equal(settingsCanSave({ tenantId: 'tenant-a', ready: true, loading: true, saving: false }), false);
+  assert.equal(settingsCanSave({ tenantId: 'tenant-a', ready: true, loading: false, saving: true }), false);
+  assert.equal(settingsCanSave({ tenantId: 'tenant-a', ready: true, loading: false, saving: false }), true);
 });
