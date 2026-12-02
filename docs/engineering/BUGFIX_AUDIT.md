@@ -2908,3 +2908,86 @@ The final custom-filter order now uses only standard Spring Security anchors: Co
 ### M7b-19 readiness probe isolation
 
 The backend-browser job now distinguishes HTTP application startup from aggregate dependency health: it accepts an Actuator health HTTP response of 200 or 503 as proof that the API server is listening, while the real browser login, protected-route and Redis rate-limit assertions remain mandatory. This prevents an unrelated optional health contributor from holding the fixture in a ten-minute readiness loop; an unavailable database/Redis still causes the actual API tests to fail. The job logs a concise warning when aggregate health is 503 and does not print environment values or secrets.
+
+
+## M7b-19 — real Spring-authenticated browser tenant isolation — VERIFIED
+
+**Verification date:** 2026-12-02
+
+Both push and pull-request workflows completed successfully on the same audit-branch head.
+
+- Push CI #1502, run 46916028799: all four jobs passed — static, API/PostgreSQL, web, and Backend-authenticated browser tenant isolation.
+- PR CI #1503, run 46916043847: all four jobs passed — static, API/PostgreSQL, web, and Backend-authenticated browser tenant isolation.
+- API suite: **459 tests, 0 failures, 0 errors, 0 skipped; Maven BUILD SUCCESS**.
+- Backend-authenticated Chromium spec: **1 end-to-end scenario passed** on both push and PR.
+- Existing frontend unit, mocked browser, TypeScript and Vite production-build jobs passed.
+
+### Real authentication and tenant assertions
+
+The isolated backend-browser job provisions disposable PostgreSQL 17, Redis 7 and RabbitMQ 4 services, starts the actual Spring Boot application, and seeds two disposable tenants with real BCrypt password hashes and database role/permission joins. The browser submits the actual login form to the Spring login endpoint; the issued JWT is then used for protected API requests through the real Spring Security and JWT filters.
+
+Verified in the browser scenario:
+- Institute Owner A and Owner B authenticate and resolve the correct tenant via /auth/me.
+- Institute Admin authentication and permitted settings/WhatsApp reads.
+- Dashboard-only teacher can read institute setup but receives 403 for settings and WhatsApp management routes.
+- Tenant-filtered template and message lists return only the current tenant's rows.
+- Tenant A cannot cancel Tenant B's pending message; the endpoint returns 404 and Tenant B's record remains unchanged.
+- Own-tenant message cancellation succeeds.
+- Redis-backed login rate limiting is exercised; the next request after the configured threshold returns HTTP 429.
+
+The browser test intentionally mocks unrelated dashboard widget endpoints; login/logout/identity requests and the explicit protected API assertions use the actual backend. The CI fixture uses only disposable service databases, ephemeral JWT/encryption keys and test-only users. WhatsApp dispatch, homework reminders and demo accounts remain disabled. No Meta credential, real recipient or live provider request is used.
+
+### Full-application startup defects found and fixed
+
+The real Spring context exposed constructor-selection issues in FinanceInvoiceReminderPreflightService, WhatsAppTenantRateLimitService and MetaWhatsAppCloudApiClient. Explicit production-constructor injection annotations and focused Spring wiring tests were added.
+
+The same startup exposed invalid custom filter ordering in SecurityConfig. The final chain uses standard Spring Security anchors: CORS first, rate limiting after CORS, JWT authentication after SecurityContextHolder initialization and before username/password authentication. Both custom filters are disabled for outer servlet-container auto-registration to prevent duplicate execution. The browser scenario verifies an observable 429 response rather than a browser CORS failure.
+
+The API readiness probe only establishes that the HTTP server is listening; successful real login, protected-route checks and Redis throttling remain mandatory. A 503 aggregate health response is not treated as proof that dependencies work.
+
+**Status supersedes earlier M7b-19 notes in this file that described the dedicated browser job as pending.**
+
+Run links:
+- https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46916028799
+- https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46916043847
+
+## M7b-20 — Meta template category and quality webhook contract audit — IN PROGRESS
+
+### Confirmed implementation gap
+
+Source review of WhatsAppSharedWebhookService and WhatsAppWebhookService confirms that the shared router currently forwards message_template_status_update and messages; other provider fields are counted as ignored. The tenant processor likewise ignores all non-message/non-template-status fields. Meta template-category and template-quality callbacks therefore do not currently update local template metadata.
+
+### Official payload contract reviewed on 2026-12-02
+
+- message_template_quality_update supplies previous_quality_score, new_quality_score, message_template_id, message_template_name and message_template_language; the event timestamp is entry.time. Scores documented by Meta are GREEN, YELLOW, RED and UNKNOWN.
+- template_category_update has two distinct shapes. An impending change contains correct_category, new_category (the category that is current now) and category_update_timestamp. A completed change contains previous_category and new_category. The impending event must not change the active category early.
+- phone_number_quality_update reports throughput/messaging-limit changes, not the template quality score. It identifies the display phone number and event; max_daily_conversations_per_business is the current limit field. Meta's current reference says current_limit and old_limit were scheduled for removal in February 2026, so new implementation must not depend on them.
+- account_update is WABA-level and includes multiple event types such as ACCOUNT_RESTRICTION, ACCOUNT_VIOLATION, ACCOUNT_DELETED, DISABLED_UPDATE, PARTNER_APP_UNINSTALLED and ACCOUNT_RECONNECTED. Optional fields vary by event.
+- account_alerts includes alert severity/status/type plus a free-text alert_description. Account callbacks can also contain free-text remediation and rejection-reason data.
+
+Official Meta references:
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/message_template_quality_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/template_category_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/phone_number_quality_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_alerts
+
+### Safety decisions for implementation
+
+- Persist template quality scores as provider metadata with a monotonic event timestamp; do not confuse template quality with phone-number throughput.
+- Persist impending category changes as pending metadata only; apply category changes only on a valid completed event or a later authoritative provider sync.
+- Use tenant-scoped idempotency and monotonic timestamp handling for both event types.
+- Never store raw account_alerts descriptions, remediation prose, or arbitrary provider payloads. Store normalized event/restriction/severity codes and a digest only.
+- Route phone-number-scoped account signals only when the display-number mapping is unique within the verified WABA; ambiguous or unmatched numbers must fail closed or be explicitly ignored with an audit outcome, never fan out blindly.
+- Account-level restrictions must be modelled separately from the technical connection status. Dispatch gating will be added only for documented message-sending restrictions and disabled-account states, with expiry/reinstatement ordering tests.
+
+### Next implementation steps
+
+1. Add a forward-only V60 migration for template quality/category watermarks, pending category metadata and a normalized deduplicated signal-event ledger.
+2. Extend the shared WABA router to fan out only the verified template-category and template-quality fields to tenants using the verified Meta App.
+3. Implement strict payload parsers for both documented category event shapes and all documented quality-score values.
+4. Add PostgreSQL tests for impending-versus-completed category changes, stale events, duplicate/conflicting timestamps, unknown scores, wrong tenant and shared-WABA routing.
+5. Reconcile category metadata with provider sync timestamps so an older sync cannot overwrite a newer webhook observation.
+6. Keep account_update, account_alerts and phone_number_quality_update for a separate V61 account/phone operational-state milestone after V60 passes.
+
+No V60 migration or live Meta callback has been applied in this audit run. M7b-20 remains in progress until implementation and push/PR CI pass.
