@@ -2731,3 +2731,9 @@ No GO_LIVE state was changed in production. No data was deleted, no secret was a
 - The test uses only a dedicated CI fixture and cleans up only the fixture rows it creates. It does not touch production data.
 - Commit: `11599e4f579f4f1760729759d3de15f40dafdcc8`.
 - CI for this commit has not yet been observed; do not mark the new PostgreSQL test as passed until the workflow result confirms it.
+
+
+### M7b-18 CI follow-up — 2026-12-02
+- CI #1460 (run 46906951421) completed successfully for the controller state-transition guards, frontend READY_FOR_REVIEW gate and the two new Playwright cases: static, API/PostgreSQL and web jobs all passed.
+- CI #1465 (run 46907242096) includes the added PostgreSQL lock-contention test. Static passed and API Maven/PostgreSQL job completed successfully. The web job was still executing the Playwright suite at the time of this update; final workflow completion is pending.
+- The PostgreSQL test has therefore passed its API job execution, but the overall #1465 workflow is not yet marked fully passed.
