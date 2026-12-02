@@ -3046,3 +3046,12 @@ No V60 production migration, live Meta callback, credential change, worker activ
 1. Obtain a full push and PR CI run for head `8caca9ba`; fix any failures before marking verified.
 2. Verify the migration on a fresh CI PostgreSQL database and the six new PostgreSQL regression scenarios.
 3. Continue M7b-21 for phone-number throughput and WABA account lifecycle signals only after M7b-20 passes.
+
+
+### M7b-20 CI compile correction — verification still pending
+
+- Push CI #1517 (run 46924266349) and PR CI #1518 (run 46924743091) both failed before tests executed. Static and web jobs passed; API and backend-authenticated browser jobs both stopped at Maven test compilation.
+- Exact compile defect: `WhatsAppTemplateSignalWebhookPostgresTest` accidentally contained a stale-provider-sync assertion block inside `impendingCategoryChangeRemainsPendingUntilCompletedProviderEvent`, where local variables `service` and `tokenCiphertext` were not declared. The complete provider-sync ordering scenario already exists in the dedicated `olderGraphTemplateSnapshotCannotOverwriteNewerCategoryWebhookObservation` test.
+- Removed only the misplaced duplicate block and its now-unused Timestamp import. Commit: `ddd6b565deaf2fffcfca6b00f17bdde19b513061`.
+- This correction is a test-source fix; production code and V60 are unchanged. The next full API/PostgreSQL and backend-browser run must pass before M7b-20 is VERIFIED. No workflow run is currently associated with the correction commit, so no post-fix CI pass is claimed.
+- Existing static/web success on #1517/#1518 is not sufficient to verify V60. No production migration, live callback, secret change or dispatch activation occurred.
