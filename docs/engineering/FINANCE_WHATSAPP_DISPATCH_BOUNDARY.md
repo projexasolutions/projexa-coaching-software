@@ -127,3 +127,11 @@ V53 adds a tenant key to `student_parents`, composite tenant FKs, one-primary-gu
 PostgreSQL tests verify changed/inactive student, changed primary guardian, changed guardian phone, student-phone update waiting during provider request, and cross-tenant relationship rejection. Fresh-schema migration tests assert V53. CI #46809803760 and #46809810016 passed all jobs.
 
 The migration is forward-only and does not delete records. It aborts on existing cross-tenant student-parent links or multiple primary guardians; run the diagnostic queries in `BUGFIX_AUDIT.md` before deployment. Production migration and live Meta delivery remain unverified. Next: add guardian-link concurrency and WhatsApp message owner-FK tests.
+
+## Guardian relationship lock verification — M7b-6d (2026-12-02)
+
+- Added a PostgreSQL test that starts a primary-guardian final send and holds the mocked provider request open. A concurrent update replacing `student_parents.parent_id` is asserted to wait until the provider request and final-send transaction finish.
+- Added a PostgreSQL test asserting the V53 WhatsApp message owner composite FKs reject cross-tenant student and parent owner references.
+- Test commit: `79d7d3b8c6b29110b1d95f9df25beaa11a50ae6e`.
+- CI #1156 was still running at the last check: static passed; API and web jobs pending.
+- The relationship mutation is performed directly in the integration test because no dedicated parent/student-parent management controller or service exists in the active source tree. Any future mutation endpoint must retain the lock order student -> student_parents primary link -> parent and must be tested against concurrent final sends.
