@@ -28,18 +28,29 @@ public class WhatsAppDispatchWorker {
     private final WhatsAppDispatchPreparationService preparation;
     private final WhatsAppTenantRateLimitService rateLimit;
     private final MetaWhatsAppCloudApi provider;
+    private final FinanceInvoiceReminderFinalSendService financeFinalSend;
     private final boolean enabled;
 
     @Autowired
     public WhatsAppDispatchWorker(WhatsAppMessageClaimService claims,
             WhatsAppDispatchPreparationService preparation,
             WhatsAppTenantRateLimitService rateLimit, MetaWhatsAppCloudApi provider,
+            FinanceInvoiceReminderFinalSendService financeFinalSend,
             @Value("${app.whatsapp.dispatch.enabled:false}") boolean enabled) {
         this.claims = claims;
         this.preparation = preparation;
         this.rateLimit = rateLimit;
         this.provider = provider;
+        this.financeFinalSend = financeFinalSend;
         this.enabled = enabled;
+    }
+
+    /** Compatibility constructor for focused non-finance worker tests. */
+    WhatsAppDispatchWorker(WhatsAppMessageClaimService claims,
+            WhatsAppDispatchPreparationService preparation,
+            WhatsAppTenantRateLimitService rateLimit, MetaWhatsAppCloudApi provider,
+            boolean enabled) {
+        this(claims, preparation, rateLimit, provider, null, enabled);
     }
 
     @Scheduled(fixedDelayString = "${app.whatsapp.dispatch.poll-ms:5000}")
@@ -75,6 +86,10 @@ public class WhatsAppDispatchWorker {
             return retryOrDeadLetter(claim, "PREPARATION_INTERNAL_FAILURE");
         }
         if (!initial.ready()) return persistPolicyDenial(claim, initial.reasonCode());
+
+        // Finance reminders use a separate proxied transaction that holds the invoice
+        // lock across final preflight and the bounded provider request.
+        if (claim.invoiceId() != null) return dispatchFinance(claim);
 
         WhatsAppTenantRateLimitService.Reservation reservation;
         try {
@@ -127,6 +142,43 @@ public class WhatsAppDispatchWorker {
             // The provider may have accepted the request before an unexpected exception.
             return persist(claim, "DEAD_LETTER", null, null, "PROVIDER_OUTCOME_AMBIGUOUS");
         }
+        return persistProviderResult(claim, result);
+    }
+
+    private boolean dispatchFinance(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        if (financeFinalSend == null) {
+            return persist(claim, "DEAD_LETTER", null, null, "FINANCE_FINAL_SEND_BOUNDARY_UNAVAILABLE");
+        }
+        FinanceInvoiceReminderFinalSendService.Result result;
+        try {
+            result = financeFinalSend.send(claim);
+        } catch (FinanceInvoiceReminderFinalSendService.InvoiceLockTimeoutException lockTimeout) {
+            boolean deferred = claims.deferFinanceLockContention(claim.id(), claim.tenantId(),
+                    claim.claimToken(), Instant.now().plusSeconds(15));
+            if (!deferred) log.warn("Finance invoice lock deferral was not fenced for message {}", claim.id());
+            return deferred;
+        } catch (RuntimeException boundaryFailure) {
+            // The provider may have accepted before a transaction/connection failure surfaced.
+            return persist(claim, "DEAD_LETTER", null, null,
+                    "FINANCE_FINAL_SEND_BOUNDARY_FAILURE_REQUIRES_REVIEW");
+        }
+        if (result == null) {
+            return persist(claim, "DEAD_LETTER", null, null, "FINANCE_FINAL_SEND_RESULT_INVALID");
+        }
+        return switch (result.outcome()) {
+            case CLAIM_LOST -> false;
+            case DENIED -> persistPolicyDenial(claim, result.reasonCode());
+            case THROTTLED -> result.retryAt() == null
+                    ? persist(claim, "DEAD_LETTER", null, null, "RATE_LIMIT_RETRY_TIME_MISSING")
+                    : claims.deferRateLimited(claim.id(), claim.tenantId(), claim.claimToken(), result.retryAt());
+            case DUPLICATE_RESERVATION -> persist(claim, "DEAD_LETTER", null, null,
+                    "DUPLICATE_RESERVATION_REQUIRES_REVIEW");
+            case PROVIDER_RESULT -> persistProviderResult(claim, result.providerResult());
+        };
+    }
+
+    private boolean persistProviderResult(WhatsAppMessageClaimService.ClaimedMessage claim,
+            MetaWhatsAppCloudApi.SendResult result) {
         if (result == null) return persist(claim, "DEAD_LETTER", null, null, "PROVIDER_OUTCOME_AMBIGUOUS");
         if (result.successful()) {
             String providerId = result.providerMessageId();
@@ -144,7 +196,10 @@ public class WhatsAppDispatchWorker {
         String code = safeCode(reason == null ? "POLICY_DENIED" : reason);
         String status = switch (code) {
             case "SETTINGS_DISABLED", "SETTINGS_NOT_CONFIGURED", "TENANT_INACTIVE", "CONSENT_REVOKED",
-                    "CONSENT_NOT_FOUND", "CONSENT_INVALID", "RECIPIENT_SUPPRESSED" -> "CANCELLED";
+                    "CONSENT_NOT_FOUND", "CONSENT_INVALID", "RECIPIENT_SUPPRESSED",
+                    "INVOICE_NOT_FOUND", "INVOICE_NOT_REMINDER_ELIGIBLE", "REMINDER_DATE_STALE",
+                    "REMINDER_OFFSET_STALE", "RECIPIENT_NO_LONGER_LINKED", "STUDENT_INACTIVE",
+                    "TENANT_TIMEZONE_INVALID", "FINANCE_METADATA_INCOMPLETE" -> "CANCELLED";
             default -> "FAILED";
         };
         return persist(claim, status, null, null, code);
