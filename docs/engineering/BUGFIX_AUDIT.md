@@ -1806,3 +1806,13 @@ Remaining:
 - ExamManagementController and ResultsAnalyticsController still contain broad missing-record catches that can mask database failures; narrow them and add regression tests.
 - Browser-level role/permission and result-switch testing remains outstanding.
 - No migration or existing data was changed.
+
+
+### Exam/Results verification checkpoint (2026-12-02)
+
+- Exam submission lock-order fix and PostgreSQL finalization-race test: commit `afcb2cd3cdff124cdbf9fe972730c862974c12a8`; CI #1053 (push) and #1054 (PR) passed all three jobs.
+- Exams/Results/QuestionBank permission-aware routes/actions and ResultsPage request fencing: commit `71f248fb295ab677bf77aa0fe12cf36e605b2959`; CI #1055/#1056 passed static, API Maven/PostgreSQL and frontend unit/build.
+- Lookup error handling correction: commit `1d6bd0ffa1cfa93255509f68d2d8a2800225ca0e`. ExamManagementController and ResultsAnalyticsController now translate only EmptyResultDataAccessException; added regression tests proving database resource failures propagate. CI for this commit was pending at this report revision.
+- QuestionBank archive now locks the active question row before archiving, serializing it with exam question selection.
+- Remaining: browser-level permission tests, PostgreSQL question archive vs exam selection test, and CI verification for the lookup exception correction.
+

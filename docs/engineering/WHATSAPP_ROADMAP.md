@@ -945,3 +945,13 @@ The UI permission alignment is committed in `71f248fb295ab677bf77aa0fe12cf36e605
 
 No transactional outbox events are currently published by the exam submission or results publication paths. Do not wire exam-result WhatsApp alerts until explicit `exam.attempt.submitted` and `results.published` source events are published atomically with their source transactions. No WhatsApp result delivery is claimed.
 
+
+### Exam/results implementation status — 2026-12-02
+
+- **Exam submit/finalization lock order:** code and PostgreSQL concurrency test verified in CI #1053/#1054.
+- **Exam start eligibility:** student and enrollment rows are locked FOR SHARE within the start transaction.
+- **Read-only UI permissions:** Exams/Results/QuestionBank route guards and write-action visibility verified in CI #1055/#1056.
+- **ResultsPage state:** request sequence fencing, stale result clearing, loading and empty states verified by frontend CI #1055/#1056.
+- **Database error handling:** ExamManagementController/ResultsAnalyticsController catch narrowing and regression tests committed in `1d6bd0ffa1cfa93255509f68d2d8a2800225ca0e`; CI pending at this report revision.
+- **WhatsApp event readiness:** no transactional exam-submitted or results-published outbox event is currently emitted. Do not wire exam/result WhatsApp alerts until the event contract is published with the source transaction.
+
