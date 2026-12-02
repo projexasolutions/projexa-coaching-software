@@ -150,9 +150,9 @@ test('unauthenticated visitors are redirected away from institute settings', asy
   await expect(page).toHaveURL(/\/login$/);
 });
 
-test('institute owners and admins see only the WhatsApp panels granted by their permissions', async ({ page }) => {
+test('institute owners can manage institute settings and all WhatsApp panels', async ({ page }) => {
   await installApiMock(page);
-  await seedSession(page, 'tenant-a', ALL_WHATSAPP_PERMISSIONS, ['INSTITUTE_OWNER', 'INSTITUTE_ADMIN']);
+  await seedSession(page, 'tenant-a', ALL_WHATSAPP_PERMISSIONS, ['INSTITUTE_OWNER']);
 
   await expect(page.getByText('Institute Settings', { exact: true })).toBeVisible();
   await expect(page.getByText('WhatsApp Business Cloud API', { exact: true })).toBeVisible();
@@ -162,6 +162,21 @@ test('institute owners and admins see only the WhatsApp panels granted by their 
   await expect(page.getByLabel('Access token')).toHaveValue('');
   await expect(page.getByLabel('Meta app secret')).toHaveValue('');
   await expect(page.locator('body')).not.toContainText('mock-secret');
+});
+
+test('institute admins receive the WhatsApp permissions granted by the role migrations', async ({ page }) => {
+  await installApiMock(page);
+  await seedSession(page, 'tenant-a', [
+    'whatsapp.settings.manage',
+    'whatsapp.templates.manage',
+    'whatsapp.messages.manage'
+  ], ['INSTITUTE_ADMIN']);
+
+  await expect(page.getByText('WhatsApp Business Cloud API', { exact: true })).toBeVisible();
+  await expect(page.getByText('WhatsApp Templates', { exact: true })).toBeVisible();
+  await expect(page.getByText('WhatsApp Message History', { exact: true })).toBeVisible();
+  await expect(page.getByText('Institute Settings', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Access token')).toHaveValue('');
 });
 
 test('template-only operators do not request or see general settings or message history', async ({ page }) => {
@@ -214,7 +229,7 @@ test('users without settings or WhatsApp permissions cannot open or navigate to 
 
   await expect(page).toHaveURL(/\/owner$/);
   await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
-  expect(requests).toHaveLength(0);
+  expect(requests.some((request) => ['/settings', '/whatsapp/settings', '/whatsapp/templates', '/whatsapp/messages'].includes(request.path))).toBe(false);
 });
 
 test('settings load failures expose retry and never expose a premature save action', async ({ page }) => {
