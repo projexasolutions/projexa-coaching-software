@@ -33,13 +33,24 @@ public class WhatsAppSettingsService {
   """,tenant,r.phoneNumberId(),r.businessAccountId(),r.graphApiVersion(),tokenCipher,appCipher,verifyCipher,enabled,status,phone,name,error,checked);
   Map<String,Object> saved=new HashMap<>();saved.put("phone_number_id",r.phoneNumberId());saved.put("business_account_id",r.businessAccountId());saved.put("graph_api_version",r.graphApiVersion());saved.put("enabled",enabled);saved.put("connection_status",status);saved.put("verified_phone_number",phone);saved.put("verified_name",name);saved.put("connection_error",error);saved.put("last_checked_at",checked);saved.put("access_token_ciphertext",tokenCipher);saved.put("app_secret_ciphertext",appCipher);saved.put("webhook_verify_token_ciphertext",verifyCipher);return summary(saved);
  }
- @Transactional public Map<String,Object> testConnection(UUID tenant){
-  List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=? for update",tenant);if(rows.isEmpty())throw new IllegalArgumentException("WhatsApp is not configured.");
-  Map<String,Object> current=rows.get(0);String token=cipher.decrypt(tenant,value(current,"access_token_ciphertext"));
+ public Map<String,Object> testConnection(UUID tenant){
+  List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=?",tenant);
+  if(rows.isEmpty())throw new IllegalArgumentException("WhatsApp is not configured.");
+  Map<String,Object> current=rows.get(0);
+  String token=cipher.decrypt(tenant,value(current,"access_token_ciphertext"));
   MetaWhatsAppCloudApi.ConnectionResult result=provider.testConnection(value(current,"phone_number_id"),token,value(current,"graph_api_version"));
-  String status=result.connected()?"CONNECTED":"FAILED";boolean enabled=result.connected()&&Boolean.TRUE.equals(current.get("enabled"));
-  db.update("update tenant_whatsapp_settings set connection_status=?,enabled=?,verified_phone_number=?,verified_name=?,connection_error=?,last_checked_at=now(),updated_at=now() where tenant_id=?",
-   status,enabled,result.verifiedPhoneNumber(),result.verifiedName(),result.error(),tenant);
+  String status=result.connected()?"CONNECTED":"FAILED";
+  boolean enabled=result.connected()&&Boolean.TRUE.equals(current.get("enabled"));
+  int updated=db.update("""
+   update tenant_whatsapp_settings set connection_status=?,enabled=?,verified_phone_number=?,verified_name=?,connection_error=?,last_checked_at=now(),updated_at=now()
+   where tenant_id=? and phone_number_id=? and business_account_id=? and graph_api_version=?
+     and access_token_ciphertext=? and app_secret_ciphertext=? and webhook_verify_token_ciphertext=?
+     and enabled=? and connection_status=? and last_checked_at is not distinct from ?
+  """,status,enabled,result.verifiedPhoneNumber(),result.verifiedName(),result.error(),tenant,
+   value(current,"phone_number_id"),value(current,"business_account_id"),value(current,"graph_api_version"),
+   value(current,"access_token_ciphertext"),value(current,"app_secret_ciphertext"),value(current,"webhook_verify_token_ciphertext"),
+   Boolean.TRUE.equals(current.get("enabled")),value(current,"connection_status"),current.get("last_checked_at"));
+  if(updated==0)throw new IllegalStateException("WhatsApp settings changed during the connection check. Reload and test the current configuration.");
   Map<String,Object> tested=new HashMap<>(current);tested.put("connection_status",status);tested.put("enabled",enabled);tested.put("verified_phone_number",result.verifiedPhoneNumber());tested.put("verified_name",result.verifiedName());tested.put("connection_error",result.error());tested.put("last_checked_at",Instant.now().toString());return summary(tested);
  }
  private void validate(SettingsRequest r){
