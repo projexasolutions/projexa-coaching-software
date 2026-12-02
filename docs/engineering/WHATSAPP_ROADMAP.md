@@ -1098,9 +1098,17 @@ A follow-up compile check also identified the checked `NoSuchMethodException` fr
 
 ## M7b-7c — Mock-provider event-to-automation integration
 
-**Status: Implemented; CI verification pending.**
+**Status: Verified in push CI #1189 and PR CI #1190.**
 
 - New PostgreSQL integration test exercises actual homework assignment and results publication outbox events, then passes persisted event payloads/IDs to the existing AutomationExecutionService.
 - Uses a mocked WhatsApp queue boundary; verifies student/primary-guardian recipient resolution, variable mapping, event idempotency under simulated redelivery and successful automation runs.
 - No real Meta API call. Production worker remains default-disabled; finance reminder guard remains fail-closed.
 - Next: verify CI, then review durable due-soon homework scheduling and exam-results delivery policy separately.
+
+
+### M7b-7c final verification (2026-12-02)
+
+- Commit `09c9c66d7bd4d9c6ba409ed27d654f00eaabbd40` passed push CI #1189 and PR CI #1190: static, API/PostgreSQL, frontend unit and production-build jobs all succeeded.
+- Actual persisted homework/results outbox payloads were passed to the existing AutomationExecutionService with a mocked WhatsApp queue.
+- Verified recipient ownership mapping (primary guardian for homework, student for results), variable mapping, successful automation runs and duplicate event replay suppression.
+- No Meta network call or real message delivery. Worker remains default-disabled; finance reminder guard remains fail-closed.

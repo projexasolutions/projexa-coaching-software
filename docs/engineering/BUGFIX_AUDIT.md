@@ -2155,9 +2155,17 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 
 ## Homework/results event-to-automation integration — M7b-7c (2026-12-02)
 
-**Status: Implemented; CI verification pending.**
+**Status: Verified in push CI #1189 and PR CI #1190.**
 
 - Added a PostgreSQL integration test that creates a homework assignment and publishes exam results through the actual controller/outbox paths, reads the persisted event payloads, then feeds the event IDs/payloads into the existing `AutomationExecutionService`.
 - Uses the existing `SEND_WHATSAPP_TEMPLATE` action and a mocked `WhatsAppMessageQueueService`; verifies homework routes to the current primary guardian and results routes to the current student, with student-name and event variables mapped.
 - Simulates Rabbit redelivery with the same outbox event IDs and verifies no duplicate queue calls; automation run idempotency remains in the existing engine.
 - No Meta network request, live provider delivery, worker enablement or production migration.
+
+
+### M7b-7c final verification — 2026-12-02
+
+- Integration test commit `09c9c66d7bd4d9c6ba409ed27d654f00eaabbd40` passed push CI #1189 and PR CI #1190 across static, API Maven/PostgreSQL and frontend unit/build jobs.
+- The PostgreSQL test creates the homework assignment and publishes results through their actual transactional controller/outbox paths, reads persisted outbox payloads, and passes the original event IDs/payloads into the existing AutomationExecutionService.
+- The mocked WhatsApp queue verifies current primary-guardian delivery for homework, current student delivery for results, student-name/due-date/exam variables, SUCCESS run records, and no duplicate queue calls when the same outbox event IDs are replayed.
+- This proves the source-event → existing automation engine → queue interface path with a mock queue. It does not prove Meta API delivery, provider approval, or production worker enablement.
