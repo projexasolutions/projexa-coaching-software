@@ -1867,3 +1867,8 @@ Remaining:
 1. Verify CI for the Support request-fencing commits.
 2. Add a PostgreSQL participant-add vs session-close test if video sessions remain a production feature.
 3. Continue only the next unreviewed vertical slice after the Support UI verification; do not repeat already completed Communication, Support backend, Attendance, Finance, Homework or Exams/Results source audits.
+### Support request-fence verification — CI #1075 (2026-12-02)
+
+- CI #1075 passed all three jobs: static source/migration checks, API Maven/PostgreSQL tests, and frontend unit tests plus production build.
+- The new support request-fence unit test is included in the existing `npm run test:unit` script. The SupportPage build/type-check also passed.
+- The list request race correction is therefore verified in CI. No backend schema/controller change or migration was made.
