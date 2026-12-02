@@ -36,13 +36,13 @@ class WhatsAppDispatchWorkerFinanceTest {
 
     @Test void financeReminderUsesLockedBoundaryAndPersistsConfirmedProviderId() {
         claimed();
-        when(finalSend.send(claim)).thenReturn(FinanceInvoiceReminderFinalSendService.Result.provider(
+        when(finalSend.sendAny(claim)).thenReturn(FinanceInvoiceReminderFinalSendService.Result.provider(
             MetaWhatsAppCloudApi.SendResult.success("wamid-finance")));
         when(claims.transition(messageId,token,"SENT",null,"wamid-finance",null)).thenReturn(true);
 
         assertTrue(worker.runOnce());
 
-        verify(finalSend).send(claim);
+        verify(finalSend).sendAny(claim);
         verify(rate,never()).reserve(any(),any());
         verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
         verify(claims).transition(messageId,token,"SENT",null,"wamid-finance",null);
@@ -50,15 +50,33 @@ class WhatsAppDispatchWorkerFinanceTest {
 
     @Test void invoiceLockTimeoutDefersWithoutConsumingAttemptOrCallingProvider() {
         claimed();
-        when(finalSend.send(claim)).thenThrow(new FinanceInvoiceReminderFinalSendService.InvoiceLockTimeoutException());
-        when(claims.deferFinanceLockContention(eq(messageId),eq(tenant),eq(token),any(Instant.class))).thenReturn(true);
+        when(finalSend.sendAny(claim)).thenThrow(new FinanceInvoiceReminderFinalSendService.InvoiceLockTimeoutException());
+        when(claims.deferFinalSendLockContention(eq(messageId),eq(tenant),eq(token),any(Instant.class))).thenReturn(true);
 
         assertTrue(worker.runOnce());
 
-        verify(claims).deferFinanceLockContention(eq(messageId),eq(tenant),eq(token),any(Instant.class));
+        verify(claims).deferFinalSendLockContention(eq(messageId),eq(tenant),eq(token),any(Instant.class));
         verify(rate,never()).reserve(any(),any());
         verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
         verify(claims,never()).transition(eq(messageId),eq(token),eq("SENT"),any(),any(),any());
+    }
+
+    @Test void nonFinanceMessageUsesTheSameFinalSendBoundary() {
+        var nonFinance=new WhatsAppMessageClaimService.ClaimedMessage(messageId,tenant,null,"hash","cipher",
+            "attendance_absent","en","params","digest",1,token);
+        when(claims.claimNext()).thenReturn(Optional.of(nonFinance));
+        when(preparation.prepare(nonFinance)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared,"READY"));
+        when(finalSend.sendAny(nonFinance)).thenReturn(FinanceInvoiceReminderFinalSendService.Result.provider(
+            MetaWhatsAppCloudApi.SendResult.success("wamid-attendance")));
+        when(claims.transition(messageId,token,"SENT",null,"wamid-attendance",null)).thenReturn(true);
+
+        assertTrue(worker.runOnce());
+
+        verify(finalSend).sendAny(nonFinance);
+        verify(rate,never()).reserve(any(),any());
+        verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
+        verify(claims).transition(messageId,token,"SENT",null,"wamid-attendance",null);
     }
 
     @Test void paidInvoiceDenialCancelsRatherThanFailsFinanceReminder() {
