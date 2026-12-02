@@ -135,13 +135,20 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
             item.path("category").asText(null),item.path("status").asText(null),countVariableSlots(components),safeComponents);
     }
     private String sanitizeComponents(JsonNode components)throws Exception {
-        if(!components.isArray())return "[]";
+        if(!components.isArray()||components.isEmpty())
+            throw new IllegalArgumentException("Meta template components are missing.");
         if(components.size()>MAX_COMPONENTS)throw new IllegalArgumentException("Meta template has too many components.");
         ArrayNode safe=mapper.createArrayNode();
+        boolean bodyFound=false;
         for(JsonNode source:components){
             ObjectNode component=mapper.createObjectNode();
             String type=source.path("type").asText("").toUpperCase();
             if(type.isBlank()||type.length()>32)throw new IllegalArgumentException("Meta template component type is invalid.");
+            if("BODY".equals(type)){
+                if(bodyFound||!source.path("text").isTextual()||source.path("text").asText().isBlank())
+                    throw new IllegalArgumentException("Meta template body component is missing or invalid.");
+                bodyFound=true;
+            }
             component.put("type",type);
             copyBoundedText(source,component,"format",32);
             copyBoundedText(source,component,"text",4096);
@@ -160,6 +167,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
             }
             safe.add(component);
         }
+        if(!bodyFound)throw new IllegalArgumentException("Meta template body component is missing.");
         String json=mapper.writeValueAsString(safe);
         if(json.getBytes(StandardCharsets.UTF_8).length>MAX_COMPONENT_JSON)throw new IllegalArgumentException("Meta template component metadata is too large.");
         return json;
