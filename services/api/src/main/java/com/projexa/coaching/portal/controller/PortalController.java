@@ -116,7 +116,7 @@ public class PortalController {
    try {
      db.queryForMap("""
        select a.id,a.batch_id,a.due_at from assignments a where a.id=? and a.tenant_id=?
-         and a.batch_id=(select e.batch_id from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE' where e.student_id=? and e.tenant_id=? and e.status='ACTIVE' order by e.enrolled_at desc limit 1)
+         and a.batch_id=(select e.batch_id from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE' where e.student_id=? and e.tenant_id=? and e.status='ACTIVE' order by e.enrolled_at desc limit 1 for share of st,e)
        for update of a
        """,assignmentId,t,studentId,t);
    } catch(EmptyResultDataAccessException missingOrInactive){throw new IllegalArgumentException("Homework is not assigned to this active student");}
