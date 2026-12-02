@@ -1969,3 +1969,7 @@ Remaining:
 - CI #1125/#1126 then failed at API test compilation because the test-only formatting update inserted literal `\\n` characters into a Java source line. This was not a production-code or test-assertion failure.
 - Corrected the test source formatting in commits `814aae9a3c3420405f99b952c47e7fefcb7a4a2c` and `2548676b68b9282bc28e2e5a1c3c12435bf51477`.
 - Fresh CI #1131 (push) and #1130 (PR) are running on the corrected commit. Static and frontend unit/build jobs have passed; API Maven/PostgreSQL tests are still running. Settings remains pending until those API jobs pass.
+### Settings verification — CI #1131/#1130 passed (2026-12-02)
+
+- Both corrected runs passed all three jobs: static checks, API Maven/PostgreSQL tests (including SettingsControllerTest), and frontend unit tests/production build (including settingsPreferences.test.js).
+- Institute Settings response-shape and nested preference mapping corrections are now verified in CI. The test-only source-formatting failure in #1125/#1126 is closed by the corrected runs.
