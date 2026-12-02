@@ -28,7 +28,6 @@ public class InstituteSetupController {
     @PreAuthorize("hasAuthority('setup.read') or hasAuthority('setup.manage') or hasAuthority('settings.manage') or hasAuthority('dashboard.read')")
     public ApiResponse<Map<String,Object>> overview() {
         UUID t = TenantContextHolder.getRequired();
-        ensureProfile(t);
 
         Map<String,Object> profile = db.queryForMap("""
             select p.id,p.institute_type,p.setup_status,p.current_step,p.completed_steps,p.notes,
@@ -36,9 +35,9 @@ public class InstituteSetupController {
                    tn.id tenant_id,tn.name institute_name,tn.slug,tn.status tenant_status,
                    tn.logo_url,tn.primary_color,tn.secondary_color,tn.timezone,
                    tn.contact_email,tn.contact_phone,tn.address
-            from institute_setup_profiles p
-            join tenants tn on tn.id=p.tenant_id
-            where p.tenant_id=?
+            from tenants tn
+            left join institute_setup_profiles p on p.tenant_id=tn.id
+            where tn.id=?
         """, t);
 
         Map<String,Object> counts = new LinkedHashMap<>();
@@ -70,6 +69,7 @@ public class InstituteSetupController {
         if (duplicate != null && duplicate > 0) throw new ApiException("DUPLICATE_SLUG", "This institute slug is already in use.");
 
         ensureProfile(t);
+        lockSetupStatus(t);
         db.update("""
             update tenants set name=?,slug=?,logo_url=?,primary_color=?,secondary_color=?,
                    timezone=?,contact_email=?,contact_phone=?,address=?,updated_at=current_timestamp
@@ -105,8 +105,21 @@ public class InstituteSetupController {
             throw new ApiException("VALIDATION_ERROR", "Invalid setup status.");
 
         ensureProfile(t);
+        String currentStatus = lockSetupStatus(t);
 
-        if (status != null && status.equals("GO_LIVE")) {
+        if ("GO_LIVE".equals(currentStatus)) {
+            if (status != null && !"GO_LIVE".equals(status)) {
+                throw new ApiException("INVALID_SETUP_TRANSITION", "A live institute cannot leave GO_LIVE through setup progress.");
+            }
+            if ("GO_LIVE".equals(status)) {
+                return ApiResponse.ok(null);
+            }
+        }
+
+        if ("GO_LIVE".equals(status)) {
+            if (!"READY_FOR_REVIEW".equals(currentStatus)) {
+                throw new ApiException("SETUP_REVIEW_REQUIRED", "Institute setup must be marked READY_FOR_REVIEW before go-live.");
+            }
             Map<String,Object> profile = db.queryForMap("select tn.name institute_name,tn.slug,p.institute_type from institute_setup_profiles p join tenants tn on tn.id=p.tenant_id where p.tenant_id=?", t);
             Map<String,Object> counts = new LinkedHashMap<>();
             counts.put("academicYears", count("academic_years", t));
@@ -118,7 +131,7 @@ public class InstituteSetupController {
             if (!Boolean.TRUE.equals(readiness.get("ready"))) {
                 throw new ApiException("SETUP_NOT_READY", "Institute setup is not ready for go-live. Complete the required setup items first.");
             }
-            db.update("update institute_setup_profiles set go_live_at=current_timestamp where tenant_id=?", t);
+            db.update("update institute_setup_profiles set go_live_at=coalesce(go_live_at,current_timestamp) where tenant_id=?", t);
         }
 
         db.update("""
@@ -147,6 +160,12 @@ public class InstituteSetupController {
         } catch (Exception invalid) {
             throw new ApiException("VALIDATION_ERROR", "completedSteps must contain unique valid setup step names.");
         }
+    }
+
+    private String lockSetupStatus(UUID tenant) {
+        return db.queryForObject(
+                "select setup_status from institute_setup_profiles where tenant_id=? for update",
+                String.class, tenant);
     }
 
     private void ensureProfile(UUID t) {
