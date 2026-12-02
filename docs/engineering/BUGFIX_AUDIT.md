@@ -2722,3 +2722,12 @@ Finish Platform Institute Setup UI request sequencing/error retry; then build a 
 5. Resume WhatsApp category/quality/account webhook payload contract review only after setup lifecycle verification.
 
 No GO_LIVE state was changed in production. No data was deleted, no secret was altered, and no migration was applied.
+
+
+### M7b-18 PostgreSQL concurrency follow-up
+
+- Added `InstituteSetupStateTransitionPostgresTest.goLiveWaitsForConcurrentSetupProgressAndRejectsTheCommittedNonReviewState`.
+- The test creates an isolated CI tenant/setup profile, holds a real PostgreSQL `SELECT ... FOR UPDATE` lock, invokes the transactional tenant progress controller on a second connection, verifies the controller is blocked via `pg_stat_activity` and `pg_blocking_pids`, then releases the lock and verifies the controller rejects the committed CONFIGURING state without setting `go_live_at`.
+- The test uses only a dedicated CI fixture and cleans up only the fixture rows it creates. It does not touch production data.
+- Commit: `11599e4f579f4f1760729759d3de15f40dafdcc8`.
+- CI for this commit has not yet been observed; do not mark the new PostgreSQL test as passed until the workflow result confirms it.
