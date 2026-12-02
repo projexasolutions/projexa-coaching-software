@@ -3322,3 +3322,19 @@ Official reference: https://developers.facebook.com/documentation/business-messa
 7. Add PostgreSQL tests for all restriction scopes, event ordering, duplicate/conflicting events, unmapped alert entities, partner mismatch, and final-send suppression.
 
 **Production boundary:** no V62 migration or account-event code was added in this run. V61 remains verified only in disposable CI PostgreSQL; no production migration, Meta registration, live callback, live delivery or worker activation is claimed. The WhatsApp worker remains default-disabled and finance DUE/OVERDUE queueing remains fail-closed.
+
+
+## M7b-21a — settings UI messaging-limit contract regression (2026-12-03)
+
+**Status: code committed; full CI verification pending.**
+
+A complete source-to-UI contract check found that the V61 settings API returns `providerMessagingLimitTier`, but `SettingsPage.tsx` guarded the display row with the nonexistent `providerPhoneLimitTier` property. The row therefore remained hidden even when a verified Meta phone-throughput event had been persisted and returned by GET /whatsapp/settings.
+
+Correction:
+- Changed the UI guard to use the actual API contract field `providerMessagingLimitTier`.
+- Extended the WhatsApp settings Playwright API fixture with an optional throughput summary.
+- Added a browser regression asserting the tier, event type and timestamp render together for a WhatsApp-settings-only operator.
+
+Commit: `07a3d4d8a8c22a5fdd81c09570f1028eaa7b822a`.
+
+This is a UI presentation fix only; it does not change dispatch eligibility, account restrictions, consent, worker enablement or provider calls. The new browser test and production build must pass on this commit before the fix is marked verified.
