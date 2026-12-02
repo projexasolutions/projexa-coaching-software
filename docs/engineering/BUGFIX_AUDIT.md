@@ -1578,3 +1578,10 @@ The worker performs policy preparation twice, including after rate reservation, 
 - Remaining limitations: non-finance recipient owner/contact-linkage changes are not locked/revalidated against the current student/guardian relationship; provider-side Meta approval can change before the next template sync; external HTTP still runs inside a bounded database transaction and requires realistic connection-pool/load assessment. Ambiguous provider outcomes remain dead-letter/manual-review, never automatic retry.
 - Safety: finance DUE/OVERDUE queue guard remains fail-closed; app.whatsapp.dispatch.enabled remains false by default. Payment-confirmation WhatsApp linkage/preflight is still not implemented. No migration, secret change, production data mutation or live Meta send occurred.
 - Next: verify a fresh CI run for the final code head; add a tenant/contact-linkage ownership contract for attendance and other non-finance messages; separately implement payment-confirmation invoice/payment/receipt linkage; keep the finance guard closed until those paths and the complete concurrency matrix pass.
+
+### M7b-6b CI correction checkpoint
+
+- CI #969/#970 and the subsequent #971/#972 API jobs failed on one stale PostgreSQL test expectation in WhatsAppMessageClaimPostgresTest: the generalized deferral now stores FINAL_SEND_LOCK_TIMEOUT, while the old finance-specific assertion still expected FINANCE_INVOICE_LOCK_TIMEOUT. The API suite ran 303 tests; this was the only reported failure. Static and frontend jobs passed.
+- Updated the regression assertion and renamed the test to reflect the generalized final-send boundary. No production code or assertions were weakened.
+- Correction commit: 140ffca42243bec78069102a66860c1804d09421.
+- CI #978 was queued for the corrected test commit; verification remains pending until API/PostgreSQL and frontend jobs complete.
