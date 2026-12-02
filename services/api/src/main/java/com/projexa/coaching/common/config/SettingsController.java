@@ -26,6 +26,7 @@ public class SettingsController {
     public SettingsController(JdbcTemplate db) { this.db = db; }
 
     @GetMapping
+    @PreAuthorize("hasRole('INSTITUTE_OWNER') or hasAuthority('settings.manage')")
     public Map<String,Object> get() {
         UUID tenant = TenantContextHolder.getRequired();
         String json;

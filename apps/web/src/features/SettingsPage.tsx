@@ -18,7 +18,7 @@ function SettingsPageContent(){
  const session=useAuth(x=>x.session);
  const tenantId=session?.tenantId??null;
  const wAccess=Boolean(session?.permissions?.includes('whatsapp.settings.manage'));
- const settingsAccess=Boolean(session?.permissions?.includes('settings.manage'));
+ const settingsAccess=Boolean(session?.roles?.includes('INSTITUTE_OWNER')||session?.permissions?.includes('settings.manage'));
  const tenantFence=useRef(createTenantRequestFence());
  const settingsRequest=useRef(0);
  const whatsappRequest=useRef(0);

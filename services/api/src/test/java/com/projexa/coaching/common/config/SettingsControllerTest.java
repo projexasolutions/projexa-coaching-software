@@ -67,6 +67,13 @@ class SettingsControllerTest {
         verify(db, never()).update(anyString(), any(Object[].class));
     }
 
+    @Test void readsRequireSettingsManagementPermission() throws Exception {
+        PreAuthorize guard = SettingsController.class.getMethod("get").getAnnotation(PreAuthorize.class);
+        assertNotNull(guard);
+        assertTrue(guard.value().contains("settings.manage"));
+        assertTrue(guard.value().contains("INSTITUTE_OWNER"));
+    }
+
     @Test void writesRequireSettingsManagementPermission() throws Exception {
         PreAuthorize guard = SettingsController.class.getMethod("put", Map.class).getAnnotation(PreAuthorize.class);
         assertNotNull(guard);

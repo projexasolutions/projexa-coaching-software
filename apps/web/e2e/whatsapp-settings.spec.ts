@@ -164,6 +164,19 @@ test('institute owners can manage institute settings and all WhatsApp panels', a
   await expect(page.locator('body')).not.toContainText('mock-secret');
 });
 
+test('institute owner role retains settings access when a legacy session omits the redundant permission', async ({ page }) => {
+  const requests = await installApiMock(page);
+  await seedSession(page, 'tenant-a', [
+    'whatsapp.settings.manage',
+    'whatsapp.templates.manage',
+    'whatsapp.messages.manage'
+  ], ['INSTITUTE_OWNER']);
+
+  await expect(page.getByText('Institute Settings', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Institute display name')).toHaveValue('Institute tenant-a');
+  expect(requests.some((request) => request.path === '/settings' && request.method === 'GET')).toBe(true);
+});
+
 test('institute admins receive the WhatsApp permissions granted by the role migrations', async ({ page }) => {
   await installApiMock(page);
   await seedSession(page, 'tenant-a', [
