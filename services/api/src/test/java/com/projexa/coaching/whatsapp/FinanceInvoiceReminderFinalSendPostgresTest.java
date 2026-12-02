@@ -725,4 +725,68 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         } finally { releaseProvider.countDown();executor.shutdownNow();cleanup(db,tenant); }
     }
 
+
+    @Test void guardianLinkChangeWaitsForInFlightProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant);
+        UUID guardianA=parent(db,tenant,"+919876543210"),guardianB=parent(db,tenant,"+919876543212");
+        linkPrimaryGuardian(db,tenant,student,guardianA);
+        var claim=messageWithOwner(db,tenant,"PRIMARY_GUARDIAN",student,guardianA);
+        WhatsAppConsentService consent=consentProxy(database);
+        consent.optIn(tenant,"+919876543210","WEB_FORM","guardian-owner-form");
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch providerEntered=new CountDownLatch(1),releaseProvider=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(invocation->{
+                providerEntered.countDown();
+                if(!releaseProvider.await(5,TimeUnit.SECONDS))throw new TimeoutException("Provider test release timed out.");
+                return MetaWhatsAppCloudApi.SendResult.success("wamid-guardian-link-lock");
+            });
+        var service=proxy(database,preparation,rate,provider,2000);
+        ExecutorService executor=Executors.newFixedThreadPool(2);
+        CountDownLatch relationshipUpdateStarted=new CountDownLatch(1);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
+            Future<Integer> relationshipUpdate=executor.submit(()->{
+                relationshipUpdateStarted.countDown();
+                return db.update("""
+                    update student_parents set parent_id=?
+                    where tenant_id=? and student_id=? and parent_id=? and is_primary=true
+                    """,guardianB,tenant,student,guardianA);
+            });
+            assertTrue(relationshipUpdateStarted.await(5,TimeUnit.SECONDS));
+            Thread.sleep(200);
+            assertFalse(relationshipUpdate.isDone(),
+                "Primary guardian replacement must wait while final dispatch holds the relationship row lock.");
+            releaseProvider.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,
+                send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,relationshipUpdate.get(5,TimeUnit.SECONDS));
+            assertEquals(guardianB,db.queryForObject("""
+                select parent_id from student_parents
+                where tenant_id=? and student_id=? and is_primary=true
+                """,UUID.class,tenant,student));
+        } finally { releaseProvider.countDown();executor.shutdownNow();cleanup(db,tenant); }
+    }
+
+    @Test void whatsappMessageOwnerForeignKeysRejectCrossTenantReferences() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenantA=tenant(db),tenantB=tenant(db);
+        UUID studentA=student(db,tenantA),studentB=student(db,tenantB),guardianB=parent(db,tenantB,"+919876543216");
+        try {
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                ()->messageWithOwner(db,tenantA,"STUDENT",studentB,null),
+                "A message tenant must not reference a student owned by another tenant.");
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                ()->messageWithOwner(db,tenantA,"PRIMARY_GUARDIAN",studentA,guardianB),
+                "A message tenant must not reference a guardian owned by another tenant.");
+        } finally { cleanup(db,tenantA);cleanup(db,tenantB); }
+    }
 }
