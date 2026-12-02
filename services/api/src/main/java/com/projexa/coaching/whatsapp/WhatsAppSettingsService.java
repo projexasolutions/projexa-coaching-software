@@ -15,7 +15,7 @@ public class WhatsAppSettingsService {
    where s.tenant_id=?
   """,tenant);if(rows.isEmpty())return emptySummary();
   Map<String,Object> out=summary(rows.get(0));
-  addPhoneSignalSummary(out,tenant,value(rows.get(0),"verified_phone_number"));
+  addPhoneSignalSummary(out,tenant,value(rows.get(0),"business_account_id"),value(rows.get(0),"verified_phone_number"));
   return out;
  }}
  @Transactional public Map<String,Object> save(UUID tenant,SettingsRequest r){
@@ -44,7 +44,7 @@ public class WhatsAppSettingsService {
    verified_phone_number=excluded.verified_phone_number,verified_name=excluded.verified_name,connection_error=excluded.connection_error,
    last_checked_at=excluded.last_checked_at,updated_at=now()
   """,tenant,r.phoneNumberId(),r.businessAccountId(),r.graphApiVersion(),tokenCipher,appCipher,verifyCipher,enabled,status,phone,name,error,checked);
-  Map<String,Object> saved=new HashMap<>();saved.put("phone_number_id",r.phoneNumberId());saved.put("business_account_id",r.businessAccountId());saved.put("graph_api_version",r.graphApiVersion());saved.put("enabled",enabled);saved.put("connection_status",status);saved.put("verified_phone_number",phone);saved.put("verified_name",name);saved.put("connection_error",error);saved.put("last_checked_at",checked);saved.put("access_token_ciphertext",tokenCipher);saved.put("app_secret_ciphertext",appCipher);saved.put("webhook_verify_token_ciphertext",verifyCipher);Map<String,Object> out=summary(saved);addPhoneSignalSummary(out,tenant,phone);return out;
+  Map<String,Object> saved=new HashMap<>();saved.put("phone_number_id",r.phoneNumberId());saved.put("business_account_id",r.businessAccountId());saved.put("graph_api_version",r.graphApiVersion());saved.put("enabled",enabled);saved.put("connection_status",status);saved.put("verified_phone_number",phone);saved.put("verified_name",name);saved.put("connection_error",error);saved.put("last_checked_at",checked);saved.put("access_token_ciphertext",tokenCipher);saved.put("app_secret_ciphertext",appCipher);saved.put("webhook_verify_token_ciphertext",verifyCipher);Map<String,Object> out=summary(saved);addPhoneSignalSummary(out,tenant,r.businessAccountId(),phone);return out;
  }
  public Map<String,Object> testConnection(UUID tenant){
   List<Map<String,Object>> rows=db.queryForList("""
@@ -69,7 +69,7 @@ public class WhatsAppSettingsService {
    value(current,"access_token_ciphertext"),value(current,"app_secret_ciphertext"),value(current,"webhook_verify_token_ciphertext"),
    Boolean.TRUE.equals(current.get("enabled")),value(current,"connection_status"),current.get("last_checked_at"));
   if(updated==0)throw new IllegalStateException("WhatsApp settings changed during the connection check. Reload and test the current configuration.");
-  Map<String,Object> tested=new HashMap<>(current);tested.put("connection_status",status);tested.put("enabled",enabled);tested.put("verified_phone_number",result.verifiedPhoneNumber());tested.put("verified_name",result.verifiedName());tested.put("connection_error",result.error());tested.put("last_checked_at",Instant.now().toString());Map<String,Object> out=summary(tested);addPhoneSignalSummary(out,tenant,result.verifiedPhoneNumber());return out;
+  Map<String,Object> tested=new HashMap<>(current);tested.put("connection_status",status);tested.put("enabled",enabled);tested.put("verified_phone_number",result.verifiedPhoneNumber());tested.put("verified_name",result.verifiedName());tested.put("connection_error",result.error());tested.put("last_checked_at",Instant.now().toString());Map<String,Object> out=summary(tested);addPhoneSignalSummary(out,tenant,value(current,"business_account_id"),result.verifiedPhoneNumber());return out;
  }
  private void validate(SettingsRequest r){
   if(r==null||r.phoneNumberId()==null||!r.phoneNumberId().matches("[0-9]{5,32}"))throw new IllegalArgumentException("Phone-number ID must contain 5 to 32 digits.");
@@ -79,10 +79,10 @@ public class WhatsAppSettingsService {
   if(!blank(r.appSecret())&&(r.appSecret().trim().length()<32||r.appSecret().trim().length()>1024))throw new IllegalArgumentException("App secret length is invalid.");
   if(!blank(r.webhookVerifyToken())&&(r.webhookVerifyToken().trim().length()<8||r.webhookVerifyToken().trim().length()>256))throw new IllegalArgumentException("Webhook verify token length is invalid.");
  }
- private void addPhoneSignalSummary(Map<String,Object> out,UUID tenant,String verifiedPhone){
+ private void addPhoneSignalSummary(Map<String,Object> out,UUID tenant,String businessAccountId,String verifiedPhone){
   String normalized=WhatsAppPhoneNumberIdentity.normalizeDisplayPhone(verifiedPhone);
   if(normalized==null)return;
-  String fingerprint=cipher.fingerprint(tenant,"+"+normalized);
+  String fingerprint=cipher.fingerprint(tenant,businessAccountId+"\n+"+normalized);
   List<Map<String,Object>> signals=db.queryForList("""
    select event_type,limit_tier,provider_timestamp
    from whatsapp_phone_signal_webhook_events
@@ -92,7 +92,7 @@ public class WhatsAppSettingsService {
   if(signals.isEmpty())return;
   Map<String,Object> signal=signals.get(0);
   out.put("providerPhoneSignalEvent",value(signal,"event_type"));
-  out.put("providerPhoneLimitTier",value(signal,"limit_tier"));
+  out.put("providerMessagingLimitTier",value(signal,"limit_tier"));
   out.put("providerPhoneEventAt",signal.get("provider_timestamp")==null?null:signal.get("provider_timestamp").toString());
  }
  private Map<String,Object> emptySummary(){return Map.of("configured",false,"enabled",false,"connectionStatus","NOT_CONFIGURED","accessTokenConfigured",false,"appSecretConfigured",false,"webhookVerifyTokenConfigured",false);}
