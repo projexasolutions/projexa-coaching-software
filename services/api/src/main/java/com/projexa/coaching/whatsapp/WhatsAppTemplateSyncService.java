@@ -21,6 +21,11 @@ public class WhatsAppTemplateSyncService {
         String token=cipher.decrypt(tenantId,String.valueOf(setting.get("access_token_ciphertext")));
         MetaWhatsAppCloudApi.TemplateSyncResult result=provider.listTemplates(String.valueOf(setting.get("business_account_id")),token,String.valueOf(setting.get("graph_api_version")));
         if(!result.successful())throw new IllegalStateException(result.error()==null?"Meta template synchronization failed.":result.error());
-        return templates.syncFromProvider(tenantId,result.templates());
+        WhatsAppTemplateService.SyncSnapshot snapshot=new WhatsAppTemplateService.SyncSnapshot(
+            value(setting,"business_account_id"),value(setting,"graph_api_version"),
+            value(setting,"access_token_ciphertext"),Boolean.TRUE.equals(setting.get("enabled")),
+            value(setting,"connection_status"));
+        return templates.syncFromProvider(tenantId,result.templates(),snapshot);
     }
+    private String value(Map<String,Object> row,String key){Object value=row.get(key);return value==null?null:value.toString();}
 }
