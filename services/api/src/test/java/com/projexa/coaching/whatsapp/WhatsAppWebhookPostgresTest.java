@@ -100,6 +100,11 @@ class WhatsAppWebhookPostgresTest {
         return tx.execute(status -> f.service().process(tenant, signed, body));
     }
 
+    private void cleanup(Fixture f, UUID tenant) {
+        f.db().update("delete from whatsapp_webhook_events where tenant_id=?", tenant);
+        cleanup(f, tenant);
+    }
+
     @Test void verifiesTenantScopedChallenge() {
         Fixture f = fixture();
         UUID tenant = tenant(f.db());
@@ -110,7 +115,7 @@ class WhatsAppWebhookPostgresTest {
             assertFalse(f.service().verifyChallenge(tenant, "unsubscribe", VERIFY_TOKEN, "challenge-123"));
             assertFalse(f.service().verifyChallenge(UUID.randomUUID(), "subscribe", VERIFY_TOKEN, "challenge-123"));
         } finally {
-            f.db().update("delete from tenants where id=?", tenant);
+            cleanup(f, tenant);
         }
     }
 
@@ -129,7 +134,7 @@ class WhatsAppWebhookPostgresTest {
             assertEquals("READ", f.db().queryForObject(
                 "select provider_delivery_status from whatsapp_messages where id=?", String.class, id));
         } finally {
-            f.db().update("delete from tenants where id=?", tenant);
+            cleanup(f, tenant);
         }
     }
 
@@ -151,7 +156,7 @@ class WhatsAppWebhookPostgresTest {
             assertEquals("SENT", f.db().queryForObject(
                 "select provider_delivery_status from whatsapp_messages where id=?", String.class, id));
         } finally {
-            f.db().update("delete from tenants where id=?", tenant);
+            cleanup(f, tenant);
         }
     }
 
@@ -174,7 +179,7 @@ class WhatsAppWebhookPostgresTest {
             assertEquals(0, f.db().queryForObject(
                 "select count(*) from whatsapp_webhook_events where tenant_id=?", Integer.class, tenant));
         } finally {
-            f.db().update("delete from tenants where id=?", tenant);
+            cleanup(f, tenant);
         }
     }
 
@@ -192,7 +197,7 @@ class WhatsAppWebhookPostgresTest {
             assertNull(f.db().queryForObject(
                 "select provider_delivery_status from whatsapp_messages where id=?", String.class, id));
         } finally {
-            f.db().update("delete from tenants where id=?", tenant);
+            cleanup(f, tenant);
         }
     }
     @Test void failedDeliveryIsTerminalAndPhoneNumberMustMatchTenant() throws Exception {
@@ -220,7 +225,7 @@ class WhatsAppWebhookPostgresTest {
             assertEquals(2, f.db().queryForObject(
                 "select count(*) from whatsapp_webhook_events where tenant_id=?", Integer.class, tenant));
         } finally {
-            f.db().update("delete from tenants where id=?", tenant);
+            cleanup(f, tenant);
         }
     }
 

@@ -19,7 +19,7 @@ CREATE INDEX idx_whatsapp_messages_tenant_delivery_status
 
 CREATE TABLE whatsapp_webhook_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
     event_key VARCHAR(64) NOT NULL CHECK (event_key ~ '^[0-9a-f]{64}$'),
     event_type VARCHAR(32) NOT NULL CHECK (event_type = 'MESSAGE_STATUS'),
     provider_message_id VARCHAR(128) NOT NULL,
