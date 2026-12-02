@@ -83,3 +83,36 @@ The finance final-send transaction now takes the same tenant/recipient-hash Post
 CI #945/#946 passed the API/PostgreSQL tests, static checks, frontend unit tests and production build.
 
 **Important scope boundary:** this consent serialization currently applies only to invoice-linked finance reminder sends routed through this service. Non-finance WhatsApp messages still use the legacy worker path and do not hold the shared consent lock across the provider call. Tenant suspension, settings disable, template state and student/guardian contact-linkage changes also remain separate races. The finance queue guard stays closed and the worker remains default-disabled.
+
+## M7b-6b — shared final-send state synchronization (2026-12-02)
+
+The final-send transaction is now shared by finance and non-finance WhatsApp claims in the production worker.
+
+**Lock order and coordination**
+- Tenant lifecycle row FOR SHARE, requiring ACTIVE.
+- Tenant settings row FOR SHARE, requiring enabled + CONNECTED.
+- Exact tenant/template/language row FOR SHARE, requiring provider status APPROVED.
+- Tenant + recipient-hash transaction advisory lock shared with consent opt-in/opt-out.
+- Optional invoice row FOR UPDATE for invoice-linked reminders.
+- Queue message row FOR UPDATE, verifying PROCESSING status, claim token and null-safe invoice/reminder metadata.
+
+Settings save/test-connection and template registration/mapping/provider-status persistence use FOR UPDATE locks. Template-list network pagination remains outside database locks; the provider status update transaction locks template rows in stable order before applying results. This avoids holding template locks across up to five HTTP pages, but Meta-side status changes before the next sync remain a freshness limitation.
+
+**Bounded execution**
+- Lock timeout defaults to 2 seconds, configurable 50–5000 ms.
+- New property: app.whatsapp.dispatch.final-send-lock-timeout-ms; old app.whatsapp.dispatch.finance-lock-timeout-ms remains a fallback.
+- Final-send transaction timeout: 16 seconds.
+- Meta send request timeout: 10 seconds.
+- Lock contention defers the fenced claim 15 seconds, restores the attempt count and does not reserve rate capacity or call Meta.
+
+**Regression coverage added**
+- Non-finance opt-out waits for an in-flight provider request.
+- Inactive tenant, disabled settings and paused template suppress before preparation/rate reservation/provider send.
+- Tenant suspension, settings disable and template pause wait for an in-flight bounded provider request.
+- Existing finance payment-first/dispatch-first, consent opt-out, changed invoice linkage, stale claim token and lock-timeout tests remain.
+
+**Verification:** CI #969 passed static checks while API and web jobs were still in progress at the last observation. The final timeout/provider-fetch lock-scope commits need a fresh CI result; no pass is claimed yet.
+
+**Limitations:** non-finance student/guardian contact-linkage changes are not locked or revalidated against the current relationship; Meta-side template status can change before sync; provider HTTP remains inside a bounded database transaction and needs realistic load/connection-pool assessment. Payment-confirmation messages are not covered by the DUE/OVERDUE invoice linkage/preflight.
+
+Finance DUE/OVERDUE queue guard remains fail-closed, worker default-disabled, no live Meta send, no migration or secret change.
