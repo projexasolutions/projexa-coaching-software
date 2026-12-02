@@ -3101,7 +3101,7 @@ M7b-21a is **IN PROGRESS**. No V61 migration or throughput handler has been comm
 
 ## M7b-21a — Phone-number messaging-limit / throughput signals
 
-**Status: IN PROGRESS — full CI pending.**
+**Status: VERIFIED — push and PR CI passed.**
 
 Meta contract verified from the official `phone_number_quality_update` reference on 2026-12-03:
 - `display_phone_number` identifies the phone number; this callback does not provide `phone_number_id`.
@@ -3136,9 +3136,9 @@ Commits:
 - Migration test `2fe4d287`
 - Settings static-check correction `1082ba6e`
 
-**Verification gate:** Initial #1542/#1544 static checks caught an extra closing brace in the settings service; it is corrected. Full API/PostgreSQL + fresh V61 migration + frontend + Playwright + real backend-authenticated browser CI must pass on the corrected head before this milestone is marked verified.
+**Verification:** Push CI #1562 (`46958408523`) and PR CI #1563 (`46958420814`) passed all four jobs. API 472/472 passed; V61 fresh migration and schema assertions passed on PostgreSQL 17.12; frontend unit 38/38; Playwright 23/23; real backend-authenticated browser tenant isolation 1/1; TypeScript/Vite build passed. Initial static-brace and two API test-expectation issues were corrected before the final runs. Vite still reports a non-blocking 842.65 kB main-bundle warning and existing MUI directive warnings.
 
 Official Meta reference:
 https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/phone_number_quality_update
 
-Next milestone after verification: M7b-21b WABA account restrictions, disabled/reinstated lifecycle, partner app installation/offboarding and normalized account alerts. Raw alert descriptions/remediation prose remain excluded.
+Next milestone: M7b-21b WABA account restrictions, disabled/reinstated lifecycle, partner app installation/offboarding and normalized account alerts. Raw alert descriptions/remediation prose remain excluded.
