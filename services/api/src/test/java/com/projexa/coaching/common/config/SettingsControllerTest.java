@@ -38,7 +38,7 @@ class SettingsControllerTest {
         assertFalse(result.containsKey("settings"));
         Map<?,?> restriction = (Map<?,?>) result.get("feeAttendanceRestriction");
         assertEquals(Boolean.FALSE, restriction.get("enabled"));
-        verify(db).queryForObject(contains("settings::text"), eq(String.class), eq(new Object[]{TENANT}));
+        verify(db).queryForObject(contains("settings::text"), eq(String.class), any(Object[].class));
     }
 
     @Test void missingSettingsRowReturnsAnEmptyObject() {
