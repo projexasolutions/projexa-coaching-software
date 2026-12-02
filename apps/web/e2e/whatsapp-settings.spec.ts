@@ -358,7 +358,7 @@ test('setup load failures show retry instead of an indefinite progress indicator
   await expect(page.getByText('Temporary setup outage')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
   await page.getByRole('button', { name: 'Retry' }).click();
-  await expect(page.getByText('Institute Setup Center', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Institute name')).toHaveValue('Institute tenant-a');
   expect(requests.filter((request) => request.path === '/institute-setup' && request.method === 'GET').length).toBeGreaterThanOrEqual(3);
 });
 
