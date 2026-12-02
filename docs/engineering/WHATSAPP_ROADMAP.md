@@ -2859,3 +2859,8 @@ The next WhatsApp UI verification layer will use real Spring login/JWT authentic
 Planned fixture: two isolated PostgreSQL tenants, real owner/admin/denied users, seeded role/permission joins, real browser login, tenant-specific setup/WhatsApp API reads, and cross-tenant denial assertions. Cleanup is restricted to unique CI fixture rows. No production database or secrets are used.
 
 CI #1465 passed (453 API tests, 38 frontend unit tests, 23 Playwright tests and production build). Documentation CI #1474 was still running its web job at the time of this note.
+
+
+### M7b-18 additional concurrency regression — pending CI
+
+Added a second PostgreSQL test proving setup profile writes wait behind the same setup-profile row lock used by GO_LIVE evaluation. This complements the verified GO_LIVE lock test. Commit `a3917d5b7aed1efd41f8eb5ab5d8cf6a5e18702b`. CI #1479 (run 46908365488) had static passed, with API/PostgreSQL and web jobs still in progress at the last check. Do not count this additional case as verified until CI completes. No WhatsApp runtime behavior changed.
