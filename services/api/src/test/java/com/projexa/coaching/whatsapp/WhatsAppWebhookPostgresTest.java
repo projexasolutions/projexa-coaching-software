@@ -51,6 +51,11 @@ class WhatsAppWebhookPostgresTest {
         return new Fixture(source, db, new WhatsAppWebhookService(db, cipher, new ObjectMapper(), consent), consent);
     }
 
+    private String phoneNumberId(UUID tenant) {
+        return "9" + String.format("%018d",
+            Long.remainderUnsigned(tenant.getLeastSignificantBits(), 1_000_000_000_000_000_000L));
+    }
+
     private UUID tenant(JdbcTemplate db) {
         String suffix = UUID.randomUUID().toString().replace("-", "");
         return db.queryForObject("""
@@ -66,7 +71,7 @@ class WhatsAppWebhookPostgresTest {
                 access_token_ciphertext,app_secret_ciphertext,webhook_verify_token_ciphertext,
                 enabled,connection_status)
             values(?,?,?,?,?,?,?,false,'CONNECTED')
-            """, tenant, "123456789", "987654321", "v23.0",
+            """, tenant, phoneNumberId(tenant), "987654321", "v23.0",
             cipher.encrypt(tenant, "sample-access-token-not-a-real-credential"),
             cipher.encrypt(tenant, APP_SECRET), cipher.encrypt(tenant, VERIFY_TOKEN));
     }
@@ -145,11 +150,11 @@ class WhatsAppWebhookPostgresTest {
             settings(f.db(), tenant);
             UUID id = message(f.db(), tenant, "wamid.webhook.1", "+919876543210");
             long sentAt = Instant.now().minusSeconds(30).getEpochSecond();
-            assertEquals(1, process(f, tenant, payload("987654321","123456789","wamid.webhook.1","sent",sentAt,"919876543210")).applied());
-            assertEquals(1, process(f, tenant, payload("987654321","123456789","wamid.webhook.1","sent",sentAt,"919876543210")).duplicates());
-            assertEquals(1, process(f, tenant, payload("987654321","123456789","wamid.webhook.1","delivered",sentAt+1,"919876543210")).applied());
-            assertEquals(1, process(f, tenant, payload("987654321","123456789","wamid.webhook.1","read",sentAt+2,"919876543210")).applied());
-            assertEquals(1, process(f, tenant, payload("987654321","123456789","wamid.webhook.1","sent",sentAt-1,"919876543210")).ignored());
+            assertEquals(1, process(f, tenant, payload("987654321",phoneNumberId(tenant),"wamid.webhook.1","sent",sentAt,"919876543210")).applied());
+            assertEquals(1, process(f, tenant, payload("987654321",phoneNumberId(tenant),"wamid.webhook.1","sent",sentAt,"919876543210")).duplicates());
+            assertEquals(1, process(f, tenant, payload("987654321",phoneNumberId(tenant),"wamid.webhook.1","delivered",sentAt+1,"919876543210")).applied());
+            assertEquals(1, process(f, tenant, payload("987654321",phoneNumberId(tenant),"wamid.webhook.1","read",sentAt+2,"919876543210")).applied());
+            assertEquals(1, process(f, tenant, payload("987654321",phoneNumberId(tenant),"wamid.webhook.1","sent",sentAt-1,"919876543210")).ignored());
             assertEquals("READ", f.db().queryForObject(
                 "select provider_delivery_status from whatsapp_messages where id=?", String.class, id));
         } finally {
@@ -160,7 +165,7 @@ class WhatsAppWebhookPostgresTest {
     @Test void retriesCallbackThatArrivesBeforeProviderMessageIdIsCommitted() throws Exception {
         Fixture f = fixture();
         UUID tenant = tenant(f.db());
-        byte[] body = payload("987654321","123456789","wamid.webhook.late","sent",
+        byte[] body = payload("987654321",phoneNumberId(tenant),"wamid.webhook.late","sent",
             Instant.now().minusSeconds(10).getEpochSecond(),"919876543210");
         try {
             settings(f.db(), tenant);
@@ -184,13 +189,13 @@ class WhatsAppWebhookPostgresTest {
         UUID tenant = tenant(f.db());
         try {
             settings(f.db(), tenant);
-            byte[] body = payload("987654321","123456789","wamid.invalid","sent",
+            byte[] body = payload("987654321",phoneNumberId(tenant),"wamid.invalid","sent",
                 Instant.now().minusSeconds(1).getEpochSecond(),"919876543210");
             TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(f.source()));
             ResponseStatusException bad = assertThrows(ResponseStatusException.class,
                 () -> tx.execute(status -> f.service().process(tenant, "sha256=" + "0".repeat(64), body)));
             assertEquals(HttpStatus.UNAUTHORIZED, bad.getStatusCode());
-            byte[] wrongWaba = payload("111111111","123456789","wamid.invalid","sent",
+            byte[] wrongWaba = payload("111111111",phoneNumberId(tenant),"wamid.invalid","sent",
                 Instant.now().minusSeconds(1).getEpochSecond(),"919876543210");
             ResponseStatusException mismatch = assertThrows(ResponseStatusException.class,
                 () -> process(f, tenant, wrongWaba));
@@ -208,7 +213,7 @@ class WhatsAppWebhookPostgresTest {
         try {
             settings(f.db(), tenant);
             UUID id = message(f.db(), tenant, "wamid.webhook.recipient", "+919876543210");
-            var result = process(f, tenant, payload("987654321","123456789","wamid.webhook.recipient",
+            var result = process(f, tenant, payload("987654321",phoneNumberId(tenant),"wamid.webhook.recipient",
                 "delivered",Instant.now().minusSeconds(1).getEpochSecond(),"919999999999"));
             assertEquals(1, result.ignored());
             assertEquals("RECIPIENT_MISMATCH", f.db().queryForObject(
@@ -226,11 +231,11 @@ class WhatsAppWebhookPostgresTest {
             settings(f.db(), tenant);
             UUID id = message(f.db(), tenant, "wamid.webhook.failed", "+919876543210");
             long failedAt = Instant.now().minusSeconds(10).getEpochSecond();
-            var failed = process(f, tenant, payload("987654321","123456789","wamid.webhook.failed",
+            var failed = process(f, tenant, payload("987654321",phoneNumberId(tenant),"wamid.webhook.failed",
                 "failed",failedAt,"919876543210"));
             assertEquals(1, failed.applied());
 
-            var lateDelivered = process(f, tenant, payload("987654321","123456789","wamid.webhook.failed",
+            var lateDelivered = process(f, tenant, payload("987654321",phoneNumberId(tenant),"wamid.webhook.failed",
                 "delivered",failedAt+1,"919876543210"));
             assertEquals(1, lateDelivered.ignored());
             assertEquals("FAILED", f.db().queryForObject(
@@ -252,7 +257,7 @@ class WhatsAppWebhookPostgresTest {
         Fixture f = fixture();
         UUID tenant = tenant(f.db());
         String recipient = "+919876543210";
-        byte[] body = inboundPayload("987654321","123456789","wamid.inbound.stop",
+        byte[] body = inboundPayload("987654321",phoneNumberId(tenant),"wamid.inbound.stop",
             Instant.now().minusSeconds(2).getEpochSecond(),"919876543210","  stop  ");
         try {
             settings(f.db(), tenant);
@@ -285,7 +290,7 @@ class WhatsAppWebhookPostgresTest {
         Fixture f = fixture();
         UUID tenant = tenant(f.db());
         String recipient = "+919111122222";
-        byte[] body = inboundPayload("987654321","123456789","wamid.inbound.unsubscribe",
+        byte[] body = inboundPayload("987654321",phoneNumberId(tenant),"wamid.inbound.unsubscribe",
             Instant.now().minusSeconds(1).getEpochSecond(),"919111122222","UNSUBSCRIBE");
         try {
             settings(f.db(), tenant);
@@ -305,7 +310,7 @@ class WhatsAppWebhookPostgresTest {
     @Test void ordinaryInboundTextIsAcknowledgedWithoutCreatingConsentOrMessageRecords() throws Exception {
         Fixture f = fixture();
         UUID tenant = tenant(f.db());
-        byte[] body = inboundPayload("987654321","123456789","wamid.inbound.hello",
+        byte[] body = inboundPayload("987654321",phoneNumberId(tenant),"wamid.inbound.hello",
             Instant.now().minusSeconds(1).getEpochSecond(),"919876543210","Hello Projexa");
         try {
             settings(f.db(), tenant);
@@ -343,9 +348,9 @@ class WhatsAppWebhookPostgresTest {
         Fixture f = fixture();
         UUID tenant = tenant(f.db());
         String providerMessageId = "wamid.inbound.conflict";
-        byte[] first = inboundPayload("987654321", "123456789", providerMessageId,
+        byte[] first = inboundPayload("987654321", phoneNumberId(tenant), providerMessageId,
             Instant.now().minusSeconds(2).getEpochSecond(), "919876543210", "STOP");
-        byte[] conflict = inboundPayload("987654321", "123456789", providerMessageId,
+        byte[] conflict = inboundPayload("987654321", phoneNumberId(tenant), providerMessageId,
             Instant.now().minusSeconds(1).getEpochSecond(), "919111122222", "UNSUBSCRIBE");
         try {
             settings(f.db(), tenant);
@@ -378,7 +383,7 @@ class WhatsAppWebhookPostgresTest {
             var changeNode = changes.addObject();
             changeNode.put("field", "messages");
             var value = changeNode.putObject("value");
-            value.putObject("metadata").put("phone_number_id", "123456789");
+            value.putObject("metadata").put("phone_number_id", phoneNumberId(tenant));
             var messages = value.putArray("messages");
             for (int message = 0; message < 100; message++) {
                 var inbound = messages.addObject();
