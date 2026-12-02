@@ -48,7 +48,7 @@ async function seedSession(
   await page.goto('/owner/settings');
 }
 
-async function installApiMock(page: Page, options: { settingsFailures?: number; setupFailures?: number } = {}) {
+async function installApiMock(page: Page, options: { settingsFailures?: number; setupFailures?: number; phoneSignal?: boolean } = {}) {
   const requests: Array<{ path: string; method: string; authorization: string }> = [];
   let settingsFailuresRemaining = options.settingsFailures ?? 0;
   let setupFailuresRemaining = options.setupFailures ?? 0;
@@ -103,7 +103,12 @@ async function installApiMock(page: Page, options: { settingsFailures?: number; 
           connectionStatus: 'NOT_CONFIGURED',
           accessTokenConfigured: true,
           appSecretConfigured: true,
-          webhookVerifyTokenConfigured: true
+          webhookVerifyTokenConfigured: true,
+          ...(options.phoneSignal ? {
+            providerPhoneSignalEvent: 'THROUGHPUT_UPGRADE',
+            providerMessagingLimitTier: 'TIER_2K',
+            providerPhoneEventAt: '2026-12-02T20:00:00Z'
+          } : {})
         }
       };
     } else if (path === '/whatsapp/templates' && method === 'GET') {
@@ -380,4 +385,15 @@ test('setup profile is reloaded for the next tenant after sign-out and sign-in',
 
   await expect(page.getByLabel('Institute name')).toHaveValue('Institute tenant-b');
   expect(requests.some((request) => request.path === '/institute-setup' && request.authorization === 'Bearer token-tenant-b')).toBe(true);
+});
+
+
+test('verified Meta messaging-limit tier is visible from the settings API contract', async ({ page }) => {
+  await installApiMock(page, { phoneSignal: true });
+  await seedSession(page, 'tenant-a', ['whatsapp.settings.manage'], ['INSTITUTE_ADMIN']);
+
+  await expect(page.getByText(
+    'Meta business messaging limit: TIER_2K · THROUGHPUT_UPGRADE · 2026-12-02T20:00:00Z',
+    { exact: true }
+  )).toBeVisible();
 });

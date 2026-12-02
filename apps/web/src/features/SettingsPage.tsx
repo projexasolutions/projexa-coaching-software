@@ -175,7 +175,7 @@ function SettingsPageContent(){
     <Stack direction={{xs:'column',sm:'row'}} spacing={1}><Button variant="contained" disabled={wBusy||wTestBusy} onClick={saveWhatsApp}>Save configuration</Button><Button variant="outlined" disabled={wBusy||wTestBusy||wDirty||!w.configured} onClick={testWhatsApp}>{wTestBusy?'Testing…':'Test connection'}</Button><Button variant="text" disabled={wBusy||wTestBusy} onClick={()=>void loadWhatsApp()}>Reload</Button></Stack>
    </>}
    <Typography variant="body2" color="text.secondary">Status: {w.connectionStatus||'NOT_CONFIGURED'}{w.verifiedName&&' · '+w.verifiedName}{w.verifiedPhoneNumber&&' · '+w.verifiedPhoneNumber}</Typography>
-   {w.providerPhoneLimitTier&&<Typography variant="body2" color="text.secondary">Meta business messaging limit: {w.providerMessagingLimitTier}{w.providerPhoneSignalEvent&&' · '+w.providerPhoneSignalEvent}{w.providerPhoneEventAt&&' · '+w.providerPhoneEventAt}</Typography>}
+   {w.providerMessagingLimitTier&&<Typography variant="body2" color="text.secondary">Meta business messaging limit: {w.providerMessagingLimitTier}{w.providerPhoneSignalEvent&&' · '+w.providerPhoneSignalEvent}{w.providerPhoneEventAt&&' · '+w.providerPhoneEventAt}</Typography>}
    <Typography variant="caption" color="text.secondary">Production setup requires a Meta Business account, registered phone, app approval and webhook configuration. Set WHATSAPP_ENCRYPTION_KEY on the API server before saving credentials.</Typography>
   </Stack></CardContent></Card>}
   <WhatsAppTemplatesPanel key={tenantId??'no-tenant'}/>
