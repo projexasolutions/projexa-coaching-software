@@ -3349,3 +3349,14 @@ This is a UI presentation fix only; it does not change dispatch eligibility, acc
 - **Partner routing blocker:** partner callback identity must be explicitly mapped across Meta App ID, partner WABA and customer WABA/tenant. Never fan out using `entry.id` alone or assume it equals `waba_info.waba_id`.
 - **Next milestone:** V62 WABA account event ledger, monotonic DISABLE/REINSTATE processing, normalized alert metadata, and scoped restriction checks under final-send transaction; then PostgreSQL replay/concurrency/wrong-tenant tests and UI state.
 - No production migration, secret change, data deletion, merge or live Meta delivery.
+
+
+## Scheduled audit re-verification — 2026-12-03 04:40 IST
+
+- Rechecked the dedicated branch against `feat/phase-1-auth-access`: 889 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains the separate draft review path; no merge was performed.
+- Re-fetched and inspected the current source for `WhatsAppDispatchPolicyService.evaluate`, `WhatsAppSharedWebhookService.process`, and `WhatsAppSettingsService`. The dispatch policy currently validates tenant lifecycle/settings, registered approved template metadata, variable mapping and consent. It does not yet query a Meta account operational-state ledger. The shared router currently routes template signals, phone throughput and message callbacks; account_update/account_alerts remain ignored. This independently reconfirms the V62 production-readiness gate rather than treating the roadmap note as proof of implementation.
+- Reverified the Settings throughput display contract fix at commit `07a3d4d8a8c22a5fdd81c09570f1028eaa7b822a`: API response field `providerMessagingLimitTier` is the field the UI must consume. Prior push #1579 and PR #1580 passed all four CI jobs.
+- Documentation-only checkpoints: push CI #1582 (run `46986225979`) and PR CI #1583 (run `46986233314`) completed successfully. These runs verify the documentation checkpoint and do not constitute new application-code verification.
+- V62 remains NOT STARTED. Required sequence remains: forward-only normalized account-event ledger; exact WABA/phone restriction scope; monotonic DISABLE/SCHEDULE_FOR_DISABLE/REINSTATE processing; account-alert entity ownership; existing final-send policy integration; PostgreSQL replay/concurrency/cross-tenant tests; UI status; full push/PR CI.
+- Partner events remain blocked pending explicit Meta App ID ↔ partner WABA ↔ customer WABA/tenant mapping and verified signature-candidate selection. Do not route by outer `entry.id` alone.
+- No application code or migration changed in this checkpoint. No production migration, live Meta callback/delivery, secret change, data deletion, branch merge or local checkout operation occurred.
