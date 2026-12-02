@@ -79,6 +79,10 @@ public class FinanceInvoiceReminderFinalSendService {
 
         if (!lockInvoice(claim)) return Result.denied("INVOICE_NOT_FOUND");
         if (!lockClaim(claim)) return Result.claimLost();
+        if (claim.recipientHash() == null || !claim.recipientHash().matches("^[0-9a-f]{64}$")) {
+            return Result.denied("LEGACY_RECIPIENT_NOT_PROTECTED");
+        }
+        lockRecipientConsent(claim);
 
         // This read-only method joins the current read-write transaction. Its invoice
         // snapshot is therefore read after the FOR UPDATE lock has been acquired.
@@ -124,6 +128,16 @@ public class FinanceInvoiceReminderFinalSendService {
                     "Provider outcome is ambiguous.", false, true, null);
         }
         return Result.provider(sendResult);
+    }
+
+    private void lockRecipientConsent(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        try {
+            db.queryForList("select pg_advisory_xact_lock(hashtext(?::text),hashtext(?::text))",
+                    claim.tenantId().toString(), claim.recipientHash());
+        } catch (DataAccessException failure) {
+            if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
     }
 
     private boolean lockInvoice(WhatsAppMessageClaimService.ClaimedMessage claim) {
