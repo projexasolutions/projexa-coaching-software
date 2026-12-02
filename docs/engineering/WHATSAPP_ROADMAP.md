@@ -3233,3 +3233,13 @@ No V62 migration or account-event code was added in this run. No production migr
 - Partner events remain blocked until a verified Meta App ID → partner WABA → customer WABA/tenant mapping exists. Never route partner events solely by outer `entry.id`.
 - Persist normalized codes/timestamps/digests only; do not store raw callback bodies, free-text alert descriptions or remediation prose.
 - Next: implement V62 forward-only migration and account event ledger, wire applicable restrictions into the existing final-send policy, add PostgreSQL replay/concurrency/cross-tenant tests, and verify full push/PR CI. Worker remains default-disabled.
+
+
+## Scheduled implementation gate re-verification — 2026-12-03 04:40 IST
+
+- Source reinspection confirms `WhatsAppDispatchPolicyService.evaluate` still has no Meta account operational-state lookup. Its existing checks cover active tenant, enabled/connected settings, approved tenant template, complete variable mapping and consent. Do not represent account restriction enforcement as implemented.
+- `WhatsAppSharedWebhookService` still has no `account_update` or `account_alerts` branch. These event families must not be treated as processed merely because unknown fields are counted as ignored.
+- The V61 throughput summary contract remains `providerMessagingLimitTier`; the Settings UI correction at `07a3d4d8a8c22a5fdd81c09570f1028eaa7b822a` was verified by push #1579 and PR #1580, each with all four jobs passed.
+- Docs-only push #1582 (run `46986225979`) and PR #1583 (run `46986233314`) both completed successfully. They are not a substitute for V62 application-code CI.
+- V62 remains **NOT STARTED**. No schema or handler should be added until restriction scope and exact account/phone ownership are modeled. Partner events remain blocked pending verified App ID/partner-WABA/customer-WABA/tenant mapping.
+- Keep worker default-disabled, finance DUE/OVERDUE fail-closed, and raw Meta alert/remediation prose out of persistence. No live Meta integration verification is claimed.
