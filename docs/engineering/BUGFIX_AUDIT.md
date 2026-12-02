@@ -2121,7 +2121,7 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 
 ## Results publication transactional events — M7b-7b (2026-12-02)
 
-**Status: Implemented; CI verification pending.**
+**Status: Verified in push CI #1183 and PR CI #1184.**
 
 - `ResultsAnalyticsController.publish` now snapshots the tenant/exam-scoped DRAFT result IDs and student IDs while holding the existing exam row lock.
 - After publishing those result rows and marking the exam COMPLETED, it emits one minimal `results.published` event per result within the same transaction.
@@ -2143,3 +2143,11 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - Push CI #1181 exposed a second test-only compile issue: the reflection-based transaction-annotation test calls `Class.getMethod`, which declares `NoSuchMethodException`.
 - Updated the test method to declare `throws Exception`; no production code or assertion changes.
 - A fresh push/PR CI run is required before M7b-7b can be marked verified.
+
+
+### M7b-7b final verification — 2026-12-02
+
+- Initial CI #1179/#1180 found two test-only compile issues (missing Mockito ArgumentCaptor import, then the checked reflection exception). Both were corrected without changing production code or weakening assertions.
+- Final commit `86da84bd89fbab1fead0736f56482ca962e6cadf` passed push CI #1183 and PR CI #1184: static checks, API Maven/PostgreSQL tests, frontend unit tests and production build all passed.
+- PostgreSQL tests verified per-result event persistence with result/exam state, full rollback when the second outbox insert fails, and repeat publication suppression after the exam reaches COMPLETED.
+- M7b-7b source-event implementation is verified. Result WhatsApp rule activation and live Meta delivery remain disabled/unverified.

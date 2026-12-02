@@ -1071,7 +1071,7 @@ A source-level integration review found that per-student assignment events would
 
 ## M7b-7b — Results publication source event
 
-**Status: Implemented; CI verification pending.**
+**Status: Verified in push CI #1183 and PR CI #1184.**
 
 - `results.published` is emitted once per DRAFT result changed to PUBLISHED, after the exam is marked COMPLETED, inside the same transaction and while the existing exam row lock is held.
 - Payload is minimal (resultId, examId, studentId, publishedAt) and uses a per-student cooldown key; no grades or contact PII are included.
@@ -1086,3 +1086,11 @@ Initial CI #1179/#1180 failed at test compilation due to a missing Mockito `Argu
 
 
 A follow-up compile check also identified the checked `NoSuchMethodException` from the reflection assertion. The test now declares `throws Exception`; production code is unchanged. Fresh CI required.
+
+
+### M7b-7b final verification (2026-12-02)
+
+- Test-only compile corrections were applied in commits `43f43b643c4a64d8133dc3023c753dc4e9a25876` and `86da84bd89fbab1fead0736f56482ca962e6cadf`; production code and assertions were not weakened.
+- Push CI #1183 and PR CI #1184 both passed static checks, API Maven/PostgreSQL tests, frontend unit tests and production build.
+- PostgreSQL tests verify atomic result/exam/outbox commit, rollback of result/exam status when outbox publication fails, and no duplicate events after exam completion.
+- No WhatsApp rule was activated; worker remains default-disabled. No live Meta send or production migration.
