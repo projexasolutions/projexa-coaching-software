@@ -1112,3 +1112,8 @@ A follow-up compile check also identified the checked `NoSuchMethodException` fr
 - Actual persisted homework/results outbox payloads were passed to the existing AutomationExecutionService with a mocked WhatsApp queue.
 - Verified recipient ownership mapping (primary guardian for homework, student for results), variable mapping, successful automation runs and duplicate event replay suppression.
 - No Meta network call or real message delivery. Worker remains default-disabled; finance reminder guard remains fail-closed.
+
+
+### Automation UI event examples
+
+The Automation Center trigger examples now include `homework.assignment.assigned` and `results.published`, and its student-ID path guidance lists homework/results alongside attendance/finance. This only exposes the already-verified event names; it does not create or activate any rule.

@@ -2169,3 +2169,9 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - The PostgreSQL test creates the homework assignment and publishes results through their actual transactional controller/outbox paths, reads persisted outbox payloads, and passes the original event IDs/payloads into the existing AutomationExecutionService.
 - The mocked WhatsApp queue verifies current primary-guardian delivery for homework, current student delivery for results, student-name/due-date/exam variables, SUCCESS run records, and no duplicate queue calls when the same outbox event IDs are replayed.
 - This proves the source-event → existing automation engine → queue interface path with a mock queue. It does not prove Meta API delivery, provider approval, or production worker enablement.
+
+
+### Automation Center event discoverability (2026-12-02)
+
+- Updated the existing trigger-event helper text and student-ID mapping guidance to include the verified `homework.assignment.assigned` and `results.published` source events.
+- This is discoverability only; the existing free-text trigger input, recipient selector, template mapping and activation controls remain unchanged. No rule is created or activated by this UI change.
