@@ -87,9 +87,12 @@ public class WhatsAppDispatchWorker {
         }
         if (!initial.ready()) return persistPolicyDenial(claim, initial.reasonCode());
 
-        // Finance reminders use a separate proxied transaction that holds the invoice
-        // lock across final preflight and the bounded provider request.
-        if (claim.invoiceId() != null) return dispatchFinance(claim);
+        // Production uses one proxied final-send boundary for every message type.
+        // The compatibility constructor keeps the legacy non-finance path for focused tests only.
+        if (financeFinalSend != null) return dispatchFinalSend(claim);
+        if (claim.invoiceId() != null) {
+            return persist(claim, "DEAD_LETTER", null, null, "FINAL_SEND_BOUNDARY_UNAVAILABLE");
+        }
 
         WhatsAppTenantRateLimitService.Reservation reservation;
         try {
@@ -145,15 +148,12 @@ public class WhatsAppDispatchWorker {
         return persistProviderResult(claim, result);
     }
 
-    private boolean dispatchFinance(WhatsAppMessageClaimService.ClaimedMessage claim) {
-        if (financeFinalSend == null) {
-            return persist(claim, "DEAD_LETTER", null, null, "FINANCE_FINAL_SEND_BOUNDARY_UNAVAILABLE");
-        }
+    private boolean dispatchFinalSend(WhatsAppMessageClaimService.ClaimedMessage claim) {
         FinanceInvoiceReminderFinalSendService.Result result;
         try {
-            result = financeFinalSend.send(claim);
+            result = financeFinalSend.sendAny(claim);
         } catch (FinanceInvoiceReminderFinalSendService.InvoiceLockTimeoutException lockTimeout) {
-            boolean deferred = claims.deferFinanceLockContention(claim.id(), claim.tenantId(),
+            boolean deferred = claims.deferFinalSendLockContention(claim.id(), claim.tenantId(),
                     claim.claimToken(), Instant.now().plusSeconds(15));
             if (!deferred) log.warn("Finance invoice lock deferral was not fenced for message {}", claim.id());
             return deferred;
@@ -195,7 +195,8 @@ public class WhatsAppDispatchWorker {
     private boolean persistPolicyDenial(WhatsAppMessageClaimService.ClaimedMessage claim, String reason) {
         String code = safeCode(reason == null ? "POLICY_DENIED" : reason);
         String status = switch (code) {
-            case "SETTINGS_DISABLED", "SETTINGS_NOT_CONFIGURED", "TENANT_INACTIVE", "CONSENT_REVOKED",
+            case "SETTINGS_DISABLED", "SETTINGS_NOT_CONFIGURED", "TENANT_NOT_FOUND", "TENANT_INACTIVE",
+                    "TEMPLATE_NOT_REGISTERED", "TEMPLATE_NOT_APPROVED", "CONSENT_REVOKED",
                     "CONSENT_NOT_FOUND", "CONSENT_INVALID", "RECIPIENT_SUPPRESSED",
                     "INVOICE_NOT_FOUND", "INVOICE_NOT_REMINDER_ELIGIBLE", "REMINDER_DATE_STALE",
                     "REMINDER_OFFSET_STALE", "RECIPIENT_NO_LONGER_LINKED", "STUDENT_INACTIVE",
