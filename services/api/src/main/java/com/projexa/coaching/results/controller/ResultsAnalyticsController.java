@@ -2,6 +2,7 @@ package com.projexa.coaching.results.controller;
 
 import com.projexa.coaching.common.security.ResourceAccess;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -149,7 +150,7 @@ public class ResultsAnalyticsController {
       """,t,studentId);
   }
 
-  private Map<String,Object> exam(UUID t,UUID id){try{return db.queryForMap("select id,name from exams where id=? and tenant_id=?",id,t);}catch(Exception e){throw new IllegalArgumentException("Exam not found");}}
+  private Map<String,Object> exam(UUID t,UUID id){try{return db.queryForMap("select id,name from exams where id=? and tenant_id=?",id,t);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Exam not found");}}
   private int count(String sql,Object... args){Integer n=db.queryForObject(sql,Integer.class,args);return n==null?0:n;}
   private double number(Object v){return v==null?0:((Number)v).doubleValue();}
 }

@@ -5,6 +5,7 @@ import com.projexa.coaching.common.tenant.TenantContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.*;
@@ -21,6 +22,11 @@ class ResultsAnalyticsControllerTest {
 
   @BeforeEach void setUp(){TenantContextHolder.set(TENANT);db=mock(JdbcTemplate.class);controller=new ResultsAnalyticsController(db,mock(ResourceAccess.class));}
   @AfterEach void tearDown(){TenantContextHolder.clear();}
+
+  @Test void databaseFailureDuringExamLookupPropagatesInsteadOfBecomingNotFound(){
+    when(db.queryForMap(anyString(),any(Object[].class))).thenThrow(new DataAccessResourceFailureException("database unavailable"));
+    assertThrows(DataAccessResourceFailureException.class,()->controller.dashboard(EXAM));
+  }
 
   @Test void refusesGenerationWhileAnyAttemptIsInProgress(){
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of("status","LIVE"));

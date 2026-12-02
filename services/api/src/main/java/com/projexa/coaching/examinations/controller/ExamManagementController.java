@@ -1,6 +1,7 @@
 package com.projexa.coaching.examinations.controller;
 
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
@@ -116,7 +117,7 @@ public class ExamManagementController {
     int order=1;
     for(UUID q:ids){
       Map<String,Object> row;
-      try{row=db.queryForMap("select id,subject_id,question_type from questions where id=? and tenant_id=? and active=true for update",q,t);}catch(Exception e){throw new IllegalArgumentException("Question is invalid for this institute: "+q);}
+      try{row=db.queryForMap("select id,subject_id,question_type from questions where id=? and tenant_id=? and active=true for update",q,t);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Question is invalid for this institute: "+q);}
       UUID subject=(UUID)row.get("subject_id");
       String questionType=String.valueOf(row.get("question_type"));
       if(!Set.of("MCQ_SINGLE","MCQ_MULTI","TRUE_FALSE","FILL_BLANK").contains(questionType)) throw new IllegalArgumentException("Question type is not yet supported by the live exam grader: "+questionType);
@@ -139,14 +140,14 @@ public class ExamManagementController {
 
   private Map<String,Object> exam(UUID t,UUID id){
     try{return db.queryForMap("select id,academic_year_id,name,exam_type,starts_at,ends_at,status from exams where id=? and tenant_id=?",id,t);}
-    catch(Exception e){throw new IllegalArgumentException("Exam not found");}
+    catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Exam not found");}
   }
   private void validate(ExamRequest r){if(r==null||r.academicYearId()==null)throw new IllegalArgumentException("Academic year is required");if(r.name()==null||r.name().trim().isEmpty())throw new IllegalArgumentException("Exam name is required");if(r.examType()==null||r.examType().trim().isEmpty())throw new IllegalArgumentException("Exam type is required");}
   private void validateWindow(LocalDateTime s,LocalDateTime e){if(s!=null&&e!=null&&!e.isAfter(s))throw new IllegalArgumentException("Exam end must be after start");}
   private String normalizeStatus(String s){String v=s==null?"DRAFT":s.trim().toUpperCase();if(!Set.of("DRAFT","SCHEDULED","LIVE","COMPLETED","ARCHIVED").contains(v))throw new IllegalArgumentException("Unsupported exam status");return v;}
   private void ensureConfigurable(UUID t,UUID id){ Map<String,Object> e=examForUpdate(t,id); String s=String.valueOf(e.get("status")); if(!Set.of("DRAFT","SCHEDULED").contains(s)) throw new IllegalArgumentException("Exam configuration cannot be changed after the exam is LIVE, COMPLETED, or ARCHIVED"); ensureNoAttempts(t,id); }
   private void ensureNoAttempts(UUID t,UUID id){ if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=?",t,id)>0) throw new IllegalArgumentException("Exam configuration is locked after an attempt has started"); }
-  private Map<String,Object> examForUpdate(UUID t,UUID id){try{return db.queryForMap("select id,academic_year_id,name,status from exams where id=? and tenant_id=? for update",id,t);}catch(Exception e){throw new IllegalArgumentException("Exam not found");}}
+  private Map<String,Object> examForUpdate(UUID t,UUID id){try{return db.queryForMap("select id,academic_year_id,name,status from exams where id=? and tenant_id=? for update",id,t);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Exam not found");}}
   private void ensureTransition(String current,String next){ if(current.equals(next)) return; Map<String,Set<String>> allowed=Map.of("DRAFT",Set.of("SCHEDULED","LIVE","ARCHIVED"),"SCHEDULED",Set.of("LIVE","ARCHIVED"),"LIVE",Set.of("COMPLETED","ARCHIVED"),"COMPLETED",Set.of("ARCHIVED"),"ARCHIVED",Set.of()); if(!allowed.getOrDefault(current,Set.of()).contains(next)) throw new IllegalArgumentException("Invalid exam status transition: "+current+" -> "+next); }
   private void requireYear(UUID t,UUID id){if(count("select count(*) from academic_years where id=? and tenant_id=?",id,t)==0)throw new IllegalArgumentException("Academic year is invalid for this institute");}
   private void validateSubject(UUID t,UUID id){if(id==null||count("select count(*) from subjects where id=? and tenant_id=? and active=true",id,t)==0)throw new IllegalArgumentException("Subject is invalid for this institute");}
