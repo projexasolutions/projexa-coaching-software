@@ -1983,3 +1983,8 @@ Remaining:
 - Production commit `80f1ad454272e528e996564421c431b272c79b9f`; test commit `119a1f7d363142c59048816d350adfabb7efcd94`.
 - CI #1137/#1136 are pending at this checkpoint: static passed; API Maven/PostgreSQL and frontend unit/build were running.
 - No credential, secret, tenant data or migration was changed. The operation still only checks connection and sends no message.
+### WhatsApp settings connection-check verification — CI #1139/#1138 (2026-12-02)
+
+- CI #1139 (push) and #1138 (PR) passed all three jobs for the final-send-safe settings test-connection refactor and regression tests.
+- The earlier #1137/#1136 runs on the production-only commit failed because the existing success-path test had not yet stubbed the conditional update row count. The following test commit added the successful update stub and stale-configuration regression; the new workflows passed. No production assertion or test expectation was weakened.
+- Settings connection-check lock-scope hardening is verified. The Meta client remains mocked; no live credentials or delivery were used.
