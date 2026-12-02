@@ -1239,3 +1239,15 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - Tests: unit regressions for inactive tenant and changed settings; PostgreSQL 17 tests for suspension-after-request, changed WABA/settings, and successful unchanged snapshot.
 - Prior active-tenant guard passed CI #46840642906 (all static, API/PostgreSQL and frontend jobs). New snapshot-finalization code is **not verified until fresh push and PR workflows pass**.
 - No live Meta sync or production migration is claimed.
+
+
+## WhatsApp provider template component validation
+
+**Status: Implemented; fresh push/PR CI pending.**
+
+- Meta list parsing previously converted missing/non-array `components` to an empty array, and local validation accepted empty arrays without checking that the provider-reported variable count matched the supported parsed slots. This could leave an incomplete provider response locally marked APPROVED.
+- Provider parsing now requires a non-empty component array and exactly one non-blank BODY text component. Local sync validation independently verifies component JSON and requires parsed supported slot count to equal the provider-reported variable count.
+- Invalid/empty components and slot-count mismatches are skipped. Previously APPROVED local templates absent from the valid complete result are PAUSED; provider request/pagination failures remain non-mutating.
+- Tests: missing/empty component response from Meta, empty provider component metadata, mismatched variable count, and valid multi-page templates with BODY metadata.
+- Template-sync snapshot finalization passed PR CI #46842883899 (static, API/PostgreSQL and web all passed) after a test-only missing import correction. This component-validation change is not verified until fresh CI passes.
+- No live Meta sync or template approval is claimed.
