@@ -53,7 +53,7 @@ class WhatsAppTemplateSyncFinalizationPostgresTest {
         return new WhatsAppTemplateService.SyncSnapshot("12345678902","v27.0","cipher-token-fixture",true,"CONNECTED");
     }
     private MetaWhatsAppCloudApi.ProviderTemplate providerTemplate() {
-        return new MetaWhatsAppCloudApi.ProviderTemplate("meta_template_123","fee_reminder","en","UTILITY","APPROVED",0,"[]");
+        return new MetaWhatsAppCloudApi.ProviderTemplate("meta_template_123","fee_reminder","en","UTILITY","APPROVED",0,"[{\"type\":\"BODY\",\"text\":\"Fee reminder\"}]");
     }
     private int templateCount(JdbcTemplate db,UUID tenant) {
         return db.queryForObject("select count(*) from whatsapp_templates where tenant_id=?",Integer.class,tenant);
