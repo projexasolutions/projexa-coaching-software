@@ -1707,3 +1707,8 @@ CI:
 3. Add permission-aware FacultyPage action visibility.
 4. Continue the next complete vertical slice without repeating the already-reviewed finance, attendance, admissions, timetable or automation modules.
 
+### M7b-6b verification update — 2026-12-02
+
+**Status: Verified in CI (code/test milestone only).** CI #978 (push) and #979 (PR) passed all three jobs: static checks, API Maven/PostgreSQL tests, and frontend unit tests/production build. The stale generalized-deferral expectation found in earlier runs was corrected in commit 140ffca42243bec78069102a66860c1804d09421; the fresh runs passed on the final shared-boundary code, including the 16-second transaction budget and provider template-fetch outside DB locks.
+
+This verifies the shared local final-send boundary for finance and non-finance messages, including local tenant/settings/template state locks and recipient consent serialization. It does **not** verify live Meta delivery or eliminate external Meta template-status freshness and recipient owner/contact-linkage races. Finance DUE/OVERDUE queue guard remains fail-closed; worker remains default-disabled.
