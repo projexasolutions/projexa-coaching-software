@@ -1,8 +1,9 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {Alert,Avatar,Box,Button,Card,CardContent,Checkbox,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Divider,FormControlLabel,LinearProgress,MenuItem,Radio,RadioGroup,Select,Stack,Tab,Tabs,TextField,Typography} from '@mui/material';
 import {AssignmentRounded,EventAvailableRounded,NotificationsRounded,PaymentsRounded,QuizRounded,SchoolRounded,CalendarMonthRounded,ArrowForwardRounded,CheckCircleRounded,ScheduleRounded,AccessTimeRounded} from '@mui/icons-material';
 import {api} from '../services';
 import {useAuth} from './auth/authStore';
+import {createPortalRequestFence} from './portalRequestFence.js';
 
 function unwrap(r:any){return r?.data?.data??r?.data??{}}
 const money=(n:any)=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
@@ -14,20 +15,36 @@ export default function PortalPage(){
  const session=useAuth(s=>s.session);
  const [children,setChildren]=useState<any[]>([]),[id,setId]=useState(''),[data,setData]=useState<any>(),[error,setError]=useState(''),[loading,setLoading]=useState(true),[tab,setTab]=useState(0),[exam,setExam]=useState<any>(null);
  const isStudent=session?.roles?.includes('STUDENT');
+ const childrenFence=useRef(createPortalRequestFence());
+ const studentFence=useRef(createPortalRequestFence());
  const load=async()=>{
-  setLoading(true);setError('');
-  try{const d=unwrap(await api.get('/portal/me'));setChildren(d.children||[]);if(!id&&d.children?.[0]?.id)setId(d.children[0].id);}
-  catch(e:any){setError(e?.response?.data?.message||'Unable to load portal')}finally{setLoading(false)}
+  const requestId=childrenFence.current.next();
+  setLoading(true);setError('');setChildren([]);setData(undefined);
+  try{
+   const d=unwrap(await api.get('/portal/me'));
+   if(childrenFence.current.isCurrent(requestId)){
+    const rows=d.children||[];setChildren(rows);
+    if(!id&&rows[0]?.id)setId(rows[0].id);
+   }
+  }catch(e:any){
+   if(childrenFence.current.isCurrent(requestId))setError(e?.response?.data?.message||'Unable to load portal');
+  }finally{if(childrenFence.current.isCurrent(requestId))setLoading(false)}
  };
  const loadStudent=async(sid=id)=>{
-  if(!sid)return;
-  try{setError('');setData(unwrap(await api.get('/portal/student/'+sid)));}
-  catch(e:any){setError(e?.response?.data?.message||'Unable to load student portal')}
+  const requestId=studentFence.current.next();
+  if(!sid){setData(undefined);return;}
+  setData(undefined);setError('');
+  try{
+   const studentData=unwrap(await api.get('/portal/student/'+sid));
+   if(studentFence.current.isCurrent(requestId))setData(studentData);
+  }catch(e:any){
+   if(studentFence.current.isCurrent(requestId))setError(e?.response?.data?.message||'Unable to load student portal');
+  }
  };
- useEffect(()=>{load()},[]);
- useEffect(()=>{loadStudent()},[id]);
+ useEffect(()=>{void load();return()=>childrenFence.current.invalidate();},[]);
+ useEffect(()=>{void loadStudent();return()=>studentFence.current.invalidate();},[id]);
  if(loading&&!children.length)return <Card><CardContent sx={{py:10,textAlign:'center'}}><LinearProgress sx={{mb:3}}/><Typography sx={{color:'#64748b'}}>Loading your learning workspace…</Typography></CardContent></Card>;
- if(error&&!data)return <Alert severity="error" sx={{borderRadius:3}}>{error}</Alert>;
+ if(error&&!data)return <Alert severity="error" sx={{borderRadius:3}} action={<Button color="inherit" size="small" onClick={()=>children.length?void loadStudent(id):void load()}>Retry</Button>}>{error}</Alert>;
  if(!children.length)return <Empty title="No linked student profile" text="Your institute has not linked a student to this portal account yet."/>;
 
  return <Stack spacing={2.25}>
