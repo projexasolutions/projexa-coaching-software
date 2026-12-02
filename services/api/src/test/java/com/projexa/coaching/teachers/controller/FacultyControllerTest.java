@@ -102,6 +102,7 @@ class FacultyControllerTest {
   }
 
   @Test void serializesConcurrentAssignmentReplacementForOneTeacher(){
+    when(db.queryForList(contains("from batches where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(BATCH))).thenReturn(List.of(BATCH));
     when(db.queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for update"),
       eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of(TEACHER));
     controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of()));
