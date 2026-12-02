@@ -319,7 +319,7 @@ test('dashboard readers can view institute setup without write controls', async 
   await seedSession(page, 'tenant-a', ['dashboard.read'], ['INSTITUTE_ADMIN']);
   await page.goto('/owner/setup');
 
-  await expect(page.getByText('Institute Setup Center', { exact: true })).toBeVisible();
+  await expect(page.getByText('Institute Setup Center', { exact: true }).first()).toBeVisible();
   await expect(page.getByLabel('Institute name')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Save & continue' }).first()).toBeDisabled();
