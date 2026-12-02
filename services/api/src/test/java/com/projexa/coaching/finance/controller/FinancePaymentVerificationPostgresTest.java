@@ -90,7 +90,7 @@ class FinancePaymentVerificationPostgresTest {
 
     @Test void concurrentVerificationOfSamePaymentIsIdempotent() throws Exception {
         Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db),student=student(db,tenant);
-        UUID invoice=invoice(db,tenant,BigDecimal.valueOf(500));UUID payment=payment(db,tenant,invoice,BigDecimal.valueOf(100),"same-payment-"+UUID.randomUUID());
+        UUID invoice=invoice(db,tenant,student,BigDecimal.valueOf(500));UUID payment=payment(db,tenant,invoice,BigDecimal.valueOf(100),"same-payment-"+UUID.randomUUID());
         FinanceController controller=transactionalController(database);ExecutorService executor=Executors.newFixedThreadPool(2);
         CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
         try {
@@ -108,7 +108,7 @@ class FinancePaymentVerificationPostgresTest {
 
     @Test void concurrentPartialPaymentsCannotOversubscribeInvoiceBalance() throws Exception {
         Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db),student=student(db,tenant);
-        UUID invoice=invoice(db,tenant,BigDecimal.valueOf(500));
+        UUID invoice=invoice(db,tenant,student,BigDecimal.valueOf(500));
         UUID firstPayment=payment(db,tenant,invoice,BigDecimal.valueOf(300),"partial-a-"+UUID.randomUUID());
         UUID secondPayment=payment(db,tenant,invoice,BigDecimal.valueOf(300),"partial-b-"+UUID.randomUUID());
         FinanceController controller=transactionalController(database);ExecutorService executor=Executors.newFixedThreadPool(2);
