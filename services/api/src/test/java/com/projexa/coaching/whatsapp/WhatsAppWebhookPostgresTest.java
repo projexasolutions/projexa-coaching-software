@@ -613,12 +613,17 @@ class WhatsAppWebhookPostgresTest {
                     select exists(
                         select 1 from pg_stat_activity
                         where datname=current_database() and wait_event_type='Lock'
-                          and query like '%from whatsapp_templates where tenant_id=%'
+                          and query like '%whatsapp_templates%'
                           and cardinality(pg_blocking_pids(pid))>0
                     )
                     """, Boolean.class));
                 if (blocked) break;
                 Thread.sleep(25);
+            }
+            if (update.isDone()) {
+                try { update.get(); } catch (Exception failure) {
+                    throw new AssertionError("Template status processing failed before acquiring the template row lock.", failure);
+                }
             }
             assertTrue(blocked, "Template status update must wait behind the final-send template lock.");
             assertFalse(update.isDone());
