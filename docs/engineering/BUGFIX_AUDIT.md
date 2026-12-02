@@ -1548,3 +1548,16 @@ The worker performs policy preparation twice, including after rate reservation, 
 - Source audit confirms `finance.payment.confirmed` publishes invoice ID, student ID, payment amount, paid amount, remaining balance and invoice status.
 - The current WhatsApp queue helper attaches V52 invoice linkage only for payloads containing DUE/OVERDUE `reminderKind`; payment-confirmation events do not enter the M7b invoice-locked final-send path.
 - Payment-confirmation WhatsApp messages therefore remain **source-event-ready only**. Live invoice/payment/receipt revalidation and a dedicated message linkage contract are not implemented or verified. Do not describe payment confirmations as covered by M7b-5.
+
+
+## Finance WhatsApp consent serialization — M7b-6a (2026-12-02)
+
+- **Finding addressed for invoice-linked finance reminders:** the final preflight consent read previously ended before the provider call, allowing an opt-out transaction to commit in that gap.
+- **Implementation:** `WhatsAppConsentService.optIn/optOut` and `FinanceInvoiceReminderFinalSendService` now acquire the same tenant + recipient-hash PostgreSQL transaction advisory lock. The final-send service acquires it after the invoice and fenced message locks and before fresh policy/preflight evaluation. An opt-out that commits first is observed as REVOKED; if a bounded finance send owns the lock first, opt-out waits and commits after that in-flight request.
+- **Regression coverage:** `FinanceInvoiceReminderFinalSendPostgresTest` now tests opt-out-first suppression and opt-out waiting for an in-flight provider request. Existing finance payment/dispatch, claim, metadata and lock-timeout tests remain in the same PostgreSQL suite.
+- **Commits:** `44e7ffdd1293bc2575a0c1b321a9a4665932fc03` (consent writer lock); `f52c10f5ecf85262836cd2f231d295d3355bbe2e` (final-send recipient lock); `3c63fdf39a837715ab44ca437d335ee4be513c41` (PostgreSQL opt-out concurrency tests); `eec4e502b8ea790e57d840027e40928288bac21d` (missing test Map import correction).
+- **Verification:** CI #941/#942 passed for the lock implementation; CI #945/#946 passed all static, API Maven/PostgreSQL, frontend unit and production-build jobs including the opt-out concurrency tests. CI #943/#944 initially failed test compilation because the new test omitted `java.util.Map`; the import was added in `eec4e50` and the fresh runs passed.
+- **Scope limitation:** This lock currently protects invoice-linked finance reminder sends only. Non-finance WhatsApp actions still use the older worker path and do not hold the shared consent lock across the provider request. Do not claim global opt-out serialization yet.
+- **Remaining races:** tenant suspension, settings disable, template pause/rejection/mapping changes and student/guardian contact-linkage changes remain outside the final-send lock boundary.
+- **Safety:** finance reminder queueing remains blocked by `FinanceInvoiceReminderQueueGuard`; dispatch remains default-disabled. No migration, secret change or live Meta send occurred.
+- **Next:** generalize the shared final-send boundary to all WhatsApp message types, then lock tenant/settings/template state in deterministic order and add PostgreSQL races for those state changes.
