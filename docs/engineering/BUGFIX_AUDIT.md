@@ -2075,13 +2075,13 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 
 - Hardened test commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` passed push CI #1163: static checks, API Maven/PostgreSQL tests and frontend unit/build all succeeded.
 - The hardened test now confirms the tagged guardian relationship UPDATE is actually waiting on a PostgreSQL lock via `pg_stat_activity` and `pg_blocking_pids`, rather than inferring a wait from elapsed time.
-- PR CI #1164 is still in progress at this audit checkpoint; the API job has not yet completed. Do not claim the final PR workflow has passed until it finishes.
-- Documentation verification workflows #1165–#1169 passed. The audit branch remains ahead of the unchanged base by 644 commits and the draft PR remains open/unmerged.
+- PR CI #1164 completed successfully; static, API Maven/PostgreSQL and frontend unit/build jobs all passed.
+- Documentation verification workflows #1165–#1169 passed. The audit branch remains ahead of the unchanged base by 648 commits and the draft PR remains open/unmerged.
 
 
 ## Homework transactional assignment events — M7b-7a (2026-12-02)
 
-**Status: Implemented; CI verification pending.**
+**Status: Verified in CI #1173/#1174 and #1175/#1176.**
 
 - `HomeworkController.create` now publishes one `homework.assignment.assigned` domain event for each distinct ACTIVE student with an ACTIVE enrollment in the assigned batch.
 - Event payload is minimal: assignmentId, studentId, batchId, and optional teacherId/dueAt. It contains no phone number or other contact data.
@@ -2108,3 +2108,12 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - This prevents a non-zero rule cooldown from sending to only the first student in an assignment fan-out, while still suppressing duplicate/in-flight events for the same student.
 - Added PostgreSQL tests for two concurrent students executing the same rule independently and for a RUNNING reservation suppressing a second event for the same student.
 - No change to action execution transaction boundaries or event idempotency. WhatsApp worker remains default-disabled.
+
+
+### M7b-7a final verification — 2026-12-02
+
+- Initial transactional homework assignment event commit `c1f642bc7005bae6ddd0d1ab7a4ef39d226f0524` passed push CI #1173 and PR CI #1174 across static, API/PostgreSQL and frontend unit/build jobs.
+- Integration review caught a rule-global cooldown interaction that would suppress later students in a batch. Follow-up `ca78244409c1a476fe5f04466a52cdd06bc1e8bf` adds a per-student cooldown key for this event type while retaining global cooldown behavior for unscoped events.
+- The follow-up passed push CI #1175 and PR CI #1176 across all three jobs. PostgreSQL tests cover concurrent different-student events passing independently, same-student in-flight suppression, and successful-run suppression scoped to the same student.
+- Homework source event, per-active-student outbox fan-out and cooldown behavior are verified in CI. Due-soon scheduler, assignment update/grade/Portal submission events remain separate work.
+- No WhatsApp automation rule was activated; worker remains default-disabled and finance reminder guard remains fail-closed.

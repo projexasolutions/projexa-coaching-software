@@ -209,7 +209,7 @@ V39 applied and validated in CI run #527. Fresh-schema assertions verify the ret
 - Implemented read-only Meta Cloud API template listing with configured WABA ID, encrypted token, version, bounded cursor pagination and sanitized timeout/provider errors. Sync is capped at five pages of 100 and fails without applying a partial result when pagination exceeds the bound.
 - Added tenant-scoped `POST /api/v1/whatsapp/templates/sync` behind `whatsapp.templates.manage`; requires the tenant integration enabled and CONNECTED. Provider metadata upserts existing rows by tenant/template/language; no deletions are performed.
 - Template status mapping accepts APPROVED, REJECTED and PAUSED. Pending/unknown provider statuses map to PENDING_SYNC. Unsupported category, invalid identifiers/language or variable count over 20 are skipped. Variables are counted from text and URL placeholders in component fields; component-level variable mapping/preview is not persisted.
-- Added UI sync/register/list states and regression tests for pagination, invalid WABA ID, provider error, tenant sync, disabled tenant, status mapping, variable bounds and duplicate templates. CI verification pending.
+- Added UI sync/register/list states and regression tests for pagination, invalid WABA ID, provider error, tenant sync, disabled tenant, status mapping, variable bounds and duplicate templates. CI #1175 (push) and #1176 (PR) passed static, API/PostgreSQL and frontend unit/build.
 - Live Meta credentials, account approval and provider sync remain unverified. This milestone is read-only template synchronization, not message delivery. Dispatch policy revalidation, consent checks at send time, webhook verification and queue worker are still required.
 
 
@@ -1034,13 +1034,13 @@ Tests cover stale student phone, inactive student, changed guardian, changed gua
 
 - Hardened regression commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` passed push CI #1163, including PostgreSQL integration tests, static checks and frontend unit/build.
 - The relationship test uses `pg_stat_activity` and `pg_blocking_pids` to prove the guardian-link UPDATE is blocked by the final-send row lock.
-- PR CI #1164 remains in progress; final PR verification is pending.
+- PR CI #1164 completed successfully; static, API Maven/PostgreSQL and frontend unit/build jobs passed.
 - Documentation CI #1165–#1169 passed. The M7b-6d code change is push-verified; keep PR verification status separate.
 
 
 ## M7b-7a — Homework assignment source event
 
-**Status: Implemented; CI pending.**
+**Status: Verified in CI #1173/#1174 and #1175/#1176.**
 
 - `homework.assignment.assigned` is emitted per distinct ACTIVE enrolled student from the same transaction that creates the assignment.
 - Payload includes assignmentId, studentId, batchId and optional teacherId/dueAt; contact data is resolved later by the existing tenant-scoped WhatsApp recipient resolver.
@@ -1056,3 +1056,14 @@ Publish one minimal event per student in the same transaction that changes DRAFT
 ### M7b-7a cooldown interaction correction (2026-12-02)
 
 A source-level integration review found that per-student assignment events would otherwise share the existing rule-global cooldown and suppress later students in the same batch. Added an internal `_automationCooldownKey=studentId` to these events and scoped cooldown checks to that key when present. Unscoped events retain global rule cooldown behavior. PostgreSQL tests cover concurrent different-student delivery and same-student in-flight suppression. CI verification pending.
+
+
+### M7b-7a final verification checkpoint (2026-12-02)
+
+- `homework.assignment.assigned` is emitted once per distinct ACTIVE enrolled student in the assignment creation transaction.
+- The internal per-student cooldown key prevents a non-zero rule cooldown from suppressing other students in the same assignment fan-out. Unscoped events preserve the original rule-global cooldown behavior.
+- Commit `c1f642bc7005bae6ddd0d1ab7a4ef39d226f0524`: push CI #1173 and PR CI #1174 passed.
+- Commit `ca78244409c1a476fe5f04466a52cdd06bc1e8bf`: push CI #1175 and PR CI #1176 passed.
+- Tests cover active-student fan-out, inactive-student exclusion, transactional rollback on outbox failure, concurrent different-student cooldown independence and same-student in-flight suppression.
+- This verifies the source event and mock/test automation path only. No rule activation, worker enablement, live Meta send or production migration.
+- Next: add `results.published` per-student events in the same transaction that publishes results and completes the exam; add rollback, duplicate and tenant-isolation tests before wiring result automations.
