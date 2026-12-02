@@ -1029,3 +1029,10 @@ Tests cover stale student phone, inactive student, changed guardian, changed gua
 - CI #1156 (push) and #1157 (PR) passed all three jobs for the initial guardian-link concurrency and owner-FK tests.
 - Follow-up commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` strengthens the concurrency assertion by polling PostgreSQL `pg_stat_activity` and `pg_blocking_pids` for the tagged relationship UPDATE instead of relying only on a short sleep. CI for this stronger assertion is pending.
 - Do not mark the hardened concurrency test verified until its new push and PR workflows pass.
+
+### M7b-6d final verification checkpoint — 2026-12-02
+
+- Hardened regression commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` passed push CI #1163, including PostgreSQL integration tests, static checks and frontend unit/build.
+- The relationship test uses `pg_stat_activity` and `pg_blocking_pids` to prove the guardian-link UPDATE is blocked by the final-send row lock.
+- PR CI #1164 remains in progress; final PR verification is pending.
+- Documentation CI #1165–#1169 passed. The M7b-6d code change is push-verified; keep PR verification status separate.
