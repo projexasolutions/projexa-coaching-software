@@ -189,5 +189,25 @@ test.describe('real Spring Security browser authentication and tenant isolation'
       id: item.id,
       status: item.status
     }))).toEqual([{ id: MESSAGE_B, status: 'PENDING_POLICY' }]);
+
+    // Four real form logins have already used this IP/window. Sixteen further
+    // failures reach the configured limit; the next attempt must be throttled.
+    const loginStatuses = await page.evaluate(async () => {
+      const statuses: number[] = [];
+      for (let index = 0; index < 17; index += 1) {
+        const response = await fetch('http://localhost:8080/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenantSlug: 'e2e-tenant-a',
+            email: 'missing-user@e2e.projexa.test',
+            password: 'invalid-password'
+          })
+        });
+        statuses.push(response.status);
+      }
+      return statuses;
+    });
+    expect(loginStatuses[16]).toBe(429);
   });
 });

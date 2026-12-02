@@ -2879,3 +2879,17 @@ After the finance preflight constructor was fixed, the next full Spring Boot sta
 A source-level constructor audit of the WhatsApp package identified another Spring component with a production configuration constructor plus a package-private test constructor: MetaWhatsAppCloudApiClient. Its @Value-configured production constructor was not explicitly selected. This would be the next application-context failure after the two previously corrected services.
 
 **Correction in progress:** annotate the production Graph API URL constructor with @Autowired and add MetaWhatsAppCloudApiClientSpringWiringTest using AnnotationConfigApplicationContext with an explicit official Graph API test URL. No HTTP request is made by the wiring test.
+
+
+### M7b-19 SecurityFilterChain startup defect
+
+The real API startup progressed past bean construction and exposed a Spring Security configuration error: AuthRateLimitFilter was positioned relative to JwtAuthenticationFilter, but Spring Security only accepts registered standard filter classes as the insertion anchor. The custom JWT filter has no registered order, so SecurityFilterChain creation failed.
+
+**Correction committed:**
+- Place AuthRateLimitFilter before the standard SecurityContextHolderFilter.
+- Place JwtAuthenticationFilter after SecurityContextHolderFilter, ensuring the security context exists before JWT authentication is set.
+- Disable servlet-container auto-registration for both Filter beans with disabled FilterRegistrationBean instances. They now execute only in the Spring Security chain, avoiding duplicate outer-container execution.
+- Added SecurityFilterRegistrationTest for both disabled registrations.
+- Extended the real browser test to verify Redis-backed login throttling: after four valid fixture logins, sixteen further failed attempts are allowed and the next attempt returns HTTP 429.
+
+The full backend-browser job remains the integration gate. No authentication filter was removed or bypassed.

@@ -2902,3 +2902,8 @@ A second full-context startup pass exposed the same constructor-selection defect
 
 
 A third constructor-selection defect was found by source review before the next full-context run: MetaWhatsAppCloudApiClient had an @Value production constructor and a package-private HTTP-client test constructor without explicit injection selection. The production constructor is now annotated and a focused Spring context wiring test verifies bean creation without making a network request. M7b-19 remains in progress until full application startup and authenticated browser assertions pass.
+
+
+### M7b-19 SecurityFilterChain correction
+
+Full application startup exposed an invalid custom-filter anchor: the rate limiter was inserted before the custom JwtAuthenticationFilter, which has no registered Spring Security order. SecurityConfig now inserts the rate limiter before the standard SecurityContextHolderFilter and JWT authentication after it. Disabled FilterRegistrationBean instances prevent Boot from registering either custom filter again outside the security chain. A focused registration test and a real-browser Redis throttling assertion were added. M7b-19 remains in progress until the full API starts and the backend-authenticated browser suite passes.
