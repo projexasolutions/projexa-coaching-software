@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Alert,Box,Button,Card,CardContent,Chip,Dialog,DialogActions,DialogContent,DialogTitle,FormControl,IconButton,InputLabel,MenuItem,Select,Stack,Table,TableBody,TableCell,TableHead,TableRow,TextField,Tooltip,Typography} from '@mui/material';
 import {AddRounded,DeleteOutlineRounded,EditRounded,ScheduleRounded} from '@mui/icons-material';
 import {api} from '../services';
+import {useAuth} from './auth/authStore';
 import {createTimetableLoadFailure} from './timetableLoadState.js';
 
 type Resource={id:string;name:string;[key:string]:any};
@@ -11,6 +12,8 @@ const days=[{v:1,n:'Monday'},{v:2,n:'Tuesday'},{v:3,n:'Wednesday'},{v:4,n:'Thurs
 function unwrap(r:any){return r?.data?.data??r?.data??[]}
 
 export default function TimetablePage(){
+ const permissions=useAuth(s=>s.session?.permissions??[]);
+ const canManage=permissions.includes('timetable.manage');
  const [entries,setEntries]=useState<Entry[]>([]),[batches,setBatches]=useState<Resource[]>([]),[subjects,setSubjects]=useState<Resource[]>([]),[teachers,setTeachers]=useState<Resource[]>([]),[classrooms,setClassrooms]=useState<Resource[]>([]);
  const [batchId,setBatchId]=useState(''),[day,setDay]=useState(0),[open,setOpen]=useState(false),[editing,setEditing]=useState<Entry|null>(null),[pageError,setPageError]=useState(''),[dialogError,setDialogError]=useState('');
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
@@ -62,7 +65,7 @@ export default function TimetablePage(){
  return <Box>
    <Stack direction={{xs:'column',md:'row'}} sx={{mb:2,justifyContent:'space-between',alignItems:{xs:'stretch',md:'center'}}} spacing={2}>
      <Box><Typography sx={{fontSize:13,color:'#64748b'}}>Weekly class schedule with batch, teacher and classroom conflict protection.</Typography></Box>
-     <Button variant="contained" startIcon={<AddRounded/>} onClick={startCreate} disabled={loading||!batches.length} sx={{borderRadius:2,textTransform:'none',fontWeight:800}}>Add timetable slot</Button>
+     {canManage&&<Button variant="contained" startIcon={<AddRounded/>} onClick={startCreate} disabled={loading||!batches.length} sx={{borderRadius:2,textTransform:'none',fontWeight:800}}>Add timetable slot</Button>}
    </Stack>
    {pageError&&<Alert severity="error" sx={{mb:2}} action={<Button color="inherit" size="small" onClick={()=>load()}>Retry</Button>}>{pageError}</Alert>}
    <Card variant="outlined" sx={{borderRadius:3,mb:2}}><CardContent>
@@ -73,7 +76,7 @@ export default function TimetablePage(){
    </CardContent></Card>
    {loading?<Card variant="outlined" sx={{borderRadius:3}}><CardContent sx={{py:4,textAlign:'center'}}><Typography color="text.secondary">Loading timetable…</Typography></CardContent></Card>:
    !entries.length&&!pageError?<Card variant="outlined" sx={{borderRadius:3}}><CardContent sx={{py:6,textAlign:'center'}}><ScheduleRounded sx={{fontSize:42,color:'#0f766e'}}/><Typography sx={{fontWeight:900,fontSize:18,mt:1}}>No timetable slots yet</Typography><Typography sx={{color:'#64748b',mt:.5}}>Create the first class schedule for this institute.</Typography></CardContent></Card>:
-   <Stack spacing={2}>{grouped.map(g=><Card key={g.day.v} variant="outlined" sx={{borderRadius:3,overflow:'hidden'}}><Box sx={{px:2,py:1.4,bgcolor:'#f8fafc',borderBottom:'1px solid #e5e7eb',display:'flex',justifyContent:'space-between'}}><Typography sx={{fontWeight:900}}>{g.day.n}</Typography><Chip size="small" label={g.entries.length+' classes'}/></Box><Table size="small"><TableHead><TableRow><TableCell>Time</TableCell><TableCell>Batch</TableCell><TableCell>Subject</TableCell><TableCell>Teacher</TableCell><TableCell>Classroom</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead><TableBody>{g.entries.map(e=><TableRow key={e.id} hover><TableCell sx={{fontWeight:800,whiteSpace:'nowrap'}}>{String(e.start_time).slice(0,5)} – {String(e.end_time).slice(0,5)}</TableCell><TableCell>{e.batch_name}</TableCell><TableCell>{e.subject_name}</TableCell><TableCell>{e.teacher_name||'—'}</TableCell><TableCell>{e.classroom_name||'—'}</TableCell><TableCell align="right"><Tooltip title="Edit"><IconButton size="small" onClick={()=>startEdit(e)}><EditRounded fontSize="small"/></IconButton></Tooltip><Tooltip title="Delete"><IconButton size="small" onClick={()=>remove(e.id)}><DeleteOutlineRounded fontSize="small"/></IconButton></Tooltip></TableCell></TableRow>)}</TableBody></Table></Card>)}</Stack>}
+   <Stack spacing={2}>{grouped.map(g=><Card key={g.day.v} variant="outlined" sx={{borderRadius:3,overflow:'hidden'}}><Box sx={{px:2,py:1.4,bgcolor:'#f8fafc',borderBottom:'1px solid #e5e7eb',display:'flex',justifyContent:'space-between'}}><Typography sx={{fontWeight:900}}>{g.day.n}</Typography><Chip size="small" label={g.entries.length+' classes'}/></Box><Table size="small"><TableHead><TableRow><TableCell>Time</TableCell><TableCell>Batch</TableCell><TableCell>Subject</TableCell><TableCell>Teacher</TableCell><TableCell>Classroom</TableCell><TableCell align="right">Actions</TableCell></TableRow></TableHead><TableBody>{g.entries.map(e=><TableRow key={e.id} hover><TableCell sx={{fontWeight:800,whiteSpace:'nowrap'}}>{String(e.start_time).slice(0,5)} – {String(e.end_time).slice(0,5)}</TableCell><TableCell>{e.batch_name}</TableCell><TableCell>{e.subject_name}</TableCell><TableCell>{e.teacher_name||'—'}</TableCell><TableCell>{e.classroom_name||'—'}</TableCell><TableCell align="right">{canManage&&<><Tooltip title="Edit"><IconButton size="small" onClick={()=>startEdit(e)}><EditRounded fontSize="small"/></IconButton></Tooltip><Tooltip title="Delete"><IconButton size="small" onClick={()=>remove(e.id)}><DeleteOutlineRounded fontSize="small"/></IconButton></Tooltip></>}</TableCell></TableRow>)}</TableBody></Table></Card>)}</Stack>}
    <Dialog open={open} onClose={()=>!saving&&setOpen(false)} fullWidth maxWidth="sm"><DialogTitle sx={{fontWeight:900}}>{editing?'Edit timetable slot':'Add timetable slot'}</DialogTitle><DialogContent>
     <Stack spacing={2} sx={{pt:1}}>
       {dialogError&&<Alert severity="error">{dialogError}</Alert>}
