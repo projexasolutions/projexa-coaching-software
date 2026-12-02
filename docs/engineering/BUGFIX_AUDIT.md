@@ -2293,3 +2293,11 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - The settings lookup now requires an ACTIVE tenant before decrypting credentials or calling Meta. Missing/suspended tenant returns the existing not-configured denial; no provider call or template update occurs.
 - Added a regression test for missing/inactive tenant settings and the active-tenant join. CI pending.
 
+
+
+### WhatsApp connection-check tenant lifecycle guard
+
+- The connection test previously loaded tenant settings by tenant ID without checking tenant lifecycle, so a suspended tenant could still initiate an external Meta account lookup.
+- The initial settings snapshot now joins an ACTIVE tenant. The conditional status update also requires the tenant to remain ACTIVE when the provider result is committed; suspension during the call produces a stale-result denial rather than updating connection state.
+- Added a regression test proving missing/inactive tenant settings do not call the provider. CI pending.
+

@@ -9,7 +9,11 @@ public class WhatsAppSettingsService {
  private final JdbcTemplate db;private final WhatsAppCredentialCipher cipher;private final MetaWhatsAppCloudApi provider;
  public WhatsAppSettingsService(JdbcTemplate db,WhatsAppCredentialCipher cipher,MetaWhatsAppCloudApi provider){this.db=db;this.cipher=cipher;this.provider=provider;}
  public record SettingsRequest(String phoneNumberId,String businessAccountId,String graphApiVersion,String accessToken,String appSecret,String webhookVerifyToken,boolean enabled){}
- @Transactional(readOnly=true) public Map<String,Object> get(UUID tenant){List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=?",tenant);return rows.isEmpty()?emptySummary():summary(rows.get(0));}
+ @Transactional(readOnly=true) public Map<String,Object> get(UUID tenant){List<Map<String,Object>> rows=db.queryForList("""
+   select s.* from tenant_whatsapp_settings s
+   join tenants t on t.id=s.tenant_id and t.status='ACTIVE'
+   where s.tenant_id=?
+  """,tenant);return rows.isEmpty()?emptySummary():summary(rows.get(0));}
  @Transactional public Map<String,Object> save(UUID tenant,SettingsRequest r){
   validate(r);List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=? for update",tenant);Map<String,Object> current=rows.isEmpty()?null:rows.get(0);boolean initial=current==null;
   if(initial&&(blank(r.accessToken())||blank(r.appSecret())||blank(r.webhookVerifyToken())))throw new IllegalArgumentException("All three credentials are required for initial configuration.");
@@ -46,6 +50,7 @@ public class WhatsAppSettingsService {
    where tenant_id=? and phone_number_id=? and business_account_id=? and graph_api_version=?
      and access_token_ciphertext=? and app_secret_ciphertext=? and webhook_verify_token_ciphertext=?
      and enabled=? and connection_status=? and last_checked_at is not distinct from ?
+     and exists(select 1 from tenants t where t.id=tenant_whatsapp_settings.tenant_id and t.status='ACTIVE')
   """,status,enabled,result.verifiedPhoneNumber(),result.verifiedName(),result.error(),tenant,
    value(current,"phone_number_id"),value(current,"business_account_id"),value(current,"graph_api_version"),
    value(current,"access_token_ciphertext"),value(current,"app_secret_ciphertext"),value(current,"webhook_verify_token_ciphertext"),

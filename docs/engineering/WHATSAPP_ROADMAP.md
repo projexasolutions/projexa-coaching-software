@@ -1220,3 +1220,10 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - Template sync now joins the tenant row and requires status ACTIVE before decrypting the tenant access token or calling Meta. Suspended/missing tenants cannot initiate external template sync.
 - Added regression coverage for the missing/inactive tenant path. CI pending.
 
+
+
+### WhatsApp connection-check tenant lifecycle
+
+- Safe test connection now requires an ACTIVE tenant before decrypting credentials/calling Meta and rechecks tenant status in the conditional result update. A tenant suspended during the external call cannot have connection state overwritten.
+- Regression coverage added for inactive/missing tenant; CI pending.
+
