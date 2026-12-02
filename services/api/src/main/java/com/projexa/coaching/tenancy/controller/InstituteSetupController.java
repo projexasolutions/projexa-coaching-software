@@ -25,7 +25,7 @@ public class InstituteSetupController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('setup.read') or hasAuthority('settings.manage') or hasAuthority('dashboard.read')")
+    @PreAuthorize("hasAuthority('setup.read') or hasAuthority('setup.manage') or hasAuthority('settings.manage') or hasAuthority('dashboard.read')")
     public ApiResponse<Map<String,Object>> overview() {
         UUID t = TenantContextHolder.getRequired();
         ensureProfile(t);
