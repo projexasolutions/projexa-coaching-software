@@ -1079,6 +1079,8 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         var preparation=mock(WhatsAppDispatchPreparationService.class);
         var rate=mock(WhatsAppTenantRateLimitService.class);
         var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
         var service=proxy(database,preparation,rate,provider,2000);
         try {
             var result=service.sendAny(claim);
