@@ -972,3 +972,14 @@ No transactional outbox events are currently published by the exam submission or
 ### Next WhatsApp step
 
 Complete the student/parent schema and update lock-order review, then implement the V53 recipient-owner metadata and final-send revalidation as a separate, test-gated milestone. Do not enable sends or start homework reminders in the same change.
+## WhatsApp settings connection-check transaction boundary — 2026-12-02
+
+**Status: implementation committed; CI verification pending.**
+
+- The settings test-connection path previously held `tenant_whatsapp_settings FOR UPDATE` while calling Meta over HTTP (bounded 5-second connect and 10-second request timeouts). This could hold a tenant settings row lock for the entire network round trip and block configuration changes.
+- Removed the network call from the database transaction/row-lock scope. The service now reads a configuration snapshot, calls the provider without a held row lock, then performs a conditional status update matching tenant, phone/WABA IDs, Graph version, all encrypted credential ciphertexts, enabled flag, connection status and prior last_checked_at.
+- If configuration or enabled state changes while the provider call is in flight, the conditional update affects zero rows and the test returns a safe stale-configuration error instead of overwriting the newer settings or re-enabling a changed configuration.
+- Regression tests verify no `FOR UPDATE` on the initial settings read, conditional update predicates, successful mocked connection check and rejection of stale provider results.
+- Production commit `80f1ad454272e528e996564421c431b272c79b9f`; tests `119a1f7d363142c59048816d350adfabb7efcd94`.
+- CI #1137 (push) and #1136 (PR) are running; static checks have passed, API and frontend jobs are still running.
+- Tests use a mocked Meta provider. No live Meta credentials, WABA approval, connection verification or message send is claimed.
