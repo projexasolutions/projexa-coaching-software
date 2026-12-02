@@ -83,7 +83,29 @@ public class WhatsAppTemplateService {
     }
     private String mappedStatus(String status){String normalized=status==null?"":status.trim().toUpperCase(Locale.ROOT);return recognizedStatus(normalized)?normalized:"PENDING_SYNC";}
     private boolean recognizedStatus(String status){return status!=null&&Set.of("APPROVED","REJECTED","PAUSED").contains(status.trim().toUpperCase(Locale.ROOT));}
-    @Transactional public SyncSummary syncFromProvider(UUID tenantId,List<MetaWhatsAppCloudApi.ProviderTemplate> providerTemplates){
+    @Transactional public SyncSummary syncFromProvider(UUID tenantId,List<MetaWhatsAppCloudApi.ProviderTemplate> providerTemplates,SyncSnapshot expected){
+        if(tenantId==null||expected==null)throw new IllegalArgumentException("Tenant and provider-sync snapshot are required.");
+        // Provider I/O runs outside a transaction. Revalidate and lock the tenant/configuration
+        // before applying the response, using the final-send lock order: tenant -> settings -> templates.
+        List<Map<String,Object>> tenantRows=db.queryForList(
+            "select status from tenants where id=? for share",tenantId);
+        if(tenantRows.size()!=1||!"ACTIVE".equals(String.valueOf(tenantRows.get(0).get("status"))))
+            throw new IllegalStateException("Tenant is no longer active; provider template results were discarded.");
+        List<Map<String,Object>> settingsRows=db.queryForList("""
+            select business_account_id,graph_api_version,access_token_ciphertext,enabled,connection_status
+            from tenant_whatsapp_settings where tenant_id=? for share
+            """,tenantId);
+        if(settingsRows.size()!=1)
+            throw new IllegalStateException("WhatsApp configuration is no longer available; provider template results were discarded.");
+        Map<String,Object> currentSettings=settingsRows.get(0);
+        boolean unchanged=Objects.equals(expected.businessAccountId(),currentSettings.get("business_account_id"))
+            &&Objects.equals(expected.graphApiVersion(),currentSettings.get("graph_api_version"))
+            &&Objects.equals(expected.accessTokenCiphertext(),currentSettings.get("access_token_ciphertext"))
+            &&expected.enabled()==Boolean.TRUE.equals(currentSettings.get("enabled"))
+            &&Objects.equals(expected.connectionStatus(),currentSettings.get("connection_status"));
+        if(!unchanged||!Boolean.TRUE.equals(currentSettings.get("enabled"))
+                ||!"CONNECTED".equals(String.valueOf(currentSettings.get("connection_status"))))
+            throw new IllegalStateException("WhatsApp configuration changed during template synchronization; provider results were discarded.");
         // Stable lock order prevents approval/mapping changes from racing final sends.
         db.queryForList("select id from whatsapp_templates where tenant_id=? order by template_name,template_language for update",tenantId);
         List<Map<String,Object>> previouslyApproved=db.queryForList("""
@@ -129,6 +151,7 @@ public class WhatsAppTemplateService {
         if(r.category()==null||!CATEGORIES.contains(r.category().trim().toUpperCase(Locale.ROOT)))throw new IllegalArgumentException("Template category is invalid.");
         if(r.expectedVariableCount()<0||r.expectedVariableCount()>20)throw new IllegalArgumentException("Template variable count must be between 0 and 20.");
     }
+    public record SyncSnapshot(String businessAccountId,String graphApiVersion,String accessTokenCiphertext,boolean enabled,String connectionStatus){}
     public record TemplateRequest(String templateName,String language,String category,int expectedVariableCount){}
     public record SyncSummary(int synced,int skipped,String checkedAt){}
 }
