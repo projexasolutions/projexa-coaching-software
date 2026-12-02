@@ -14,11 +14,17 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -112,6 +118,7 @@ class WhatsAppWebhookPostgresTest {
     }
 
     private void cleanup(Fixture f, UUID tenant) {
+        f.db().update("delete from whatsapp_template_webhook_events where tenant_id=?", tenant);
         f.db().update("delete from whatsapp_inbound_events where tenant_id=?", tenant);
         f.db().update("delete from whatsapp_webhook_events where tenant_id=?", tenant);
         f.db().update("delete from tenants where id=?", tenant);
@@ -397,6 +404,235 @@ class WhatsAppWebhookPostgresTest {
                 Integer.class, tenant));
             assertEquals("NOT_RECORDED", f.consent().status(tenant, "+919876543210").get("status"));
         } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    private UUID template(JdbcTemplate db, UUID tenant, String name, String providerId, String status,
+                          Instant checkedAt, Instant eventAt) {
+        UUID id = UUID.randomUUID();
+        db.update("""
+            insert into whatsapp_templates(
+                id,tenant_id,template_name,template_language,category,expected_variable_count,
+                provider_status,provider_template_id,provider_status_checked_at,provider_status_event_at,components_json)
+            values(?,?,?,'en','UTILITY',0,?,?,?,?,?::jsonb)
+            """, id, tenant, name, status, providerId,
+            checkedAt == null ? null : Timestamp.from(checkedAt),
+            eventAt == null ? null : Timestamp.from(eventAt),
+            "[{\"type\":\"BODY\",\"text\":\"Fee reminder\"}]");
+        return id;
+    }
+
+    private byte[] templateStatusPayload(String waba, long timestamp, String providerId,
+                                         String name, String language, String event, String reason) throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        var root = mapper.createObjectNode();
+        root.put("object", "whatsapp_business_account");
+        var entries = root.putArray("entry");
+        var entry = entries.addObject();
+        entry.put("id", waba);
+        entry.put("time", timestamp);
+        var changes = entry.putArray("changes");
+        var change = changes.addObject();
+        change.put("field", "message_template_status_update");
+        var value = change.putObject("value");
+        value.put("event", event);
+        value.put("message_template_id", providerId);
+        value.put("message_template_name", name);
+        value.put("message_template_language", language);
+        if (reason == null) value.putNull("reason"); else value.put("reason", reason);
+        value.put("message_template_category", "UTILITY");
+        return mapper.writeValueAsBytes(root);
+    }
+
+    @Test void templateStatusWebhookAppliesAndDeduplicatesProviderApproval() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        long timestamp = Instant.now().minusSeconds(20).getEpochSecond();
+        try {
+            settings(f.db(), tenant);
+            UUID id = template(f.db(), tenant, "fee_reminder", "123456789012345", "PENDING_SYNC", null, null);
+            byte[] body = templateStatusPayload("987654321", timestamp, "123456789012345",
+                "fee_reminder", "en", "APPROVED", "NONE");
+            var applied = process(f, tenant, body);
+            assertEquals(1, applied.applied());
+            assertEquals("APPROVED", f.db().queryForObject(
+                "select provider_status from whatsapp_templates where id=?", String.class, id));
+            assertEquals(Instant.ofEpochSecond(timestamp), f.db().queryForObject(
+                "select provider_status_event_at from whatsapp_templates where id=?", Timestamp.class, id).toInstant());
+            assertEquals("PROCESSED", f.db().queryForObject(
+                "select processing_status from whatsapp_template_webhook_events where tenant_id=?",
+                String.class, tenant));
+            var duplicate = process(f, tenant, body);
+            assertEquals(1, duplicate.duplicates());
+            assertEquals(1, f.db().queryForObject(
+                "select count(*) from whatsapp_template_webhook_events where tenant_id=?", Integer.class, tenant));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void staleApprovalCannotReactivateTemplateAfterNewerRejection() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        long rejectedAt = Instant.now().minusSeconds(10).getEpochSecond();
+        try {
+            settings(f.db(), tenant);
+            UUID id = template(f.db(), tenant, "fee_reminder", "123456789012345", "PENDING_SYNC", null, null);
+            assertEquals(1, process(f, tenant, templateStatusPayload("987654321", rejectedAt + 1,
+                "123456789012345", "fee_reminder", "en", "REJECTED", "INVALID_FORMAT")).applied());
+            var stale = process(f, tenant, templateStatusPayload("987654321", rejectedAt,
+                "123456789012345", "fee_reminder", "en", "APPROVED", "NONE"));
+            assertEquals(1, stale.ignored());
+            assertEquals("REJECTED", f.db().queryForObject(
+                "select provider_status from whatsapp_templates where id=?", String.class, id));
+            assertEquals("STALE_PROVIDER_TIMESTAMP", f.db().queryForObject("""
+                select processing_reason from whatsapp_template_webhook_events
+                where tenant_id=? and provider_event='APPROVED'
+                """, String.class, tenant));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void newerReinstatementCanReactivateARejectedTemplate() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        long rejectedAt = Instant.now().minusSeconds(10).getEpochSecond();
+        try {
+            settings(f.db(), tenant);
+            UUID id = template(f.db(), tenant, "fee_reminder", "123456789012345", "PENDING_SYNC", null, null);
+            process(f, tenant, templateStatusPayload("987654321", rejectedAt,
+                "123456789012345", "fee_reminder", "en", "REJECTED", "INVALID_FORMAT"));
+            var reinstated = process(f, tenant, templateStatusPayload("987654321", rejectedAt + 1,
+                "123456789012345", "fee_reminder", "en", "REINSTATED", "NONE"));
+            assertEquals(1, reinstated.applied());
+            assertEquals("APPROVED", f.db().queryForObject(
+                "select provider_status from whatsapp_templates where id=?", String.class, id));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void unknownTemplateStatusFailsClosedAsPaused() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        try {
+            settings(f.db(), tenant);
+            UUID id = template(f.db(), tenant, "fee_reminder", "123456789012345", "APPROVED", null, null);
+            var result = process(f, tenant, templateStatusPayload("987654321",
+                Instant.now().minusSeconds(2).getEpochSecond(), "123456789012345",
+                "fee_reminder", "en", "FUTURE_PROVIDER_EVENT", null));
+            assertEquals(1, result.applied());
+            assertEquals("PAUSED", f.db().queryForObject(
+                "select provider_status from whatsapp_templates where id=?", String.class, id));
+            assertEquals("UNRECOGNIZED_PROVIDER_EVENT", f.db().queryForObject(
+                "select provider_status_reason from whatsapp_templates where id=?", String.class, id));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void conflictingTemplateEventsForSameProviderTimestampReturnConflict() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        long timestamp = Instant.now().minusSeconds(5).getEpochSecond();
+        try {
+            settings(f.db(), tenant);
+            UUID id = template(f.db(), tenant, "fee_reminder", "123456789012345", "PENDING_SYNC", null, null);
+            process(f, tenant, templateStatusPayload("987654321", timestamp, "123456789012345",
+                "fee_reminder", "en", "REJECTED", "INVALID_FORMAT"));
+            ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
+                () -> process(f, tenant, templateStatusPayload("987654321", timestamp, "123456789012345",
+                    "fee_reminder", "en", "APPROVED", "NONE")));
+            assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+            assertEquals("REJECTED", f.db().queryForObject(
+                "select provider_status from whatsapp_templates where id=?", String.class, id));
+            assertEquals(1, f.db().queryForObject(
+                "select count(*) from whatsapp_template_webhook_events where tenant_id=?", Integer.class, tenant));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void templateStatusForAnotherTenantsTemplateCannotCrossTenantBoundary() throws Exception {
+        Fixture f = fixture();
+        UUID tenantA = tenant(f.db());
+        UUID tenantB = tenant(f.db());
+        try {
+            settings(f.db(), tenantA);
+            settings(f.db(), tenantB);
+            UUID idB = template(f.db(), tenantB, "fee_reminder", "123456789012345", "APPROVED", null, null);
+            var result = process(f, tenantA, templateStatusPayload("987654321",
+                Instant.now().minusSeconds(2).getEpochSecond(), "123456789012345",
+                "fee_reminder", "en", "REJECTED", "INVALID_FORMAT"));
+            assertEquals(1, result.ignored());
+            assertEquals("APPROVED", f.db().queryForObject(
+                "select provider_status from whatsapp_templates where id=?", String.class, idB));
+            assertEquals(0, f.db().queryForObject(
+                "select count(*) from whatsapp_template_webhook_events where tenant_id=?", Integer.class, tenantB));
+        } finally {
+            cleanup(f, tenantA);
+            cleanup(f, tenantB);
+        }
+    }
+
+    @Test void templateStatusUpdateWaitsForFinalSendTemplateReadLock() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        long timestamp = Instant.now().minusSeconds(2).getEpochSecond();
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        Future<?> holder = null;
+        Future<WhatsAppWebhookService.ProcessingSummary> update = null;
+        try {
+            settings(f.db(), tenant);
+            template(f.db(), tenant, "fee_reminder", "123456789012345", "APPROVED", null, null);
+            holder = executor.submit(() -> new TransactionTemplate(
+                new DataSourceTransactionManager(f.source())).execute(status -> {
+                    f.db().queryForObject("""
+                        select id from whatsapp_templates where tenant_id=? and provider_template_id=? for share
+                        """, UUID.class, tenant, "123456789012345");
+                    locked.countDown();
+                    try {
+                        if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Lock release timed out.");
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(ex);
+                    }
+                    return null;
+                }));
+            assertTrue(locked.await(5, TimeUnit.SECONDS));
+            update = executor.submit(() -> process(f, tenant, templateStatusPayload("987654321", timestamp,
+                "123456789012345", "fee_reminder", "en", "PAUSED", "NONE")));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            boolean blocked = false;
+            while (System.nanoTime() < deadline) {
+                blocked = Boolean.TRUE.equals(f.db().queryForObject("""
+                    select exists(
+                        select 1 from pg_stat_activity
+                        where datname=current_database() and wait_event_type='Lock'
+                          and query like '%from whatsapp_templates where tenant_id=%'
+                          and cardinality(pg_blocking_pids(pid))>0
+                    )
+                    """, Boolean.class));
+                if (blocked) break;
+                Thread.sleep(25);
+            }
+            assertTrue(blocked, "Template status update must wait behind the final-send template lock.");
+            assertFalse(update.isDone());
+            release.countDown();
+            holder.get(5, TimeUnit.SECONDS);
+            assertEquals(1, update.get(5, TimeUnit.SECONDS).applied());
+            assertEquals("PAUSED", f.db().queryForObject("""
+                select provider_status from whatsapp_templates where tenant_id=? and template_name='fee_reminder'
+                """, String.class, tenant));
+        } finally {
+            release.countDown();
+            if (update != null) try { update.get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
+            if (holder != null) try { holder.get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
+            executor.shutdownNow();
             cleanup(f, tenant);
         }
     }
