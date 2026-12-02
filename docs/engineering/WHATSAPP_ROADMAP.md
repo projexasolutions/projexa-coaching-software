@@ -2739,3 +2739,28 @@ M7b-14: browser-level tenant-switch and role-permission tests for WhatsApp setti
 ### Next milestone
 
 M7b-15: add/enable an authenticated browser test harness for the WhatsApp settings/template/message screens and verify the role/tenant matrix. Then implement Meta category/quality/account webhook fields only after verifying the current Graph API payload contracts.
+
+
+## M7b-15 — browser authorization matrix and Settings API read protection
+
+**Status: Verified in PR CI #1411 (run 46879197876); matching push CI #1410 (run 46879186818) was still running when this documentation commit was prepared.**
+
+- SettingsController GET now requires INSTITUTE_OWNER or settings.manage, matching PUT. Previously GET was authenticated-only and could expose the full tenant settings JSON to any tenant user. The GET and PUT method-security expressions are covered by SettingsControllerTest.
+- Settings route/sidebar now require INSTITUTE_OWNER or one of settings.manage / whatsapp.settings.manage / whatsapp.templates.manage / whatsapp.messages.manage. General institute settings are fetched/rendered only for owner/settings.manage; WhatsApp settings, templates and message history are fetched only for their corresponding permission.
+- The owner-role fallback is explicit in both route and page access, matching the backend expression even when a legacy owner session omits settings.manage.
+- Added pinned @playwright/test 1.65.1, Chromium Playwright config, npm run test:e2e and CI browser installation/execution.
+- 11 Chromium tests cover anonymous redirect, owner and admin permissions, owner fallback, per-feature permission isolation, no-permission navigation, settings failure/retry, no premature save, credential non-disclosure and logout/login from tenant A to tenant B without prior-tenant data appearing.
+- Browser tests use representative persisted sessions and deterministic mocked API responses. They verify real browser rendering/navigation but are not a live Spring authentication or Meta provider test.
+- Frontend unit tests: 38/38 passed. Playwright: 11/11 passed. TypeScript and Vite production build passed. API suite: 437 tests, zero failures/errors/skips.
+- PR CI #1411 (run 46879197876) passed all static, API/PostgreSQL and frontend jobs.
+- Earlier E2E attempts #1404–#1409 caught React StrictMode duplicate effect requests and ambiguous repeated heading text. The tests were corrected to tolerate StrictMode request replay and target the intended heading; no production checks were relaxed.
+
+### Limitations and next steps
+
+- A real backend-backed browser login/tenant fixture and MockMvc method-security integration test remain outstanding. The current browser suite stubs API responses.
+- Meta category/quality/account webhook contracts still require exact provider payload verification before implementation.
+- No production V59 migration, live Meta callback registration, approved production template or delivery is claimed. WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue remains fail-closed.
+
+### Next milestone — M7b-16
+
+Build an isolated CI PostgreSQL browser fixture that creates real test tenants and owner/admin/denied users, logs in through the actual API, and verifies server-side authorization plus cross-tenant settings/template/message isolation. Then resume Meta category/quality/account webhook lifecycle review.
