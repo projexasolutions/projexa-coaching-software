@@ -1262,3 +1262,26 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - Tests reject attacker domains, suffix lookalikes, loopback, custom ports, path/query overrides and malformed request inputs without invoking HttpClient.
 - Provider component validation and template-sync snapshot finalization passed PR CI #46843607497 (all three jobs). This egress restriction is not verified until fresh CI passes.
 - No live Meta request or credential was used.
+
+
+## Template/provider security milestone — verified
+
+**Status: Verified in PR CI #1251, #1265 and #1268.**
+
+- Template sync captures WABA ID, Graph API version, encrypted token snapshot, enabled state and connection status before provider I/O; the transactional apply step locks tenant -> settings -> templates and discards stale results after suspension/configuration changes.
+- Meta template parsing requires a non-empty components array with exactly one non-blank BODY text component. Local validation independently verifies component JSON and exact supported variable-slot count; invalid metadata is skipped and previously approved missing/invalid templates are PAUSED.
+- Meta Graph API egress is restricted to `https://graph.facebook.com` with no alternate host, user-info, custom port, path prefix, query or fragment. Phone/WABA identifiers, bearer token presence and Graph API version are checked before HTTP requests.
+- PR CI #1251 (run ID 46842883899), #1265 (run ID 46843607497) and #1268 (run ID 46843893357) passed static, API Maven/PostgreSQL and frontend unit/build jobs.
+- Earlier test-only failures were corrected: #1249 missing ArgumentCaptor import -> commit `8825504ecfb34c5b6ebae1ab375b8bd7bd552b39`; #1263 over-escaped JSON fixtures -> commit `5a8419af29ed3f919ef968bb4f7b7058d887e1fc`. No assertions were weakened.
+- No live Meta credentials, approved production template, production migration or delivery is claimed.
+
+## Next milestone — webhook foundation
+
+**Status: Not started.**
+
+- Add tenant-scoped GET verification using the tenant's configured webhook verification token.
+- Add POST signature validation with the configured Meta app secret and constant-time HMAC-SHA256 comparison.
+- Add bounded request-body parsing, tenant mapping, webhook event deduplication and replay-safe processing.
+- Normalize SENT/DELIVERED/READ/FAILED status updates with monotonic transition rules and tenant-safe provider-message lookup.
+- Add forward-only webhook-event schema, indexes, retention policy and PostgreSQL signature/dedup/status tests.
+- Keep inbound conversation matching and staff inbox Phase 2 until outbound delivery status foundations are stable.
