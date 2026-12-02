@@ -2999,7 +2999,7 @@ Code is committed on the dedicated audit branch, but this milestone is not marke
 
 ### Tests authored
 
-`WhatsAppTemplateSignalWebhookPostgresTest` — six PostgreSQL cases for quality, duplicate/stale callbacks, unknown score rejection, pending/completed category lifecycle, shared-WABA quality/category tenant routing and Graph API snapshot ordering.
+`WhatsAppTemplateSignalWebhookPostgresTest` — seven PostgreSQL cases for quality, duplicate/stale callbacks, unknown score rejection, pending/completed category lifecycle, shared-WABA quality/category tenant routing and Graph API snapshot ordering.
 
 `PhaseOnePostgresMigrationTest` now asserts Flyway version 60 and the new schema objects.
 
@@ -3018,3 +3018,8 @@ First verify V60 in full CI. Then M7b-21: phone-number throughput signals using 
 ### M7b-20 CI compile correction — pending rerun
 
 Push CI #1517 and PR CI #1518 reached static and frontend success, but API and backend-browser jobs failed at test compilation before executing the V60 PostgreSQL tests or browser assertions. The cause was a misplaced duplicate provider-sync assertion block inside the pending-category lifecycle test, referencing undeclared local variables. The dedicated provider-sync ordering test already contains the intended assertions. Removed the misplaced block and unused import in commit `ddd6b565deaf2fffcfca6b00f17bdde19b513061`. No production code or migration changed. M7b-20 remains IN PROGRESS until a full post-fix API/PostgreSQL, frontend and browser CI run passes; earlier static/frontend results do not verify the backend milestone.
+
+
+### M7b-20 additional replay-conflict regression
+
+Added `conflictingSignalReusingProviderTemplateTimestampIsRejected` in commit `6afaf4e6916774d7c786a5a2350e1fec02369b9b`. It verifies that conflicting content reusing a tenant/template/provider timestamp is rejected with HTTP 409 and cannot replace the first quality event. Seven PostgreSQL scenarios are now authored. They remain unexecuted on the current head; M7b-20 stays IN PROGRESS pending full post-fix CI.
