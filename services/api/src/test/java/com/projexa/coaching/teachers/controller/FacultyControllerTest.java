@@ -48,6 +48,16 @@ class FacultyControllerTest {
     }finally{Locale.setDefault(original);}
   }
 
+  @Test void classroomReadAllowsFacultyReadersWithoutGrantingWriteAccess(){
+    try {
+      PreAuthorize annotation=FacultyController.class.getMethod("classrooms").getAnnotation(PreAuthorize.class);
+      assertNotNull(annotation);
+      assertTrue(annotation.value().contains("teachers.read"));
+      assertTrue(annotation.value().contains("academics.read"));
+      assertTrue(annotation.value().contains("dashboard.read"));
+    } catch (NoSuchMethodException e) { throw new AssertionError(e); }
+  }
+
   @Test void rejectsInactiveBatchBeforeReplacingAssignments(){
     when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenAnswer(invocation->{
       String sql=invocation.getArgument(0);
