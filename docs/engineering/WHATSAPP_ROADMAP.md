@@ -2916,3 +2916,63 @@ Final auth filter order uses standard anchors only: CorsFilter, then AuthRateLim
 
 
 The backend-browser readiness probe accepts HTTP 200 or 503 only as proof that the API HTTP stack is listening. Real Spring login, protected endpoint, and Redis throttling assertions remain mandatory; an unavailable authentication dependency therefore still fails the job. A 503 warning is recorded without dumping health details or environment values.
+
+
+## M7b-19 — real Spring-authenticated browser verification — VERIFIED
+
+Push CI #1502 (run 46916028799) and PR CI #1503 (run 46916043847) both passed all four jobs, including the dedicated backend-authenticated browser job.
+
+- API: 459 tests, zero failures/errors/skips; Maven BUILD SUCCESS.
+- Backend-authenticated Chromium: 1 scenario passed on push and PR.
+- Frontend unit, existing mocked browser tests, TypeScript and Vite build passed.
+- Disposable PostgreSQL 17, Redis 7 and RabbitMQ 4; ephemeral JWT/encryption keys; real Spring login, BCrypt users, actual JWT filters and protected API checks.
+- Two-tenant owner/admin/teacher matrix; tenant-scoped template/message reads; cross-tenant message cancellation returns 404; Redis login throttling returns 429.
+- Unrelated dashboard widgets are mocked; actual login and protected API assertions are not.
+- All WhatsApp workers and demo accounts remain disabled. No Meta request is made.
+
+This supersedes earlier M7b-19 pending notes in this roadmap.
+
+## M7b-20 — template category and quality webhook contracts — IN PROGRESS
+
+Official Meta webhook references were reviewed on 2026-12-02.
+
+### Template quality
+
+message_template_quality_update carries previous_quality_score, new_quality_score (GREEN, YELLOW, RED or UNKNOWN), message_template_id, message_template_name and message_template_language; entry.time is the provider event timestamp. Store it as template quality metadata with a monotonic watermark. Do not equate it with phone-number throughput or automatically infer template approval from a quality score.
+
+### Template category
+
+template_category_update has two forms:
+- Impending change: correct_category, new_category (still-current category) and category_update_timestamp. Store a pending category; do not change the active category early.
+- Completed change: previous_category and new_category. Apply only if the provider timestamp is newer and the current category is consistent with the event or an authoritative provider sync confirms the result.
+
+An older Graph API sync must not overwrite a newer category webhook observation.
+
+### Phone-number throughput versus quality
+
+phone_number_quality_update reports a phone-number throughput/messaging-limit change, not the template quality score. It uses display_phone_number, event and max_daily_conversations_per_business. Meta's current reference says current_limit and old_limit were scheduled for removal in February 2026; implementation must not depend on those deprecated fields.
+
+### Account and alert signals
+
+account_update is WABA-level and includes restrictions, violations, deletion/disable, partner install/uninstall, reconnection and other account lifecycle events. account_alerts includes severity/status/type plus free-text alert_description. Raw alert descriptions, remediation prose and rejection reasons must not be stored; normalize supported codes only.
+
+### Current code gap
+
+The shared router and tenant processor currently handle message_template_status_update and messages, while category, quality and account/phone fields are ignored. No code change for these additional fields is claimed yet.
+
+### Planned sequence
+
+1. V60: template quality/category watermarks, pending category metadata and normalized event ledger.
+2. Shared routing and strict category/quality parsers.
+3. PostgreSQL replay, stale-event, shared-WABA and wrong-tenant tests.
+4. V61: WABA account and phone operational-state events, with phone display-number mapping that must be unique; account restrictions are separate from technical connection state.
+5. Dispatch gating only for explicitly documented message-sending restrictions and disabled-account states.
+
+Official Meta references:
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/message_template_quality_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/template_category_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/phone_number_quality_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_alerts
+
+No V60/V61 migration or live Meta callback has been applied. Production delivery remains blocked and the worker remains default-disabled.
