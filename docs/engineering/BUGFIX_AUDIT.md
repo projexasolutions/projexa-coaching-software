@@ -2340,3 +2340,44 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - Template registration, provider pagination/fail-closed behavior, component parsing, variable mapping, UI loading/error/preview behavior, tenant lifecycle, stale-configuration rejection and Graph API destination validation have now been audited together.
 - No live Meta request, production credential, approved live template, production migration or delivery is claimed. The WhatsApp worker remains default-disabled; finance reminder queueing remains fail-closed.
 - **Next WhatsApp milestone:** webhook verification/signature validation and idempotent delivery-status processing. The audited WhatsApp package currently has no webhook controller/service or webhook-event migration; this remains not started.
+
+
+## WhatsApp webhook foundation — verified
+
+**Status: Verified in push CI #1285 and PR CI #1286.**
+
+### Coverage
+
+- Added a tenant-scoped public webhook route at GET/POST /api/v1/whatsapp/webhook/{tenantId}. SecurityConfig permits only this webhook path without JWT; the callback is authenticated by the tenant's configured Meta verification token and app secret.
+- GET verification requires mode=subscribe and constant-time comparison with the decrypted tenant verification token; it returns only the challenge as text/plain.
+- POST verifies X-Hub-Signature-256 with HMAC-SHA256 over the exact raw request bytes and constant-time digest comparison before JSON parsing.
+- The controller rejects a declared or streamed body above 256 KiB. The reverse proxy must preserve X-Hub-Signature-256 and enforce its own request-size limit as well.
+- Processing requires an ACTIVE tenant, holds shared tenant/settings row locks during the bounded database-only callback processing, and validates both WABA ID and phone-number ID against that tenant's settings. Delivery receipts remain processable when outbound sending is disabled.
+- Delivery statuses SENT, DELIVERED, READ and FAILED are recorded with monotonic transitions. Tenant-scoped event keys deduplicate retries; recipient identifiers are converted to tenant-keyed fingerprints before storage.
+- If a callback arrives before the outbound provider message ID is committed, the event remains RECEIVED and the endpoint returns 503 with Retry-After: 30. Repeated delivery retries the pending event; after ten attempts an unmatched event is retained as IGNORED for review.
+- Raw webhook bodies, raw recipient phone numbers and inbound message text are not persisted. The event table retains hashes, provider status metadata and provider error codes.
+- V56 adds provider delivery status columns, tenant-scoped webhook event storage, dedupe constraints and indexes. The tenant FK uses NO ACTION rather than cascading deletion so webhook audit evidence is not silently removed with a tenant record.
+- WhatsApp message history now displays the latest provider delivery status and timestamp.
+
+### Verification
+
+- WhatsAppWebhookSignatureVerifierTest: 3 tests passed.
+- WhatsAppWebhookPostgresTest: 6 PostgreSQL tests passed, covering tenant challenge verification, HMAC rejection, WABA/phone mapping, recipient mismatch, duplicate delivery, pending callback retry, SENT/DELIVERED/READ/FAILED progression and stale/out-of-order events.
+- WhatsAppWebhookControllerTest: 4 tests passed, covering plain-text challenge response, bounded request body, 503 retry response and successful acknowledgement.
+- Full API suite: 410 tests, zero failures/errors/skips in the latest CI run.
+- Push CI #1285 (run ID 46855134588) and PR CI #1286 (run ID 46855144866) passed static checks, API Maven/PostgreSQL tests and frontend unit/build.
+- The initial CI #1275/#1276 detected a stale fresh-schema migration assertion expecting version 55 after V56 was added. The assertion was updated to version 56 and expanded to verify webhook columns/table/constraints; CI #1277/#1278 then passed. Later webhook controller and terminal-failure/phone-mapping regressions are included in the final #1285/#1286 verification.
+
+### Limitations and safety
+
+- The callback URL is tenant-specific: https://<api-host>/api/v1/whatsapp/webhook/<tenant-uuid>. This matches the current per-tenant app-secret and verification-token model. A single shared Meta app/callback serving multiple tenants with one app secret requires a separate shared-app routing design and is not claimed here.
+- Inbound message bodies are acknowledged but not processed or stored in this milestone. Inbound STOP/UNSUBSCRIBE consent revocation is therefore not yet implemented; do not enable production messaging until that compliance path is complete.
+- Meta message-template status-update webhook fields are not yet processed. Template synchronization remains the existing explicit provider-sync flow.
+- Webhook event retention is intentionally not automated. No purge job or destructive retention migration was added; define and approve a retention policy before production scale.
+- CI verifies fresh PostgreSQL migration V56; V56 has not been applied to any production database.
+- No live Meta credentials, webhook registration, production app approval, approved live template, delivery or inbound conversation is claimed. The WhatsApp worker remains default-disabled and finance reminder queueing remains fail-closed.
+- Reverse-proxy/access logs must redact the hub.verify_token query parameter and preserve the signature header. Use HTTPS only.
+
+### Next milestone
+
+M7b-11: implement inbound STOP/UNSUBSCRIBE handling without storing message bodies, map the sender to a tenant-scoped consent fingerprint, persist a deduplicated consent-revocation event, and add PostgreSQL race tests proving that opt-out suppresses subsequent dispatch. Add template-status webhook handling separately after this consent safety milestone.
