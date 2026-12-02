@@ -1585,3 +1585,39 @@ The worker performs policy preparation twice, including after rate reservation, 
 - Updated the regression assertion and renamed the test to reflect the generalized final-send boundary. No production code or assertions were weakened.
 - Correction commit: 140ffca42243bec78069102a66860c1804d09421.
 - CI #978 was queued for the corrected test commit; verification remains pending until API/PostgreSQL and frontend jobs complete.
+
+## Admissions CRM vertical-slice audit (2026-12-02)
+
+**Status: source audit complete; two conservative fixes committed; CI #983/#984 pending at the last check.**
+
+### Coverage
+- Controller routes: lead list/search/filter, funnel, lead detail, create/update, stage move, activity, follow-up creation/completion and conversion.
+- Authorization: admissions.manage on write/lead PII routes; funnel allows admissions.manage or reports.read; frontend route is guarded by admissions.manage.
+- Tenant isolation: tenant context scopes leads, activity/follow-up queries, counsellor/user validation, batch/year/class/stream/program lookup, admission-number uniqueness checks and student/enrollment inserts.
+- Transaction boundaries: all lifecycle writes are @Transactional; lead updates/conversion/stage changes lock the lead row; conversion locks batch, academic year and class, and stream reads use FOR SHARE.
+- Schema: V3 creates leads, lead_activities and follow_ups; V3 has a tenant-scoped unique constraint on students.admission_number; V4 indexes follow-ups. The leads stage/lost_reason business rules are application-enforced; no corresponding database CHECK constraint is present.
+- Frontend: AdmissionsPage, /owner/admissions route and permission guard; request fencing/debounce, loading, error/retry, empty state, create form and lost-reason dialog reviewed.
+
+### Findings and fixes
+1. **Whitespace-only lost reason accepted by the lead update path.** create and stage-move paths normalized the reason before validation, but update passed the raw string to validateLostReason and later cleaned it for persistence. A value such as three spaces therefore passed validation and was stored as NULL while stage became LOST. Fixed by validating clean(r.lostReason()).
+2. **Database failures masked as “Lead not found”.** requireLeadForUpdate caught every Exception from queryForMap, converting connectivity/SQL failures into a misleading client validation error. It now catches only EmptyResultDataAccessException; other database failures propagate to the normal error handler.
+
+### Regression tests and commits
+- AdmissionsControllerTest.updateRejectsWhitespaceOnlyLostReasonBeforeWrite.
+- AdmissionsControllerTest.databaseFailureDuringLeadLockIsNotMisreportedAsNotFound.
+- Production fix: 926627d75a1585b08ef2bbff8bd05013af171e5a.
+- Regression tests: f47db2658fbef8d991f5332348477229eae1725c.
+
+### Verification and limitations
+- CI #983/#984 were still running at the last check; static source checks had passed, while API Maven/PostgreSQL and frontend jobs were still in progress. No full pass is claimed yet.
+- Existing tests cover tenant-scoped activity attribution, terminal converted leads, stage validation, column/email validation, batch capacity, archived academic year and conversion locking.
+- The UI does not yet expose the backend conversion endpoint or follow-up create/complete workflow; the page currently supports lead create, search/filter and manual stage movement. This is a feature gap, not a security bypass.
+- V3 has no database CHECK constraint for lead stage/lost_reason; application validation now rejects invalid writes, but a future forward-only NOT VALID constraint should only be considered after existing rows are audited.
+- Program active/subject eligibility is checked during conversion but those rows are not yet locked as a single configuration snapshot; test a concurrent program/subject deactivation before changing that path.
+- No migration or existing data was modified.
+
+### Next
+1. Verify CI #983/#984 for the admissions fix.
+2. Continue the next complete vertical-slice audit (timetable/faculty) without repeating the already-reviewed attendance/finance/automation work.
+3. Keep admissions conversion/follow-up UI and program-configuration concurrency as explicit follow-up items.
+
