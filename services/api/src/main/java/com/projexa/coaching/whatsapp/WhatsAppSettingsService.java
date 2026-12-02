@@ -38,7 +38,11 @@ public class WhatsAppSettingsService {
   Map<String,Object> saved=new HashMap<>();saved.put("phone_number_id",r.phoneNumberId());saved.put("business_account_id",r.businessAccountId());saved.put("graph_api_version",r.graphApiVersion());saved.put("enabled",enabled);saved.put("connection_status",status);saved.put("verified_phone_number",phone);saved.put("verified_name",name);saved.put("connection_error",error);saved.put("last_checked_at",checked);saved.put("access_token_ciphertext",tokenCipher);saved.put("app_secret_ciphertext",appCipher);saved.put("webhook_verify_token_ciphertext",verifyCipher);return summary(saved);
  }
  public Map<String,Object> testConnection(UUID tenant){
-  List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=?",tenant);
+  List<Map<String,Object>> rows=db.queryForList("""
+   select s.* from tenant_whatsapp_settings s
+   join tenants t on t.id=s.tenant_id and t.status='ACTIVE'
+   where s.tenant_id=?
+  """,tenant);
   if(rows.isEmpty())throw new IllegalArgumentException("WhatsApp is not configured.");
   Map<String,Object> current=rows.get(0);
   String token=cipher.decrypt(tenant,value(current,"access_token_ciphertext"));
