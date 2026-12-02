@@ -4,6 +4,7 @@ import com.projexa.coaching.common.events.DomainEvent;
 import com.projexa.coaching.common.events.DomainEventPublisher;
 import com.projexa.coaching.common.security.ResourceAccess;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

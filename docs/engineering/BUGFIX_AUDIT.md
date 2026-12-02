@@ -2129,3 +2129,10 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - Reuses `DomainEventPublisher` and the existing outbox/Rabbit/AutomationExecutionService path. No migration, new queue or duplicate automation engine.
 - Added unit coverage and PostgreSQL tests for atomic result/exam/outbox commit, rollback when the second outbox event fails, and duplicate publication suppression.
 - No result WhatsApp rule is activated; worker remains default-disabled.
+
+
+### M7b-7b CI correction — 2026-12-02
+
+- Initial push CI #1179 and PR CI #1180 reached test compilation but failed because the new unit test used Mockito `ArgumentCaptor` without importing the class.
+- Corrected the test import only; production result-publication code and assertions were not weakened.
+- Fresh push/PR CI is required before marking M7b-7b verified. The initial API failure was a test-compilation issue, not a PostgreSQL/runtime result.

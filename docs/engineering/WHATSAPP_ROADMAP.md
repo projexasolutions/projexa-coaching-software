@@ -1078,3 +1078,8 @@ A source-level integration review found that per-student assignment events would
 - PostgreSQL tests cover commit, outbox failure rollback, duplicate publish suppression and event payload/tenant linkage.
 - Uses the existing transactional outbox and automation consumer; no new schema or queue.
 - Do not activate result WhatsApp automations until CI and mock-provider event-to-action verification pass. No live Meta delivery is claimed.
+
+
+### M7b-7b verification correction (2026-12-02)
+
+Initial CI #1179/#1180 failed at test compilation due to a missing Mockito `ArgumentCaptor` import in `ResultsAnalyticsControllerTest`. Added the import without changing production code or assertions. Await fresh API/PostgreSQL and frontend CI before marking this milestone verified.
