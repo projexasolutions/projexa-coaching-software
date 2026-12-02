@@ -47,10 +47,22 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
 
     private UUID tenant(JdbcTemplate db) {
         String suffix=UUID.randomUUID().toString().replace("-","");
-        return db.queryForObject("""
+        UUID id=db.queryForObject("""
             insert into tenants(name,slug,status,timezone,contact_email)
             values(?,?,'ACTIVE','Asia/Kolkata',?) returning id
             """,UUID.class,"Finance final-send "+suffix,"finance-final-"+suffix,"finance-final-"+suffix+"@example.test");
+        db.update("""
+            insert into tenant_whatsapp_settings(tenant_id,phone_number_id,business_account_id,graph_api_version,
+                access_token_ciphertext,app_secret_ciphertext,webhook_verify_token_ciphertext,enabled,connection_status)
+            values(?, '12345678901','12345678902','v27.0','test-token-cipher','test-app-secret-cipher',
+                'test-verify-token-cipher',true,'CONNECTED')
+            """,id);
+        db.update("""
+            insert into whatsapp_templates(tenant_id,template_name,template_language,category,
+                expected_variable_count,provider_status,components_json,variable_mapping_json)
+            values(?,'fee_reminder','en','UTILITY',0,'APPROVED','[]'::jsonb,'{}'::jsonb)
+            """,id);
+        return id;
     }
 
     private UUID student(JdbcTemplate db,UUID tenant) {
@@ -85,6 +97,26 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         return new WhatsAppMessageClaimService.ClaimedMessage(id,tenant,null,
             cipher.fingerprint(tenant,recipient),cipher.encrypt(tenant,recipient),"fee_reminder","en",
             cipher.encrypt(tenant,parameters),digest,1,token,invoice,"DUE",LocalDate.now(),0);
+    }
+
+    private WhatsAppMessageClaimService.ClaimedMessage messageWithoutInvoice(
+            JdbcTemplate db,UUID tenant) throws Exception {
+        UUID id=UUID.randomUUID(),token=UUID.randomUUID();
+        String recipient="+919876543210",parameters="{}";
+        String digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+            .digest(parameters.getBytes(StandardCharsets.UTF_8)));
+        String recipientHash=cipher.fingerprint(tenant,recipient);
+        String recipientCipher=cipher.encrypt(tenant,recipient);
+        String parametersCipher=cipher.encrypt(tenant,parameters);
+        db.update("""
+            insert into whatsapp_messages(id,tenant_id,recipient_e164,recipient_hash,recipient_ciphertext,
+                template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,
+                status,attempt_count,claimed_at,claim_token)
+            values(?,?,null,?,?, 'fee_reminder','en',?,?,?,'PROCESSING',1,now(),?)
+            """,id,tenant,recipientHash,recipientCipher,parametersCipher,digest,
+            "generic-final-send-"+UUID.randomUUID(),token);
+        return new WhatsAppMessageClaimService.ClaimedMessage(id,tenant,null,recipientHash,recipientCipher,
+            "fee_reminder","en",parametersCipher,digest,1,token,null,null,null,null);
     }
 
     private WhatsAppConsentService consentProxy(Database database) {
@@ -335,4 +367,165 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
         } finally { cleanup(db,tenant); }
     }
+    
+    @Test void nonFinanceOptOutWaitsForSharedFinalProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db);var claim=messageWithoutInvoice(db,tenant);
+        String recipient="+919876543210";
+        WhatsAppConsentService consent=consentProxy(database);
+        consent.optIn(tenant,recipient,"WEB_FORM","non-finance-form");
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch providerEntered=new CountDownLatch(1),releaseProvider=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(invocation->{
+                providerEntered.countDown();
+                if(!releaseProvider.await(5,TimeUnit.SECONDS))throw new TimeoutException("Provider test release timed out.");
+                return MetaWhatsAppCloudApi.SendResult.success("wamid-non-finance-consent");
+            });
+        var service=proxy(database,preparation,rate,provider,2000);
+        ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
+            Future<Map<String,Object>> optOut=executor.submit(
+                ()->consent.optOut(tenant,recipient,"USER_REQUEST",null));
+            Thread.sleep(200);
+            assertFalse(optOut.isDone(),"Non-finance opt-out must wait for the shared final-send recipient lock.");
+            releaseProvider.countDown();
+            var sent=send.get(5,TimeUnit.SECONDS);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,sent.outcome());
+            assertTrue(sent.providerResult().successful());
+            assertEquals("REVOKED",optOut.get(5,TimeUnit.SECONDS).get("status"));
+            verify(provider,times(1)).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
+        } finally {
+            releaseProvider.countDown();executor.shutdownNow();cleanup(db,tenant);
+        }
+    }
+
+    @Test void inactiveTenantSuppressesNonFinanceFinalSendBeforePreparation() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db);var claim=messageWithoutInvoice(db,tenant);
+        db.update("update tenants set status='SUSPENDED' where id=?",tenant);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("TENANT_INACTIVE",result.reasonCode());
+            verifyNoInteractions(preparation,rate,provider);
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void disabledSettingsSuppressNonFinanceFinalSendBeforePreparation() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db);var claim=messageWithoutInvoice(db,tenant);
+        db.update("update tenant_whatsapp_settings set enabled=false where tenant_id=?",tenant);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("SETTINGS_DISABLED",result.reasonCode());
+            verifyNoInteractions(preparation,rate,provider);
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void pausedTemplateSuppressesNonFinanceFinalSendBeforePreparation() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db);var claim=messageWithoutInvoice(db,tenant);
+        db.update("update whatsapp_templates set provider_status='PAUSED' where tenant_id=? and template_name='fee_reminder'",tenant);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("TEMPLATE_NOT_APPROVED",result.reasonCode());
+            verifyNoInteractions(preparation,rate,provider);
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void settingsDisableWaitsForInFlightNonFinanceProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db);var claim=messageWithoutInvoice(db,tenant);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch providerEntered=new CountDownLatch(1),releaseProvider=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(invocation->{
+                providerEntered.countDown();
+                if(!releaseProvider.await(5,TimeUnit.SECONDS))throw new TimeoutException("Provider test release timed out.");
+                return MetaWhatsAppCloudApi.SendResult.success("wamid-settings-lock");
+            });
+        var service=proxy(database,preparation,rate,provider,2000);
+        ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
+            Future<Integer> disable=executor.submit(()->db.update(
+                "update tenant_whatsapp_settings set enabled=false where tenant_id=?",tenant));
+            Thread.sleep(200);
+            assertFalse(disable.isDone(),"Settings disable must wait for the bounded final provider request.");
+            releaseProvider.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,
+                send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,disable.get(5,TimeUnit.SECONDS));
+            assertFalse(Boolean.TRUE.equals(db.queryForObject(
+                "select enabled from tenant_whatsapp_settings where tenant_id=?",Boolean.class,tenant)));
+        } finally { releaseProvider.countDown();executor.shutdownNow();cleanup(db,tenant); }
+    }
+
+    @Test void templatePauseWaitsForInFlightNonFinanceProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db);var claim=messageWithoutInvoice(db,tenant);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch providerEntered=new CountDownLatch(1),releaseProvider=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(invocation->{
+                providerEntered.countDown();
+                if(!releaseProvider.await(5,TimeUnit.SECONDS))throw new TimeoutException("Provider test release timed out.");
+                return MetaWhatsAppCloudApi.SendResult.success("wamid-template-lock");
+            });
+        var service=proxy(database,preparation,rate,provider,2000);
+        ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
+            Future<Integer> pause=executor.submit(()->db.update(
+                "update whatsapp_templates set provider_status='PAUSED' where tenant_id=? and template_name='fee_reminder'",
+                tenant));
+            Thread.sleep(200);
+            assertFalse(pause.isDone(),"Template pause must wait for the bounded final provider request.");
+            releaseProvider.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,
+                send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,pause.get(5,TimeUnit.SECONDS));
+            assertEquals("PAUSED",db.queryForObject(
+                "select provider_status from whatsapp_templates where tenant_id=? and template_name='fee_reminder'",
+                String.class,tenant));
+        } finally { releaseProvider.countDown();executor.shutdownNow();cleanup(db,tenant); }
+    }
+
 }
