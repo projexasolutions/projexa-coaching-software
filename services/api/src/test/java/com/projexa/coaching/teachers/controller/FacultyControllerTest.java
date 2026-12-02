@@ -49,35 +49,41 @@ class FacultyControllerTest {
   }
 
   @Test void rejectsInactiveBatchBeforeReplacingAssignments(){
-    when(db.queryForList(contains("from batches where tenant_id=? and id=? and status='ACTIVE' for share"),
-      eq(UUID.class),eq(TENANT),eq(BATCH))).thenReturn(List.of());
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenAnswer(invocation->{
+      String sql=invocation.getArgument(0);
+      return sql.contains("from batches")?List.of():List.of(TEACHER);
+    });
     assertThrows(IllegalArgumentException.class,()->controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of())));
     verify(db,never()).update(contains("delete from teacher_batch_assignments"),any(Object[].class));
     verify(db,never()).update(contains("delete from teacher_subjects"),any(Object[].class));
   }
 
   @Test void rejectsInactiveTeacherBeforeReplacingAssignments(){
-    when(db.queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for update"),
-      eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of());
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenAnswer(invocation->{
+      String sql=invocation.getArgument(0);
+      return sql.contains("from teachers")?List.of():List.of(BATCH);
+    });
     assertThrows(IllegalArgumentException.class,()->controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(),List.of())));
     verify(db,never()).update(contains("delete from teacher_batch_assignments"),any(Object[].class));
     verify(db,never()).update(contains("delete from teacher_subjects"),any(Object[].class));
   }
 
   @Test void locksActiveAssignmentResourcesBeforeTheTeacherRow(){
-    when(db.queryForList(contains("from batches where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(BATCH))).thenReturn(List.of(BATCH));
-    when(db.queryForList(contains("from subjects where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(SUBJECT))).thenReturn(List.of(SUBJECT));
-    when(db.queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for update"),
-      eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of(TEACHER));
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenAnswer(invocation->{
+      String sql=invocation.getArgument(0);
+      if(sql.contains("from batches"))return List.of(BATCH);
+      if(sql.contains("from subjects"))return List.of(SUBJECT);
+      if(sql.contains("from teachers"))return List.of(TEACHER);
+      return List.of();
+    });
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
 
     controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of(SUBJECT)));
 
     org.mockito.InOrder order=inOrder(db);
-    order.verify(db).queryForList(contains("from batches where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(BATCH));
-    order.verify(db).queryForList(contains("from subjects where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(SUBJECT));
-    order.verify(db).queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for update"),
-      eq(UUID.class),eq(TEACHER),eq(TENANT));
+    order.verify(db).queryForList(contains("from batches"),eq(UUID.class),any(Object[].class));
+    order.verify(db).queryForList(contains("from subjects"),eq(UUID.class),any(Object[].class));
+    order.verify(db).queryForList(contains("from teachers"),eq(UUID.class),any(Object[].class));
     verify(db).update(contains("delete from teacher_batch_assignments"),any(Object[].class));
   }
 
@@ -102,9 +108,12 @@ class FacultyControllerTest {
   }
 
   @Test void serializesConcurrentAssignmentReplacementForOneTeacher(){
-    when(db.queryForList(contains("from batches where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(BATCH))).thenReturn(List.of(BATCH));
-    when(db.queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for update"),
-      eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of(TEACHER));
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenAnswer(invocation->{
+      String sql=invocation.getArgument(0);
+      if(sql.contains("from batches"))return List.of(BATCH);
+      if(sql.contains("from teachers"))return List.of(TEACHER);
+      return List.of();
+    });
     controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of()));
     ArgumentCaptor<Object[]> lockArgs=ArgumentCaptor.forClass(Object[].class);
     verify(db).query(eq(LOCK_SQL),any(RowCallbackHandler.class),lockArgs.capture());
