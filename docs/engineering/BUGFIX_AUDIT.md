@@ -3095,3 +3095,45 @@ The earlier #1517/#1518 test-compilation failure was corrected by removing only 
 The latest documentation-only push runs #1526/#1527 were still executing their backend-browser/API jobs at the time of this checkpoint; they are not needed to establish code verification because #1524/#1525 ran the same application/test code at the verified code head. Any subsequent application-code change must receive its own full CI run.
 
 M7b-20 is now **VERIFIED**. M7b-21 may begin. V60 remains unapplied to production; no live Meta callback, credential, provider delivery or worker activation is claimed.
+
+
+## M7b-21a — phone-number throughput webhook contract and tenant mapping audit (in progress)
+
+Official Meta contract checked on 2026-12-02:
+- `phone_number_quality_update` reports a business phone number throughput-level change.
+- Payload includes `display_phone_number`, `event`, and the current documented `max_daily_conversations_per_business` tier field.
+- `event` values documented by Meta: `ONBOARDING` and `THROUGHPUT_UPGRADE`.
+- Tier values include `TIER_50`, `TIER_250`, `TIER_2K`, `TIER_10K`, `TIER_100K`, `TIER_NOT_SET`, and `TIER_UNLIMITED`.
+- Meta states legacy `old_limit` and `current_limit` fields were to be removed in February 2026. New code must not depend on them.
+- The webhook does not include `phone_number_id`; it identifies the number with `display_phone_number`. Therefore a shared WABA callback must not fan this event out to every tenant mapped to that WABA.
+
+Verified integration point:
+- `WhatsAppSettingsService.testConnection()` already calls the official Graph API phone-number endpoint for `id,display_phone_number,verified_name` and persists the returned `display_phone_number` in `tenant_whatsapp_settings.verified_phone_number`.
+- This verified display number can be normalized to digits and used to resolve the phone-level webhook to exactly one tenant within the WABA.
+- The current V59 uniqueness constraint covers WABA + phone_number_id, not WABA + verified display number. A new forward-only migration must preflight normalized display-number duplicates and add a unique expression index; duplicate mappings must abort without changing data.
+- Tenant-specific callbacks must also require the payload display number to match the saved verified number. If the setting has not been successfully tested and no verified display number exists, fail closed.
+- Throughput tier is operational metadata, not template quality and not an account restriction. It must not automatically disable or enable dispatch.
+
+Next implementation slice:
+1. V61: normalized WABA/display-number uniqueness preflight/index; phone signal columns and deduplicated event ledger.
+2. Parse only documented `ONBOARDING` / `THROUGHPUT_UPGRADE` events and current `max_daily_conversations_per_business` tier; ignore deprecated fields.
+3. Shared callback routes by WABA + normalized verified display number to exactly one tenant; no WABA-wide fan-out.
+4. Add stale/duplicate/conflicting timestamp tests and cross-tenant routing tests.
+5. Expose the stored throughput event/tier separately from technical connection status in Settings UI.
+6. Do not change final-send policy based on throughput tier alone.
+
+Official Meta references:
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/phone_number_quality_update
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/throughput
+- https://developers.facebook.com/documentation/business-messaging/whatsapp/messaging-limits
+
+## M7b-21b — WABA account lifecycle contract (planned after 21a)
+
+- `account_update` includes `ACCOUNT_RESTRICTION`, `ACCOUNT_VIOLATION`, `DISABLED_UPDATE`, `ACCOUNT_DELETED`, partner install/uninstall, account offboard/reconnect and other business lifecycle events.
+- `ACCOUNT_RESTRICTION` may contain multiple restriction types and expirations. Only explicitly messaging-restricting types should block business-initiated messaging; unrelated calling/phone-number-management restrictions must not be treated as a messaging ban.
+- `DISABLED_UPDATE` uses `ban_info.waba_ban_state` values `DISABLE`, `REINSTATE`, and `SCHEDULE_FOR_DISABLE`; these need monotonic state handling.
+- `account_alerts` includes entity type/id and normalized severity/status/type. Raw `alert_description` is provider prose and must not be persisted.
+- Keep Meta account operational state separate from local connection_status and tenant enabled settings. Partner app uninstall/offboarding must fail closed for sends without deleting tenant configuration or credentials.
+- Phone-specific events must resolve using the documented display phone number when present; account-level events remain WABA-scoped. Ambiguous phone mappings are rejected.
+
+M7b-21a is **IN PROGRESS**. No V61 migration or throughput handler has been committed yet. V60 remains verified by push CI #1524/#1526 and PR CI #1525/#1527; all four jobs passed on both code and documentation checkpoints. No production migration, live Meta callback, credential, send or worker activation is claimed.
