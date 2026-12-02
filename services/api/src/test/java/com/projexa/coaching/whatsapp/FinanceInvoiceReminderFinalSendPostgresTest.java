@@ -86,6 +86,15 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             cipher.encrypt(tenant,parameters),digest,1,token,invoice,"DUE",LocalDate.now(),0);
     }
 
+    private WhatsAppConsentService consentProxy(Database database) {
+        var target=new WhatsAppConsentService(database.jdbc(),cipher);
+        PlatformTransactionManager manager=new DataSourceTransactionManager(database.dataSource());
+        ProxyFactory factory=new ProxyFactory(target);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(new TransactionInterceptor(manager,new AnnotationTransactionAttributeSource()));
+        return (WhatsAppConsentService)factory.getProxy();
+    }
+
     private FinanceInvoiceReminderFinalSendService proxy(Database database,
             WhatsAppDispatchPreparationService preparation,WhatsAppTenantRateLimitService rate,
             MetaWhatsAppCloudApi provider,int lockTimeoutMillis) {
@@ -250,6 +259,79 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             var result=service.send(claim);
             assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.CLAIM_LOST,result.outcome());
             verifyNoInteractions(preparation,rate,provider);
+        } finally { cleanup(db,tenant); }
+    }
+
+    @Test void consentOptOutWaitsForFinalProviderRequestToReleaseSharedRecipientLock() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant),invoice=invoice(db,tenant,student);
+        var claim=message(db,tenant,invoice);
+        String recipient="+919876543210";
+        WhatsAppConsentService consent=consentProxy(database);
+        consent.optIn(tenant,recipient,"WEB_FORM","form-1234");
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch providerEntered=new CountDownLatch(1),releaseProvider=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(invocation->{
+                providerEntered.countDown();
+                if(!releaseProvider.await(5,TimeUnit.SECONDS))throw new TimeoutException("Provider test release timed out.");
+                return MetaWhatsAppCloudApi.SendResult.success("wamid-consent-lock");
+            });
+        var service=proxy(database,preparation,rate,provider,2000);
+        ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.send(claim));
+            assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
+            Future<Map<String,Object>> optOut=executor.submit(
+                ()->consent.optOut(tenant,recipient,"USER_REQUEST",null));
+            Thread.sleep(200);
+            assertFalse(optOut.isDone(),"Consent revocation must wait while the final provider request holds the shared recipient lock.");
+            releaseProvider.countDown();
+            var sent=send.get(5,TimeUnit.SECONDS);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,sent.outcome());
+            assertTrue(sent.providerResult().successful());
+            assertEquals("REVOKED",optOut.get(5,TimeUnit.SECONDS).get("status"));
+            assertEquals("REVOKED",consent.status(tenant,recipient).get("status"));
+            verify(provider,times(1)).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
+        } finally {
+            releaseProvider.countDown();
+            executor.shutdownNow();
+            cleanup(db,tenant);
+        }
+    }
+
+    @Test void committedConsentOptOutSuppressesFinalProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db),student=student(db,tenant),invoice=invoice(db,tenant,student);
+        var claim=message(db,tenant,invoice);
+        String recipient="+919876543210";
+        WhatsAppConsentService consent=consentProxy(database);
+        consent.optIn(tenant,recipient,"WEB_FORM","form-1234");
+        consent.optOut(tenant,recipient,"USER_REQUEST",null);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        when(preparation.prepare(claim)).thenAnswer(invocation->{
+            String status=db.queryForObject("""
+                select consent_status from whatsapp_consents where tenant_id=? and recipient_hash=?
+                """,String.class,tenant,cipher.fingerprint(tenant,recipient));
+            return "REVOKED".equals(status)
+                ? WhatsAppDispatchPreparationService.PreparationResult.denied("CONSENT_REVOKED")
+                : new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY");
+        });
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.send(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("CONSENT_REVOKED",result.reasonCode());
+            verify(rate,never()).reserve(any(),any());
+            verify(provider,never()).sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
         } finally { cleanup(db,tenant); }
     }
 }
