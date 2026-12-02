@@ -181,7 +181,7 @@ function PortalShell({children}:{children:ReactNode}){
  </Box>;
 }
 function PlatformGuard({children}:{children:ReactNode}){const session=useAuth(s=>s.session);return session?.roles?.includes('PLATFORM_ADMIN')?children:<Navigate to="/owner" replace/>}
-function PermissionGuard({permission,children}:{permission:string;children:ReactNode}){const session=useAuth(s=>s.session);return session?.permissions?.includes(permission)?children:<Navigate to="/owner" replace/>}
+function PermissionGuard({permission,anyOf,children}:{permission?:string;anyOf?:string[];children:ReactNode}){const session=useAuth(s=>s.session);const granted=session?.permissions??[];const allowed=permission?granted.includes(permission):(anyOf??[]).some(value=>granted.includes(value));return allowed?children:<Navigate to="/owner" replace/>}
 function Profile(){const {id}=useParams();return <LiveStudentProfile id={id||''}/>}
 
 function Placeholder({title}:{title:string}){return <Box sx={{p:5,textAlign:'center',bgcolor:'#fff',border:'1px solid #e5e7eb',borderRadius:3}}><Typography sx={{fontSize:22,fontWeight:900}}>{title}</Typography><Typography sx={{color:'#64748b',mt:1}}>This module is scheduled for the next implementation stage. Phase 1 operational modules are live.</Typography><Chip label="Phase 1 in progress" sx={{mt:2}}/></Box>}
@@ -201,7 +201,7 @@ export default function App(){return <BrowserRouter><Routes>
  <Route path="/owner/attendance" element={<Guard><Shell><Page title="Attendance" subtitle="Create sessions and mark live attendance."><LiveAttendancePage/></Page></Shell></Guard>}/>
  <Route path="/owner/finance" element={<Guard><Shell><Page title="Finance" subtitle="Manage invoices, collections and outstanding fees."><LiveFinancePage/></Page></Shell></Guard>}/>
  <Route path="/owner/timetable" element={<Guard><Shell><Page title="Timetable Management" subtitle="Schedule batches, teachers and classrooms with conflict protection."><TimetablePage/></Page></Shell></Guard>}/>
- <Route path="/owner/faculty" element={<Guard><Shell><Page title="Faculty Management" subtitle="Manage teachers, teaching assignments and classroom resources."><FacultyPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/faculty" element={<Guard><PermissionGuard anyOf={["teachers.read","dashboard.read"]}><Shell><Page title="Faculty Management" subtitle="Manage teachers, teaching assignments and classroom resources."><FacultyPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/homework" element={<Guard><Shell><Page title="Teaching & Learning" subtitle="Create homework and track student submissions."><HomeworkPage/></Page></Shell></Guard>}/>
  <Route path="/owner/exams" element={<Guard><Shell><Page title="Exams & Results" subtitle="Build exams, configure subjects and manage question sets."><ExamsPage/></Page></Shell></Guard>}/>
  <Route path="/owner/results" element={<Guard><Shell><Page title="Results & Analytics" subtitle="Generate, publish and analyze examination performance."><ResultsPage/></Page></Shell></Guard>}/>
