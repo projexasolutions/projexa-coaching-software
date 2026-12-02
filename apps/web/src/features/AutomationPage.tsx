@@ -43,7 +43,7 @@ export default function AutomationPage(){
   {!loading&&!error&&rules.map(x=><Card variant="outlined" key={x.id}><CardContent><Stack direction="row" sx={{justifyContent:'space-between',alignItems:'center',gap:2}}><Box><Typography sx={{fontWeight:900}}>{x.name}</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>{x.trigger_event}</Typography></Box><Button size="small" onClick={()=>void toggle(x)} disabled={!!updatingId}><Chip size="small" label={updatingId===String(x.id)?'UPDATING':x.active?'ACTIVE':'DRAFT'}/></Button></Stack></CardContent></Card>)}
   <Dialog open={open} onClose={()=>!creating&&setOpen(false)} fullWidth maxWidth="sm"><DialogTitle>Create WhatsApp automation rule</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}>
    <TextField label="Rule name" value={name} onChange={e=>setName(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText={name.length+'/100'}/>
-   <TextField label="Trigger event" value={event} onChange={e=>setEvent(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText="Examples: attendance.absent, attendance.late, attendance.session.closed, finance.payment.confirmed, homework.assignment.assigned, results.published"/>
+   <TextField label="Trigger event" value={event} onChange={e=>setEvent(e.target.value)} fullWidth inputProps={{maxLength:100}} helperText="Examples: attendance.absent, attendance.late, attendance.session.closed, finance.payment.confirmed, homework.assignment.assigned, homework.assignment.due_soon, results.published"/>
    <Alert severity="info">This rule queues an approved WhatsApp template. Sending is still controlled by the API worker gate and dispatch-time consent/template checks.</Alert>
    <TextField label="Recipient source" value={recipientMode} onChange={e=>setRecipientMode(e.target.value)} select fullWidth helperText="Student/guardian phone values must be E.164 (+country code). No country-code inference is applied.">
     <MenuItem value="PRIMARY_GUARDIAN_PHONE">Primary guardian phone (student events)</MenuItem>
@@ -55,7 +55,7 @@ export default function AutomationPage(){
     : <TextField label="Student ID payload path" value={studentIdPath} onChange={e=>setStudentIdPath(e.target.value)} fullWidth helperText="Attendance, finance, homework and results events include studentId. Student must be active."/>}
    <TextField label="Template name" value={templateName} onChange={e=>setTemplateName(e.target.value)} fullWidth/>
    <TextField label="Template language" value={language} onChange={e=>setLanguage(e.target.value)} fullWidth/>
-   <TextField label="Logical variable mapping (JSON)" value={parameterMappings} onChange={e=>setParameterMappings(e.target.value)} fullWidth multiline minRows={3} helperText='Example: {"student_name":"student.name","session_date":"sessionDate"}'/>
+   <TextField label="Logical variable mapping (JSON)" value={parameterMappings} onChange={e=>setParameterMappings(e.target.value)} fullWidth multiline minRows={3} helperText='Attendance: {"student_name":"student.name","session_date":"sessionDate"}; homework.assignment.due_soon: {"student_name":"student.name","due_at":"dueAt"}; results.published: {"student_name":"student.name","exam_id":"examId"}'/>
   </Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)} disabled={creating}>Cancel</Button><Button variant="contained" onClick={()=>void create()} disabled={creating||!name.trim()||!event.trim()}>{creating?'Creating…':'Create'}</Button></DialogActions></Dialog>
  </Stack>;
 }
