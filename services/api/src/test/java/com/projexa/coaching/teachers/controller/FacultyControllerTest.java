@@ -66,7 +66,7 @@ class FacultyControllerTest {
 
   @Test void locksActiveAssignmentResourcesBeforeTheTeacherRow(){
     when(db.queryForList(contains("from batches where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(BATCH))).thenReturn(List.of(BATCH));
-    when(db.queryForList(contains("from subjects where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(ROOM))).thenReturn(List.of(ROOM));
+    when(db.queryForList(contains("from subjects where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(SUBJECT))).thenReturn(List.of(SUBJECT));
     when(db.queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for update"),
       eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of(TEACHER));
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
