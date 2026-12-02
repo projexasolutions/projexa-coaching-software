@@ -1227,3 +1227,15 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - Safe test connection now requires an ACTIVE tenant before decrypting credentials/calling Meta and rechecks tenant status in the conditional result update. A tenant suspended during the external call cannot have connection state overwritten.
 - Regression coverage added for inactive/missing tenant; CI pending.
 
+
+
+## WhatsApp template-sync snapshot finalization
+
+**Status: Implemented; fresh push/PR CI pending.**
+
+- The initial tenant guard blocks missing/suspended tenants before credential decryption and Meta requests. A further race remained: tenant suspension or WABA/token/settings changes could occur while the provider request was in flight, allowing a stale successful response to update local template approval state.
+- Template sync now captures WABA ID, Graph API version, encrypted access-token snapshot, enabled state and connection status before calling Meta. The provider request stays outside a database transaction.
+- A separate transactional apply step locks tenant -> WhatsApp settings -> template rows, requires the tenant to remain ACTIVE and the exact configuration snapshot to remain enabled/CONNECTED, then applies the complete provider result. Stale results are discarded without changing local templates.
+- Tests: unit regressions for inactive tenant and changed settings; PostgreSQL 17 tests for suspension-after-request, changed WABA/settings, and successful unchanged snapshot.
+- Prior active-tenant guard passed CI #46840642906 (all static, API/PostgreSQL and frontend jobs). New snapshot-finalization code is **not verified until fresh push and PR workflows pass**.
+- No live Meta sync or production migration is claimed.
