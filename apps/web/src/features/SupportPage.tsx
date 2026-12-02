@@ -1,21 +1,23 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Alert,Button,Card,CardContent,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Stack,TextField,Typography} from '@mui/material';
 import {api} from '../services';
-import {createSupportListStartState,createSupportListFailure,createSupportCreateFailure} from './supportLoadState.js';
+import {createSupportListStartState,createSupportListFailure,createSupportCreateFailure,createSupportRequestFence} from './supportLoadState.js';
 const unwrap=(r:any)=>r?.data?.data??r?.data??[];
 
 export default function SupportPage(){
  const [tickets,setTickets]=useState<any[]>([]);
  const [open,setOpen]=useState(false),[subject,setSubject]=useState(''),[description,setDescription]=useState('');
  const [listError,setListError]=useState(''),[createError,setCreateError]=useState(''),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false);
+ const listFence=useRef(createSupportRequestFence());
  const load=async()=>{
+  const requestId=listFence.current.next();
   const start=createSupportListStartState();
   setTickets(start.items);setLoading(start.loading);setListError(start.error);
-  try{const r=await api.get('/support/tickets');setTickets(unwrap(r));}
-  catch(e:any){const failure=createSupportListFailure(e);setTickets(failure.items);setListError(failure.error);}
-  finally{setLoading(false);}
+  try{const r=await api.get('/support/tickets');if(listFence.current.isCurrent(requestId))setTickets(unwrap(r));}
+  catch(e:any){if(listFence.current.isCurrent(requestId)){const failure=createSupportListFailure(e);setTickets(failure.items);setListError(failure.error);}}
+  finally{if(listFence.current.isCurrent(requestId))setLoading(false);}
  };
- useEffect(()=>{void load();},[]);
+ useEffect(()=>{void load();return()=>listFence.current.invalidate();},[]);
  async function create(){
   if(creating)return;
   setCreating(true);setCreateError('');
