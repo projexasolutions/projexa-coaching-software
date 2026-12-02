@@ -1001,4 +1001,71 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         } finally {release.countDown();executor.shutdownNow();cleanup(db,tenant);}
     }
 
+    @Test void movedHomeworkEnrollmentSuppressesFinalSend() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        db.update("update enrollments set batch_id=? where tenant_id=? and student_id=? and batch_id=?",
+            homework.alternateBatch(),tenant,homework.student(),homework.batch());
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        var provider=mock(MetaWhatsAppCloudApi.class);var service=proxy(database,preparation,rate,provider,2000);
+        try {
+            var result=service.sendAny(claim);
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.DENIED,result.outcome());
+            assertEquals("HOMEWORK_ENROLLMENT_INACTIVE",result.reasonCode());verifyNoInteractions(rate,provider);
+        } finally {cleanup(db,tenant);}
+    }
+
+    @Test void homeworkEnrollmentDeactivationWaitsForInFlightProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(inv->{entered.countDown();if(!release.await(5,TimeUnit.SECONDS))throw new TimeoutException();return MetaWhatsAppCloudApi.SendResult.success("wamid-enrollment-deactivate");});
+        var service=proxy(database,preparation,rate,provider,2000);ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(entered.await(5,TimeUnit.SECONDS));
+            Future<Integer> update=executor.submit(()->db.update("""
+                /* homework-enrollment-deactivate-test */
+                update enrollments set status='INACTIVE'
+                where tenant_id=? and student_id=? and batch_id=?
+                """,tenant,homework.student(),homework.batch()));
+            awaitDatabaseLockWait(db,"homework-enrollment-deactivate-test");assertFalse(update.isDone());release.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,update.get(5,TimeUnit.SECONDS));
+        } finally {release.countDown();executor.shutdownNow();cleanup(db,tenant);}
+    }
+
+    @Test void homeworkEnrollmentReassignmentWaitsForInFlightProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();UUID tenant=tenant(db);
+        HomeworkFixture homework=homeworkFixture(db,tenant);var claim=messageWithHomework(db,tenant,homework);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(inv->{entered.countDown();if(!release.await(5,TimeUnit.SECONDS))throw new TimeoutException();return MetaWhatsAppCloudApi.SendResult.success("wamid-enrollment-move");});
+        var service=proxy(database,preparation,rate,provider,2000);ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(entered.await(5,TimeUnit.SECONDS));
+            Future<Integer> update=executor.submit(()->db.update("""
+                /* homework-enrollment-reassign-test */
+                update enrollments set batch_id=?
+                where tenant_id=? and student_id=? and batch_id=?
+                """,homework.alternateBatch(),tenant,homework.student(),homework.batch()));
+            awaitDatabaseLockWait(db,"homework-enrollment-reassign-test");assertFalse(update.isDone());release.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,update.get(5,TimeUnit.SECONDS));
+        } finally {release.countDown();executor.shutdownNow();cleanup(db,tenant);}
+    }
+
 }
