@@ -2,6 +2,7 @@ package com.projexa.coaching.admissions.controller;
 
 import com.projexa.coaching.common.tenant.TenantContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -72,7 +73,7 @@ public class AdmissionsController {
   public Map<String,Object> update(@PathVariable UUID id,@RequestBody Lead r){
     UUID t=TenantContextHolder.getRequired(); Map<String,Object> current=requireLeadForUpdate(t,id); validate(r); validateCounsellor(t,r.counsellorUserId());
     if("ADMITTED".equals(String.valueOf(current.get("stage")))) throw new IllegalArgumentException("Converted leads cannot be edited in Admissions");
-    String next=stage(r.stage()); validateManualStage(next); validateLostReason(next,r.lostReason());
+    String next=stage(r.stage()); validateManualStage(next); validateLostReason(next,clean(r.lostReason()));
     db.update("update leads set name=?,phone=?,email=?,source=?,stage=?,counsellor_user_id=?,lost_reason=?,updated_at=now() where id=? and tenant_id=?",
       r.name().trim(),clean(r.phone()),clean(r.email()),clean(r.source()),next,r.counsellorUserId(),clean(r.lostReason()),id,t);
     addActivity(t,id,r.counsellorUserId(),"UPDATED","Lead details updated"); return detail(t,id);
@@ -181,7 +182,7 @@ public class AdmissionsController {
   private UUID uuidValue(Object value){if(value==null)return null;if(value instanceof UUID u)return u;return UUID.fromString(String.valueOf(value));}
   private Map<String,Object> requireLeadForUpdate(UUID t,UUID id){
     try{return db.queryForMap("select * from leads where id=? and tenant_id=? for update",id,t);}
-    catch(Exception e){throw new IllegalArgumentException("Lead not found");}
+    catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Lead not found");}
   }
   private void addActivity(UUID t,UUID leadId,UUID userId,String type,String notes){db.update("insert into lead_activities(id,tenant_id,lead_id,user_id,type,notes) values(?,?,?,?,?,?)",UUID.randomUUID(),t,leadId,userId,type,notes);}
   private void requireLead(UUID t,UUID id){if(count("select count(*) from leads where id=? and tenant_id=?",id,t)==0)throw new IllegalArgumentException("Lead not found");}
