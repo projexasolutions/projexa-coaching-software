@@ -2136,3 +2136,10 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - Initial push CI #1179 and PR CI #1180 reached test compilation but failed because the new unit test used Mockito `ArgumentCaptor` without importing the class.
 - Corrected the test import only; production result-publication code and assertions were not weakened.
 - Fresh push/PR CI is required before marking M7b-7b verified. The initial API failure was a test-compilation issue, not a PostgreSQL/runtime result.
+
+
+### M7b-7b second CI correction — 2026-12-02
+
+- Push CI #1181 exposed a second test-only compile issue: the reflection-based transaction-annotation test calls `Class.getMethod`, which declares `NoSuchMethodException`.
+- Updated the test method to declare `throws Exception`; no production code or assertion changes.
+- A fresh push/PR CI run is required before M7b-7b can be marked verified.

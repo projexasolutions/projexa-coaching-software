@@ -67,7 +67,7 @@ class ResultsAnalyticsControllerTest {
     order.verify(events,times(2)).publish(any(DomainEvent.class));
   }
 
-  @Test void publicationRemainsTransactional(){
+  @Test void publicationRemainsTransactional() throws Exception{
     assertTrue(java.util.Arrays.stream(ResultsAnalyticsController.class.getMethod("publish",UUID.class).getAnnotations())
       .anyMatch(annotation->annotation.annotationType()==org.springframework.transaction.annotation.Transactional.class));
   }

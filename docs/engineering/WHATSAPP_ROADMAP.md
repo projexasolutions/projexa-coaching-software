@@ -1083,3 +1083,6 @@ A source-level integration review found that per-student assignment events would
 ### M7b-7b verification correction (2026-12-02)
 
 Initial CI #1179/#1180 failed at test compilation due to a missing Mockito `ArgumentCaptor` import in `ResultsAnalyticsControllerTest`. Added the import without changing production code or assertions. Await fresh API/PostgreSQL and frontend CI before marking this milestone verified.
+
+
+A follow-up compile check also identified the checked `NoSuchMethodException` from the reflection assertion. The test now declares `throws Exception`; production code is unchanged. Fresh CI required.
