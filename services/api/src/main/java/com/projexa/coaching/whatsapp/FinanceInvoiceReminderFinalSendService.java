@@ -32,7 +32,7 @@ public class FinanceInvoiceReminderFinalSendService {
             WhatsAppDispatchPreparationService preparation,
             WhatsAppTenantRateLimitService rateLimit,
             MetaWhatsAppCloudApi provider,
-            @Value("${app.whatsapp.dispatch.finance-lock-timeout-ms:2000}") int lockTimeoutMillis) {
+            @Value("${app.whatsapp.dispatch.final-send-lock-timeout-ms:${app.whatsapp.dispatch.finance-lock-timeout-ms:2000}}") int lockTimeoutMillis) {
         if (lockTimeoutMillis < 50 || lockTimeoutMillis > 5000) {
             throw new IllegalArgumentException("Finance dispatch lock timeout must be between 50 and 5000 milliseconds.");
         }
@@ -63,7 +63,7 @@ public class FinanceInvoiceReminderFinalSendService {
     }
 
     /** Finance-only compatibility entry point; finance claims must carry invoice linkage. */
-    @Transactional(timeout = 12)
+    @Transactional(timeout = 16)
     public Result send(WhatsAppMessageClaimService.ClaimedMessage claim) {
         if (claim == null || claim.invoiceId() == null) {
             return Result.denied("FINANCE_METADATA_INCOMPLETE");
@@ -72,7 +72,7 @@ public class FinanceInvoiceReminderFinalSendService {
     }
 
     /** Shared entry point used by the production worker for every WhatsApp message type. */
-    @Transactional(timeout = 12)
+    @Transactional(timeout = 16)
     public Result sendAny(WhatsAppMessageClaimService.ClaimedMessage claim) {
         return sendLocked(claim);
     }
