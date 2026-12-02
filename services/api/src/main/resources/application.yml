@@ -48,6 +48,7 @@ app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   whatsapp:
     encryption-key: ${WHATSAPP_ENCRYPTION_KEY:}
+    shared-webhook-verify-token: ${WHATSAPP_META_SHARED_WEBHOOK_VERIFY_TOKEN:}
     graph-base-url: ${WHATSAPP_GRAPH_BASE_URL:https://graph.facebook.com}
     dispatch:
       enabled: ${WHATSAPP_DISPATCH_ENABLED:false}
