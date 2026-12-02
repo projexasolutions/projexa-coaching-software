@@ -194,7 +194,7 @@ export default function PlatformInstituteSetupPage(){
    <Stack direction="row" flexWrap="wrap" gap={1}>{Object.entries(counts).map(([key,value])=><Chip key={key} variant="outlined" label={key+' · '+value}/>)}</Stack>
    {canManage&&<Stack direction={{xs:'column',sm:'row'}} spacing={1} sx={{mt:2}}>
     <Button variant="contained" disabled={!canEdit} onClick={saveAndComplete}>Mark step complete & continue</Button>
-    {step==='REVIEW_GO_LIVE'&&<Button variant="contained" color="success" startIcon={<PlayArrowRounded/>} disabled={!canEdit||completed.length<STEPS.length-1} onClick={goLive}>Go Live</Button>}
+    {step==='REVIEW_GO_LIVE'&&<Button variant="contained" color="success" startIcon={<PlayArrowRounded/>} disabled={!canEdit||status!=='READY_FOR_REVIEW'||completed.length<STEPS.length-1} onClick={goLive}>Go Live</Button>}
    </Stack>}
   </CardContent></Card>}
  </Stack>;
