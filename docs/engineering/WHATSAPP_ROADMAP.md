@@ -2819,3 +2819,12 @@ No WhatsApp dispatch/provider behavior changed in this milestone. The Institute 
 
 ### Next milestone
 Complete CI #1460; add PostgreSQL lock-contention coverage for setup profile update versus GO_LIVE; build a real Spring-authenticated browser fixture. After setup lifecycle is verified, resume exact-contract review of Meta category, quality and account webhook events. Keep the WhatsApp worker default-disabled and finance DUE/OVERDUE queue fail-closed.
+
+
+### M7b-18 concurrency verification follow-up
+
+- Added a PostgreSQL integration test for the tenant setup state transition. It holds a setup-profile row lock in one transaction, starts the controller's GO_LIVE request in another transaction, confirms the actual database lock wait, then releases the lock and verifies the controller rejects the committed CONFIGURING state without setting go_live_at.
+- Test class: `InstituteSetupStateTransitionPostgresTest`.
+- Commit: `11599e4f579f4f1760729759d3de15f40dafdcc8`.
+- CI verification for this new test is pending; it is not yet marked passed.
+- No WhatsApp code or runtime gate changed.
