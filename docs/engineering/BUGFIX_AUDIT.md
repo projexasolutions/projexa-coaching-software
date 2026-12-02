@@ -6,15 +6,15 @@
 
 ## Current audit snapshot — 2026-12-02
 
-- **Latest verified code checkpoint:** WhatsApp template-status webhook V58 (M7b-12). Push CI #1326 and PR CI #1327 passed static checks, API Maven/PostgreSQL tests and frontend unit/build. Full API suite reported 426 tests, zero failures/errors/skips.
-- **Current implementation in progress:** M7b-13 shared Meta app-level callback routing. Added /api/v1/whatsapp/webhook/meta, shared verify-token configuration, WABA/phone-number tenant routing, signature verification against candidate tenant app secrets, WABA template-status fan-out and V59 unique WABA/phone mapping. Fresh CI is pending; do not describe this milestone as verified yet.
+- **Latest verified WhatsApp checkpoint:** M7b-13 shared Meta app-level callback routing and V59 unique WABA/phone ownership. Push/PR CI #1373/#1378 passed; API suite reached 436 tests with zero failures/errors/skips.
+- **Latest UI hardening:** M7b-14 tenant-safe settings/template/message state. Push/PR CI #1396/#1397 passed; frontend unit suite 38/38 and TypeScript/Vite builds passed. Settings cannot save before the tenant settings read completes; WhatsApp message/template requests are tenant-fenced.
 - **Recent vertical slices:** Authentication/Phase 1; Students; Attendance; Finance; Timetable; Faculty; Homework; Exams/Results; Admissions; Communication/Notifications/Video; Support; Portal; Reports; Institute Settings; Automation; WhatsApp templates, dispatch, consent, recipient ownership and webhooks.
 - **Homework/Results event integration:** homework.assignment.assigned, homework.assignment.due_soon and results.published use the existing transactional outbox and Automation Engine. Per-student cooldown and mock-queue integration are verified. Homework due-soon scheduling and assignment-aware final-send checks remain behind default-false gates.
 - **WhatsApp final-send boundary:** tenant lifecycle, settings, approved template, consent, invoice/payment state, queue claim, current student/guardian ownership, homework assignment/batch/enrollment/submission state and provider status are revalidated under bounded locks.
 - **Webhook coverage:** V56 delivery status and tenant-specific HMAC verification; V57 inbound STOP/UNSUBSCRIBE with consent/dispatch serialization; V58 monotonic template-status callbacks. M7b-13 adds the shared app-level router without removing the tenant-specific endpoint.
 - **Operational safety:** WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue guard remains fail-closed; homework reminder/dispatch gates remain false by default. V56–V59 have not been applied to production.
 - **Repository integrity:** changes remain on the dedicated audit branch and draft PR #10. Base branch is unchanged; no merge, production migration, data deletion or secret modification occurred. Remote GitHub operations did not touch the user's local checkout or uncommitted local work.
-- **Next:** finish M7b-13 CI, then complete the tenant/settings lifecycle and deployment-readiness audit. Keep production sending disabled until Meta app/WABA setup, approved templates, consent and operational controls are verified.
+- **Next:** M7b-15 browser-level tenant/role matrix for settings, templates and message history when an authenticated browser test harness is available; then implement only those Meta category/quality/account webhook fields whose payload contracts are verified. Keep production sending disabled until Meta app/WABA setup, approved templates, consent and operational controls are verified.
 
 Historical entries below remain chronological; this snapshot and the latest dated milestone sections are authoritative where earlier status notes differ.
 
@@ -2532,3 +2532,27 @@ Complete M7b-13 CI and test the shared callback with the configured reverse-prox
 ### Next milestone
 
 M7b-14: finish the browser-level tenant-switch/role matrix for WhatsApp settings and template management, then implement category/quality/account webhook fields only after verifying their exact Graph API payload contracts. Keep production dispatch disabled until a controlled Meta setup and compliance review are complete.
+
+
+## M7b-14 — tenant-safe settings and WhatsApp UI request lifecycle
+
+**Status: verified in push CI #1396 (run 46875183014) and PR CI #1397 (run 46875204012).**
+
+- SettingsPage now remounts its tenant-owned state when the active tenant changes. Pending requests are invalidated by the existing tenant request fence.
+- Institute settings are no longer editable or saveable until the current tenant's GET /settings request succeeds. A load failure leaves the form unavailable and exposes Retry; save is disabled during load and while another save is in flight. This prevents an early empty-object PUT from overwriting existing tenant preferences before the initial read completes.
+- A tested settingsCanSave helper centralizes the tenant-present, loaded, not-loading and not-saving preconditions.
+- WhatsAppTemplatesPanel now hides prior-tenant template rows during the render/effect gap and continues to fence async load/sync/register/mapping responses by tenant and request sequence.
+- WhatsAppMessagesPanel now uses the shared tenant request fence plus separate load and mutation sequence counters. Tenant changes/unmounts clear rows, errors, messages and busy state; stale list and cancellation responses cannot update a different tenant's view.
+- tenantRequestFence.test.js is now included in the web test:unit script. The suite reports **38 tests passed, 0 failed**; TypeScript project build and Vite production build passed.
+- settingsPreferences.test.js now covers settingsCanSave for missing tenant, not-yet-loaded, loading, saving and ready states. Existing tenantRequestFence tests cover tenant switch, cleanup and logout invalidation.
+- Backend settings lifecycle is covered by M7b-13: save locks tenant before settings and rejects after concurrent suspension; PostgreSQL test verifies the actual lock wait.
+- Push CI #1396 and PR CI #1397 passed static checks, API Maven/PostgreSQL and frontend unit/build. API suite: **436 tests, 0 failures/errors/skips; BUILD SUCCESS**.
+
+### Limitations
+
+- The web package currently has Node unit tests and TypeScript/Vite builds but no browser automation dependency or authenticated browser E2E harness. Tenant-switch rendering and role controls are therefore covered by request-fence/helper tests and build checks, not a real browser session.
+- No production database migration, live Meta callback, credential, template approval or message delivery is claimed. WhatsApp worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
+
+### Next milestone
+
+M7b-15: complete a browser-level role/tenant matrix for settings, template manager and message history when a browser test harness is available; then implement Meta category/quality/account webhook lifecycle fields only after confirming their exact supported Graph API payload contracts.
