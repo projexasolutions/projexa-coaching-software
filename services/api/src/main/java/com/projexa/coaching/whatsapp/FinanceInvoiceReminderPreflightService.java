@@ -1,5 +1,6 @@
 package com.projexa.coaching.whatsapp;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +32,7 @@ public class FinanceInvoiceReminderPreflightService {
     private final JdbcTemplate db;
     private final Clock clock;
 
+    @Autowired
     public FinanceInvoiceReminderPreflightService(JdbcTemplate db) {
         this(db, Clock.systemUTC());
     }

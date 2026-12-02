@@ -2858,3 +2858,10 @@ Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/
 ### M7b-19 CI hardening — RabbitMQ test credentials
 
 The disposable backend-browser service now provisions a dedicated non-guest RabbitMQ account and configures the API with that account. This avoids RabbitMQ's loopback-only restriction on the built-in guest user when the API connects through the GitHub Actions service port mapping. The username/password are fixed test-only service credentials scoped to the disposable job container; no production or repository secret is used.
+
+
+### M7b-19 full-application startup finding and correction
+
+The first full backend-browser startup exposed a real Spring bean-wiring defect that the focused service tests had not exercised. FinanceInvoiceReminderPreflightService had both a public JdbcTemplate constructor and a package-private JdbcTemplate/Clock test constructor, but neither was annotated for injection. Spring therefore attempted default-constructor instantiation and failed before the API could start.
+
+**Correction in progress:** explicitly annotate the production JdbcTemplate constructor with @Autowired while retaining the fixed-Clock constructor for deterministic unit tests. Added FinanceInvoiceReminderPreflightServiceSpringWiringTest using AnnotationConfigApplicationContext to reproduce the exact bean-instantiation path. The full backend-browser workflow remains the integration verification gate.

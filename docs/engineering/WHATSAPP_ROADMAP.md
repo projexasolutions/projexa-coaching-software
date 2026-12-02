@@ -2891,3 +2891,8 @@ No production Meta delivery is claimed. Next: verify CI, then continue account/c
 ### M7b-19 CI service hardening
 
 The backend-browser job provisions a dedicated non-guest RabbitMQ user for the API connection. This avoids the default guest user's loopback-only access restriction through service-container port mapping. Credentials are test-only and confined to the disposable CI service.
+
+
+### M7b-19 startup blocker discovered
+
+The first real Spring Boot startup exposed a constructor-selection defect in FinanceInvoiceReminderPreflightService: the production JdbcTemplate constructor and the package-private fixed-Clock test constructor were both present without an @Autowired selection. Spring attempted to instantiate a nonexistent default constructor and stopped application startup. A targeted Spring context wiring regression test and explicit production-constructor annotation have been committed. Do not mark M7b-19 verified until the API starts and the authenticated browser suite passes.
