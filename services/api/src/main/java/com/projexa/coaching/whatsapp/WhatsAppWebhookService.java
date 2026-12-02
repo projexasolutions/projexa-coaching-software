@@ -187,6 +187,17 @@ public class WhatsAppWebhookService {
         } catch (Exception invalidJson) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook JSON is invalid.");
         }
+        return processParsed(tenantId, setting, root);
+    }
+
+    ProcessingSummary processVerifiedTenantPayload(UUID tenantId, Map<String,Object> setting, JsonNode root) {
+        if (tenantId == null || setting == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Verified webhook tenant context is required.");
+        }
+        return processParsed(tenantId, setting, root);
+    }
+
+    private ProcessingSummary processParsed(UUID tenantId, Map<String,Object> setting, JsonNode root) {
         if (root == null || !"whatsapp_business_account".equals(root.path("object").asText())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported webhook object.");
         }
