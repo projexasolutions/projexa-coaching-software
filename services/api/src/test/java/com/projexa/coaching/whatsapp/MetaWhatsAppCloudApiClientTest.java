@@ -41,14 +41,14 @@ class MetaWhatsAppCloudApiClientTest {
  }
  @Test void emptyTemplateComponentsFailSyncClosed()throws Exception{
   HttpClient http=mock(HttpClient.class);HttpResponse response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(200);
-  when(response.body()).thenReturn("{\\"data\\":[{\\"id\\":\\"meta_1\\",\\"name\\":\\"missing_body\\",\\"language\\":\\"en\\",\\"category\\":\\"UTILITY\\",\\"status\\":\\"APPROVED\\",\\"components\\":[]}]}");
+  when(response.body()).thenReturn("{\"data\":[{\"id\":\"meta_1\",\"name\":\"missing_body\",\"language\":\"en\",\"category\":\"UTILITY\",\"status\":\"APPROVED\",\"components\":[]}]}");
   doReturn(response).when(http).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));
   var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");
   assertFalse(client.listTemplates("987654321","token","v23.0").successful());
  }
  @Test void missingComponentsFieldFailsSyncClosed()throws Exception{
   HttpClient http=mock(HttpClient.class);HttpResponse response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(200);
-  when(response.body()).thenReturn("{\\"data\\":[{\\"id\\":\\"meta_2\\",\\"name\\":\\"missing_components\\",\\"language\\":\\"en\\",\\"category\\":\\"UTILITY\\",\\"status\\":\\"APPROVED\\"}]}");
+  when(response.body()).thenReturn("{\"data\":[{\"id\":\"meta_2\",\"name\":\"missing_components\",\"language\":\"en\",\"category\":\"UTILITY\",\"status\":\"APPROVED\"}]}");
   doReturn(response).when(http).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));
   var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");
   assertFalse(client.listTemplates("987654321","token","v23.0").successful());
