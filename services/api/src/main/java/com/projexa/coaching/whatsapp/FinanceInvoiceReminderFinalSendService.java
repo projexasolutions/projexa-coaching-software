@@ -13,12 +13,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Serializes a finance reminder's final provider request with invoice payment updates.
+ * Shared final-send transaction boundary for WhatsApp messages.
  *
- * The invoice row is locked only for the bounded final preflight/provider request. The
- * caller must keep finance reminder queueing disabled until the PostgreSQL concurrency
- * tests pass. Provider outcomes that cannot be confirmed are returned as ambiguous and
- * must never be retried automatically.
+ * The bounded provider request is serialized with tenant lifecycle, tenant settings,
+ * approved template metadata, recipient consent, optional invoice payment state and
+ * the fenced queue claim. Provider outcomes that cannot be confirmed are never retried.
  */
 @Service
 public class FinanceInvoiceReminderFinalSendService {
@@ -59,40 +58,67 @@ public class FinanceInvoiceReminderFinalSendService {
 
     public static class InvoiceLockTimeoutException extends RuntimeException {
         public InvoiceLockTimeoutException() {
-            super("Finance invoice dispatch lock could not be acquired within the configured timeout.");
+            super("WhatsApp final-send state lock could not be acquired within the configured timeout.");
         }
     }
 
-    /**
-     * Holds the invoice lock across the final fresh preflight and bounded provider request.
-     * The Meta client has a 10-second request timeout; this transaction has a 12-second
-     * ceiling and a separately bounded PostgreSQL lock wait.
-     */
+    /** Finance-only compatibility entry point; finance claims must carry invoice linkage. */
     @Transactional(timeout = 12)
     public Result send(WhatsAppMessageClaimService.ClaimedMessage claim) {
-        if (claim == null || claim.tenantId() == null || claim.invoiceId() == null
-                || claim.claimToken() == null || claim.id() == null) {
+        if (claim == null || claim.invoiceId() == null) {
             return Result.denied("FINANCE_METADATA_INCOMPLETE");
+        }
+        return sendLocked(claim);
+    }
+
+    /** Shared entry point used by the production worker for every WhatsApp message type. */
+    @Transactional(timeout = 12)
+    public Result sendAny(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        return sendLocked(claim);
+    }
+
+    private Result sendLocked(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        if (claim == null || claim.tenantId() == null || claim.claimToken() == null || claim.id() == null
+                || claim.recipientHash() == null || !claim.recipientHash().matches("^[0-9a-f]{64}$")
+                || claim.templateName() == null || claim.templateLanguage() == null) {
+            return Result.denied("FINAL_SEND_METADATA_INCOMPLETE");
         }
 
         db.execute("SET LOCAL lock_timeout = '" + lockTimeoutMillis + "ms'");
 
-        if (!lockInvoice(claim)) return Result.denied("INVOICE_NOT_FOUND");
-        if (!lockClaim(claim)) return Result.claimLost();
-        if (claim.recipientHash() == null || !claim.recipientHash().matches("^[0-9a-f]{64}$")) {
-            return Result.denied("LEGACY_RECIPIENT_NOT_PROTECTED");
+        // Shared row locks allow concurrent sends but block tenant suspension, settings
+        // updates and template changes until this bounded provider request completes.
+        String tenantStatus = lockTenant(claim);
+        if (tenantStatus == null) return Result.denied("TENANT_NOT_FOUND");
+        if (!"ACTIVE".equals(tenantStatus)) return Result.denied("TENANT_INACTIVE");
+
+        Map<String,Object> settings = lockSettings(claim);
+        if (settings == null) return Result.denied("SETTINGS_NOT_CONFIGURED");
+        if (!Boolean.TRUE.equals(settings.get("enabled"))
+                || !"CONNECTED".equals(String.valueOf(settings.get("connection_status")))) {
+            return Result.denied("SETTINGS_DISABLED");
         }
+
+        String templateStatus = lockTemplate(claim);
+        if (templateStatus == null) return Result.denied("TEMPLATE_NOT_REGISTERED");
+        if (!"APPROVED".equals(templateStatus)) return Result.denied("TEMPLATE_NOT_APPROVED");
+
+        // Must use the same tenant + recipient-hash advisory lock as optIn/optOut.
         lockRecipientConsent(claim);
 
-        // This read-only method joins the current read-write transaction. Its invoice
-        // snapshot is therefore read after the FOR UPDATE lock has been acquired.
+        // Invoice linkage is optional for general WhatsApp actions. When present, payment
+        // verification and this provider side effect serialize on the invoice row.
+        if (claim.invoiceId() != null && !lockInvoice(claim)) {
+            return Result.denied("INVOICE_NOT_FOUND");
+        }
+        if (!lockClaim(claim)) return Result.claimLost();
+
+        // Every policy input is re-read after the locks are held.
         WhatsAppDispatchPreparationService.PreparationResult latest = preparation.prepare(claim);
         if (latest == null || !latest.ready()) {
             return Result.denied(latest == null ? "FINAL_PREPARATION_INVALID" : latest.reasonCode());
         }
 
-        // Reserve capacity only after the invoice and claim locks are held. A lock timeout
-        // therefore does not consume tenant rate capacity or a provider attempt.
         WhatsAppTenantRateLimitService.Reservation reservation;
         try {
             reservation = rateLimit.reserve(claim.tenantId(), claim.claimToken());
@@ -119,7 +145,7 @@ public class FinanceInvoiceReminderFinalSendService {
                     prepared.graphApiVersion(), prepared.recipient(), prepared.templateName(),
                     prepared.language(), prepared.components());
         } catch (RuntimeException providerFailure) {
-            // A provider exception may happen after acceptance. Never turn it into a retry.
+            // The provider may have accepted before an exception surfaced. Never retry blindly.
             sendResult = MetaWhatsAppCloudApi.SendResult.failure(
                     "Provider outcome is ambiguous.", false, true, null);
         }
@@ -128,6 +154,43 @@ public class FinanceInvoiceReminderFinalSendService {
                     "Provider outcome is ambiguous.", false, true, null);
         }
         return Result.provider(sendResult);
+    }
+
+    private String lockTenant(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        try {
+            List<Map<String,Object>> rows = db.queryForList(
+                    "select status from tenants where id=? for share", claim.tenantId());
+            return rows.isEmpty() ? null : String.valueOf(rows.get(0).get("status"));
+        } catch (DataAccessException failure) {
+            if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
+    }
+
+    private Map<String,Object> lockSettings(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        try {
+            List<Map<String,Object>> rows = db.queryForList("""
+                select enabled,connection_status from tenant_whatsapp_settings
+                where tenant_id=? for share
+                """, claim.tenantId());
+            return rows.isEmpty() ? null : rows.get(0);
+        } catch (DataAccessException failure) {
+            if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
+    }
+
+    private String lockTemplate(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        try {
+            List<Map<String,Object>> rows = db.queryForList("""
+                select provider_status from whatsapp_templates
+                where tenant_id=? and template_name=? and template_language=? for share
+                """, claim.tenantId(), claim.templateName(), claim.templateLanguage());
+            return rows.isEmpty() ? null : String.valueOf(rows.get(0).get("provider_status"));
+        } catch (DataAccessException failure) {
+            if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
     }
 
     private void lockRecipientConsent(WhatsAppMessageClaimService.ClaimedMessage claim) {
@@ -157,7 +220,10 @@ public class FinanceInvoiceReminderFinalSendService {
             List<Map<String, Object>> rows = db.queryForList("""
                 select id from whatsapp_messages
                 where id=? and tenant_id=? and status='PROCESSING' and claim_token=?
-                  and invoice_id=? and reminder_kind=? and reminder_date=? and days_overdue=?
+                  and invoice_id is not distinct from ?
+                  and reminder_kind is not distinct from ?
+                  and reminder_date is not distinct from ?
+                  and days_overdue is not distinct from ?
                 for update
                 """, claim.id(), claim.tenantId(), claim.claimToken(), claim.invoiceId(),
                 claim.reminderKind(), claim.reminderDate(), claim.daysOverdue());
