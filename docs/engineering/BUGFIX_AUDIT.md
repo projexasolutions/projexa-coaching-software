@@ -1921,3 +1921,7 @@ Remaining:
 - PortalController broad exception masking, student/enrollment eligibility locking, PortalPage request fencing and retry behavior have been implemented. Backend production commits `234d01462a77f61cd51398721c55545ee02768d6` and `a367b422166374b61af55cb96b19a69408ca7fae`; backend tests `b6c2f5b898bee9bc119f6ea9fce7769027bb69a6`, `f22f98e1a622a873331f820d55c7dd7653eeab7c` and PostgreSQL concurrency test `4e54f0f72120b7a54691a582809ad8af8fed9e14`; frontend helper/type/test/script/page commits `ae65e40863808e35ea2af7f420570e1ac3aa31d7`, `2dfa158103c85b70ae19a7f1a06dfa64c3f6d3ca`, `f23c910b18556557fef5bb1f3329dc08b9933f4f`, `197fcf5e751c63e82698eaa206c7fe913624e24f`, `23c98e453202c550dcb2f5ab0fdb7bb7f1893aac`.
 - CI #1098 is still in progress at this report revision: static checks passed; frontend unit tests passed and production build was running; API Maven/PostgreSQL tests were running. No Portal pass is claimed yet.
 - No migration, production data, secret or base branch was changed. The PostgreSQL concurrency test uses isolated synthetic fixtures in the CI database and cleans only those test fixtures.
+### Portal verification — CI #1098 (2026-12-02)
+
+- CI #1098 passed all three jobs: static source/migration checks; API Maven tests against PostgreSQL (including the new `PortalHomeworkSubmissionConcurrencyPostgresTest`); frontend unit tests and production build (including the portal request-fence tests).
+- The Portal milestone is verified at the code/test/CI level. No browser-level session or production database test was performed.
