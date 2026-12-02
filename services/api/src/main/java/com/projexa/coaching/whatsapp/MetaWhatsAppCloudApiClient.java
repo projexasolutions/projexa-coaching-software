@@ -27,11 +27,20 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
         this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(), new ObjectMapper(), base);
     }
     MetaWhatsAppCloudApiClient(HttpClient http, ObjectMapper mapper, String base) {
+        if(base==null||base.isBlank())throw new IllegalArgumentException("Meta Graph API base URL is required.");
         URI parsed=URI.create(base);
-        if(!"https".equalsIgnoreCase(parsed.getScheme())||parsed.getHost()==null||parsed.getUserInfo()!=null)throw new IllegalArgumentException("Meta Graph API base URL must be HTTPS.");
+        String path=parsed.getRawPath();
+        boolean officialHost="graph.facebook.com".equalsIgnoreCase(parsed.getHost());
+        boolean standardPort=parsed.getPort()==-1||parsed.getPort()==443;
+        boolean cleanPath=path==null||path.isEmpty()||"/".equals(path);
+        if(!"https".equalsIgnoreCase(parsed.getScheme())||!officialHost||parsed.getUserInfo()!=null
+                ||!standardPort||!cleanPath||parsed.getRawQuery()!=null||parsed.getRawFragment()!=null)
+            throw new IllegalArgumentException("Meta Graph API base URL must use the official HTTPS Graph API host.");
         this.http=http;this.mapper=mapper;this.graphBaseUrl=base;
     }
     @Override public ConnectionResult testConnection(String phoneId,String token,String version) {
+        if(phoneId==null||!phoneId.matches("[0-9]{5,32}")||token==null||token.isBlank()||!validVersion(version))
+            return ConnectionResult.failure("Meta connection settings are invalid.");
         try {
             URI uri=URI.create(graphBaseUrl.replaceAll("/+$","")+"/"+version+"/"+phoneId+"?fields=id,display_phone_number,verified_name");
             JsonNode body=request(uri,token);
@@ -112,7 +121,8 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
     }
 
     @Override public TemplateSyncResult listTemplates(String wabaId,String token,String version) {
-        if(wabaId==null||!wabaId.matches("[0-9]{5,32}"))return TemplateSyncResult.failure("WhatsApp Business Account ID is invalid.");
+        if(wabaId==null||!wabaId.matches("[0-9]{5,32}")||token==null||token.isBlank()||!validVersion(version))
+            return TemplateSyncResult.failure("WhatsApp Business Account or Graph API settings are invalid.");
         List<ProviderTemplate> templates=new ArrayList<>();String cursor=null;
         try {
             for(int page=0;page<MAX_PAGES;page++){
@@ -224,6 +234,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
             if(slots.size()>20)throw new IllegalArgumentException("Meta template has too many variable slots.");
         }
     }
+    private boolean validVersion(String version){return version!=null&&version.matches("v[0-9]{1,3}\\.[0-9]{1,2}");}
     private JsonNode request(URI uri,String token)throws Exception{
         HttpRequest request=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).header("Accept","application/json").GET().build();
         HttpResponse<String> response=http.send(request,HttpResponse.BodyHandlers.ofString());if(response.statusCode()<200||response.statusCode()>=300)return null;return mapper.readTree(response.body());
