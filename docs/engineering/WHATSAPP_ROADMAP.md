@@ -866,3 +866,25 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - The current automation queue helper only extracts invoice metadata when `reminderKind` is present. Payment-confirmation events do not carry DUE/OVERDUE reminder metadata, so their queued WhatsApp messages do not enter the new invoice-locked final-send path.
 - **Status: Not implemented/verified.** A separate payment-confirmation linkage/preflight contract is needed; it must re-read the current invoice and payment/receipt state and define whether the message describes the just-confirmed payment versus the latest outstanding balance. Do not reuse DUE/OVERDUE reminder offsets for payment confirmations.
 - This does not affect the M7b-5 due/overdue reminder boundary. Payment-confirmation automation remains source-event-ready only, not end-to-end verified.
+
+
+## M7b-6a — consent serialization for finance reminders (2026-12-02)
+
+**Status: Verified in CI #945/#946; finance queue guard remains closed.**
+
+- Consent opt-in and opt-out now take a tenant/recipient-hash PostgreSQL transaction advisory lock.
+- Invoice-linked finance final-send takes the same lock after the invoice and claim-row locks and before its final consent/policy read and provider request.
+- This defines a clear ordering for finance reminders: a committed opt-out is observed and suppresses the send; an in-flight bounded finance send that acquired the lock first completes before the opt-out can commit.
+- PostgreSQL tests cover opt-out-first suppression and opt-out waiting for an in-flight provider request.
+- Commits: `44e7ffd`, `f52c10f`, `3c63fdf`, `eec4e50`.
+- CI #941/#942 passed the lock changes; CI #945/#946 passed the complete API/PostgreSQL, static and frontend checks with the new tests. CI #943/#944 caught a missing `java.util.Map` test import; it was corrected and the fresh runs passed.
+- **Scope limitation:** only invoice-linked finance reminder sends use this shared consent lock. Non-finance WhatsApp actions still use the older worker path; global opt-out serialization is not complete.
+- Tenant suspension, settings disable, template state and student/guardian contact-linkage races remain.
+
+### Next milestone M7b-6b — shared final-send boundary for all message types
+
+1. Route non-finance WhatsApp claims through a final-send service that locks the queue claim and recipient consent before provider send.
+2. Preserve finance invoice locking for invoice-linked reminders.
+3. Add PostgreSQL opt-out-first and dispatch-first tests for non-finance actions.
+4. Then add tenant/settings/template row-lock or advisory-lock coordination with deterministic lock ordering.
+5. Keep worker default-disabled and finance queue guard closed until the remaining races and operational limits are verified.
