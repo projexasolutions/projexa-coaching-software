@@ -195,4 +195,33 @@ class WhatsAppWebhookPostgresTest {
             f.db().update("delete from tenants where id=?", tenant);
         }
     }
+    @Test void failedDeliveryIsTerminalAndPhoneNumberMustMatchTenant() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        try {
+            settings(f.db(), tenant);
+            UUID id = message(f.db(), tenant, "wamid.webhook.failed", "+919876543210");
+            long failedAt = Instant.now().minusSeconds(10).getEpochSecond();
+            var failed = process(f, tenant, payload("987654321","123456789","wamid.webhook.failed",
+                "failed",failedAt,"919876543210"));
+            assertEquals(1, failed.applied());
+
+            var lateDelivered = process(f, tenant, payload("987654321","123456789","wamid.webhook.failed",
+                "delivered",failedAt+1,"919876543210"));
+            assertEquals(1, lateDelivered.ignored());
+            assertEquals("FAILED", f.db().queryForObject(
+                "select provider_delivery_status from whatsapp_messages where id=?", String.class, id));
+
+            byte[] wrongPhone = payload("987654321","111111111","wamid.webhook.other",
+                "sent",failedAt+2,"919876543210");
+            ResponseStatusException mismatch = assertThrows(ResponseStatusException.class,
+                () -> process(f, tenant, wrongPhone));
+            assertEquals(HttpStatus.FORBIDDEN, mismatch.getStatusCode());
+            assertEquals(2, f.db().queryForObject(
+                "select count(*) from whatsapp_webhook_events where tenant_id=?", Integer.class, tenant));
+        } finally {
+            f.db().update("delete from tenants where id=?", tenant);
+        }
+    }
+
 }
