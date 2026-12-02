@@ -1321,7 +1321,7 @@ This callback path is per tenant because the current settings model stores app s
 ### Not yet implemented / blocked
 
 - Inbound message handling and STOP/UNSUBSCRIBE consent revocation are not implemented. The current endpoint acknowledges inbound-message payloads without storing or processing them. Production sending must remain disabled until inbound opt-out is implemented and tested.
-- Template status-update webhook fields are not processed yet.
+- Template status-update webhook processing is implemented and verified in M7b-12; live Meta subscription and callback routing remain external setup blockers.
 - No automatic webhook-event retention/purge job is present. No destructive purge migration was added.
 - V56 is verified on fresh CI PostgreSQL only; it has not been applied to production.
 - No live Meta webhook registration, app approval, credentials, approved live template or delivery is claimed.
@@ -2667,6 +2667,21 @@ Implement inbound STOP/UNSUBSCRIBE consent revocation first, with no raw message
 
 **Remaining limitations:** non-text inbound messages and conversations are not processed; template-status webhooks are pending; tenant-specific callback configuration is required; no automatic webhook-event retention/purge job exists. V57 remains fresh-CI-only and has not been applied to production. Worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
 
-### Next: M7b-12 — provider template-status webhook
+## M7b-12 — Meta template-status webhook
 
-Implement tenant/WABA-safe template status callbacks, dedupe and monotonic timestamp transitions. Ensure stale callbacks cannot reactivate templates that were later paused/rejected. Add PostgreSQL concurrency tests using the final-send template lock order. Keep production dispatch disabled pending rollout and compliance review.
+**Status: Verified in push CI #1326 (run 46867392617) and PR CI #1327 (run 46867407053).**
+
+- V58 persists normalized, tenant-scoped provider status callback metadata, event-key and provider-template/timestamp deduplication, processing state and provider timestamp watermarks. No raw callback or rejection prose is stored.
+- The existing signed tenant webhook handles the WABA-level `message_template_status_update` field after HMAC verification and WABA match.
+- Exact duplicates are idempotent; conflicting reuse of the same provider template/timestamp returns 409.
+- Tenant -> settings -> template lock order matches final dispatch. Older provider timestamps cannot overwrite a later pause/rejection. Unknown events fail closed to PAUSED; only APPROVED/REINSTATED can map to APPROVED.
+- Meta Graph API template sync requests and persists `last_updated_time`; stale sync snapshots do not overwrite newer webhook status.
+- UI shows provider event timestamp separately from local sync time.
+- Regression coverage includes approval, duplicate, stale approval after rejection, newer reinstatement, unknown status, same-timestamp conflict, wrong-tenant template lookup and PostgreSQL lock contention behind the final-send template read lock. Meta timestamp parsing and sync persistence are tested.
+- Full API suite: 426 tests, 0 failures/errors/skips; Maven BUILD SUCCESS. Push CI #1326 and PR CI #1327 passed static, API and frontend jobs.
+
+**Limitations:** no live Meta subscription, WABA callback registration or delivery verified. Current callback is tenant-specific and requires that tenant's own Meta app default callback to target `/api/v1/whatsapp/webhook/{tenantId}`. A single shared Meta app callback needs a WABA-to-tenant dispatcher and shared app-secret handling, not implemented here. Category/quality update webhooks are pending. V58 is fresh-CI-only, not applied to production. Worker remains default-disabled; finance DUE/OVERDUE queue remains fail-closed.
+
+### Next milestone — M7b-13
+
+Verify the app-level callback/subscription topology, implement template category lifecycle updates where supported, and complete tenant/setup deployment-readiness checks. Do not enable sending until Meta app approval, WABA subscription, approved templates, consent and production operational controls are verified.
