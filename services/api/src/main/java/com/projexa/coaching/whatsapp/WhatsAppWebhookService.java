@@ -42,6 +42,12 @@ public class WhatsAppWebhookService {
         where s.tenant_id=? and t.status='ACTIVE'
         for share of t,s
         """;
+    private static final String SETTINGS_LOOKUP_SQL = """
+        select s.business_account_id,s.phone_number_id,s.app_secret_ciphertext
+        from tenant_whatsapp_settings s
+        join tenants t on t.id=s.tenant_id
+        where s.tenant_id=? and t.status='ACTIVE'
+        """;
     private static final String INSERT_EVENT_SQL = """
         insert into whatsapp_webhook_events(
             id,tenant_id,event_key,event_type,provider_message_id,provider_status,
@@ -166,7 +172,7 @@ public class WhatsAppWebhookService {
         if (rawBody.length > MAX_BODY_BYTES) {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Webhook body exceeds the supported limit.");
         }
-        List<Map<String,Object>> settings = db.queryForList(SETTINGS_SQL, tenantId);
+        List<Map<String,Object>> settings = db.queryForList(SETTINGS_LOOKUP_SQL, tenantId);
         if (settings.size() != 1) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Webhook tenant configuration was not found.");
         }
@@ -180,6 +186,25 @@ public class WhatsAppWebhookService {
         if (!WhatsAppWebhookSignatureVerifier.isValid(rawBody, signatureHeader, appSecret)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
         }
+
+        // Acquire lifecycle locks only after the original callback signature is valid.
+        List<Map<String,Object>> lockedSettings = db.queryForList(SETTINGS_SQL, tenantId);
+        if (lockedSettings.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
+        }
+        Map<String,Object> lockedSetting = lockedSettings.get(0);
+        String lockedSecret;
+        try {
+            lockedSecret = cipher.decrypt(tenantId, value(lockedSetting, "app_secret_ciphertext"));
+        } catch (RuntimeException changedCredential) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
+        }
+        if (!constantEquals(appSecret, lockedSecret)
+                || !java.util.Objects.equals(value(setting, "business_account_id"), value(lockedSetting, "business_account_id"))
+                || !java.util.Objects.equals(value(setting, "phone_number_id"), value(lockedSetting, "phone_number_id"))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
+        }
+        setting = lockedSetting;
 
         JsonNode root;
         try {
