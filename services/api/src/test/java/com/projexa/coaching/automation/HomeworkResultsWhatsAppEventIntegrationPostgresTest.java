@@ -133,7 +133,7 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
     }
 
     @Test
-    void homeworkAndResultsOutboxEventsReachExistingAutomationAndMockQueue() throws Exception {
+    void homeworkAssignedDueSoonAndResultsOutboxEventsReachExistingAutomationAndMockQueue() throws Exception {
         Database d=database();JdbcTemplate db=d.jdbc();Fixture f=fixture(db);
         TenantContextHolder.set(f.tenant());
         WhatsAppMessageQueueService queue=mock(WhatsAppMessageQueueService.class);
@@ -150,7 +150,7 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
             UUID assignment=db.queryForObject("select id from assignments where tenant_id=? and title=?",
                 UUID.class,f.tenant(),"Integration homework");
             createRule(db,f.tenant(),"homework.assignment.due_soon",
-              "{\\"recipientMode\\":\\"PRIMARY_GUARDIAN_PHONE\\",\\"studentIdPath\\":\\"studentId\\",\\"templateName\\":\\"homework_due_soon\\",\\"language\\":\\"en\\",\\"parameters\\":{\\"student_name\\":\\"student.name\\",\\"due_at\\":\\"dueAt\\"}}");
+              "{\"recipientMode\":\"PRIMARY_GUARDIAN_PHONE\",\"studentIdPath\":\"studentId\",\"templateName\":\"homework_due_soon\",\"language\":\"en\",\"parameters\":{\"student_name\":\"student.name\",\"due_at\":\"dueAt\"}}");
             assertTrue(reminderService(d,publisher).publishReminder(
               new HomeworkReminderEventService.ReminderRequest(f.tenant(),assignment,f.batch(),f.student(),
                 dueAt,1440,LocalDateTime.now())));
