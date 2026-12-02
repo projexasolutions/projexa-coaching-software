@@ -1,16 +1,19 @@
 package com.projexa.coaching.whatsapp;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/whatsapp/webhook")
 public class WhatsAppWebhookController {
+    private static final int MAX_BODY_BYTES = 256 * 1024;
     private final WhatsAppWebhookService service;
 
     public WhatsAppWebhookController(WhatsAppWebhookService service) {
@@ -33,7 +36,14 @@ public class WhatsAppWebhookController {
     public ResponseEntity<WhatsAppWebhookService.ProcessingSummary> receive(
             @PathVariable UUID tenantId,
             @RequestHeader(name = "X-Hub-Signature-256", required = false) String signature,
-            @RequestBody(required = false) byte[] rawBody) {
+            HttpServletRequest request) throws IOException {
+        if (request.getContentLengthLong() > MAX_BODY_BYTES) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).build();
+        }
+        byte[] rawBody = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
+        if (rawBody.length > MAX_BODY_BYTES) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).build();
+        }
         WhatsAppWebhookService.ProcessingSummary result = service.process(tenantId, signature, rawBody);
         if (result.pending() > 0) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
