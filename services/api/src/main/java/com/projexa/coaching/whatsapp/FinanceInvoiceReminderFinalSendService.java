@@ -34,14 +34,6 @@ public class FinanceInvoiceReminderFinalSendService {
             WhatsAppTenantRateLimitService rateLimit,
             MetaWhatsAppCloudApi provider,
             @Value("${app.whatsapp.dispatch.finance-lock-timeout-ms:2000}") int lockTimeoutMillis) {
-        this(db, preparation, rateLimit, provider, lockTimeoutMillis);
-    }
-
-    FinanceInvoiceReminderFinalSendService(JdbcTemplate db,
-            WhatsAppDispatchPreparationService preparation,
-            WhatsAppTenantRateLimitService rateLimit,
-            MetaWhatsAppCloudApi provider,
-            int lockTimeoutMillis) {
         if (lockTimeoutMillis < 50 || lockTimeoutMillis > 5000) {
             throw new IllegalArgumentException("Finance dispatch lock timeout must be between 50 and 5000 milliseconds.");
         }
