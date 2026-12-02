@@ -9,7 +9,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -23,7 +23,7 @@ public class SecurityConfig {
       .authorizeHttpRequests(a->a.requestMatchers("/actuator/health","/api/v1/auth/login","/api/v1/auth/refresh","/api/v1/auth/signup","/api/v1/auth/verify-institute","/api/v1/invitations/accept","/api/v1/auth/password-reset/request","/api/v1/auth/password-reset/confirm","/api/v1/whatsapp/webhook/**").permitAll()
       .requestMatchers(HttpMethod.OPTIONS,"/**").permitAll().anyRequest().authenticated())
        .addFilterAfter(rateLimit, CorsFilter.class)
-      .addFilterAfter(jwt, SecurityContextHolderFilter.class).build();
+      .addFilterBefore(jwt, UsernamePasswordAuthenticationFilter.class).build();
   }
   @Bean FilterRegistrationBean<JwtAuthenticationFilter> jwtAuthenticationFilterRegistration(JwtAuthenticationFilter filter) {
     FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);

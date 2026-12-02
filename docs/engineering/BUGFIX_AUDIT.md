@@ -2898,3 +2898,8 @@ The full backend-browser job remains the integration gate. No authentication fil
 ### M7b-19 CORS-safe rate-limit placement
 
 The rate limiter must run after Spring Security's CorsFilter so a 429 response to a browser preflight-approved cross-origin login request still carries the allowed-origin headers. Its final order is after CorsFilter and before UsernamePasswordAuthenticationFilter. JWT authentication remains immediately after SecurityContextHolderFilter. The real browser regression asserts that the 21st login request receives HTTP 429, not a browser CORS/network error.
+
+
+### M7b-19 final filter-chain ordering refinement
+
+The final custom-filter order now uses only standard Spring Security anchors: CorsFilter runs first, AuthRateLimitFilter runs immediately after CORS (so browser-visible 429 responses retain CORS headers), and JwtAuthenticationFilter runs before UsernamePasswordAuthenticationFilter (after CORS and SecurityContextHolder initialization). Both filters are disabled for outer servlet-container registration and execute only once inside the security chain.

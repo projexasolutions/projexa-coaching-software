@@ -2910,3 +2910,6 @@ Full application startup exposed an invalid custom-filter anchor: the rate limit
 
 
 The auth rate-limit filter is positioned after the standard CorsFilter (so 429 responses retain CORS headers) and before the username/password authentication filter. JWT authentication remains after SecurityContextHolderFilter. The backend browser test checks the 21st login attempt returns an observable 429.
+
+
+Final auth filter order uses standard anchors only: CorsFilter, then AuthRateLimitFilter, then JwtAuthenticationFilter before UsernamePasswordAuthenticationFilter. This preserves CORS headers on throttled responses and ensures JWT processing runs after CORS and SecurityContextHolder setup. Container-level registration remains disabled for both custom filters.
