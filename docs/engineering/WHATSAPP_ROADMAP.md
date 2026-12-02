@@ -1023,3 +1023,9 @@ Tests cover stale student phone, inactive student, changed guardian, changed gua
 - Reuse `DomainEventPublisher` and the existing outbox/Rabbit/AutomationExecutionService path. Do not create a second automation engine or emit events after commit.
 - Next: implement Homework assignment source events with bounded student fan-out and transactional rollback tests; then implement per-student `results.published` events in the Results publication transaction. Due-soon homework reminders require a separately designed durable scheduler.
 - No homework/exam WhatsApp automation is active or wired. The worker remains default-disabled and finance reminder guard remains fail-closed.
+
+### M7b-6d verification update — 2026-12-02
+
+- CI #1156 (push) and #1157 (PR) passed all three jobs for the initial guardian-link concurrency and owner-FK tests.
+- Follow-up commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` strengthens the concurrency assertion by polling PostgreSQL `pg_stat_activity` and `pg_blocking_pids` for the tagged relationship UPDATE instead of relying only on a short sleep. CI for this stronger assertion is pending.
+- Do not mark the hardened concurrency test verified until its new push and PR workflows pass.
