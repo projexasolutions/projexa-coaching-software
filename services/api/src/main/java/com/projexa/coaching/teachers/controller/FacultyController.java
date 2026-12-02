@@ -100,12 +100,13 @@ public class FacultyController {
   @Transactional
   public Map<String,Object> saveAssignments(@PathVariable UUID id,@RequestBody AssignmentRequest r){
     UUID t=TenantContextHolder.getRequired();
-    requireTeacher(t,id);
-    lockUniqueResource(t,"TEACHER_ASSIGNMENTS",id.toString());
     List<UUID> batches=r==null||r.batchIds()==null?List.of():r.batchIds();
     List<UUID> subjects=r==null||r.subjectIds()==null?List.of():r.subjectIds();
+    // Lock active batch/subject rows before the teacher row, matching timetable lock order.
     validateIds(t,batches,"batches");
     validateIds(t,subjects,"subjects");
+    requireActiveTeacherLocked(t,id);
+    lockUniqueResource(t,"TEACHER_ASSIGNMENTS",id.toString());
     db.update("delete from teacher_batch_assignments where teacher_id=?",id);
     db.update("delete from teacher_subjects where teacher_id=?",id);
     for(UUID batch:batches) db.update("insert into teacher_batch_assignments(teacher_id,batch_id) values(?,?)",id,batch);
@@ -166,11 +167,20 @@ public class FacultyController {
   private void validateIds(UUID t,List<UUID> ids,String label){
     Set<UUID> unique=new LinkedHashSet<>(ids);
     if(unique.size()!=ids.size()) throw new IllegalArgumentException("Duplicate "+label+" are not allowed");
+    String table=switch(label){case "batches" -> "batches";case "subjects" -> "subjects";default -> throw new IllegalArgumentException("Unsupported assignment resource");};
     String activePredicate=switch(label){case "batches" -> "status='ACTIVE'";case "subjects" -> "active=true";default -> throw new IllegalArgumentException("Unsupported assignment resource");};
-    for(UUID id:unique){
-      if(id==null || count("select count(*) from "+label+" where tenant_id=? and id=? and "+activePredicate,t,id)==0)
+    if(unique.contains(null)) throw new IllegalArgumentException("One or more "+label+" are invalid or inactive for this institute");
+    List<UUID> ordered=new ArrayList<>(unique);
+    ordered.sort(Comparator.comparing(UUID::toString));
+    for(UUID id:ordered){
+      if(db.queryForList("select id from "+table+" where tenant_id=? and id=? and "+activePredicate+" for share",UUID.class,t,id).isEmpty())
         throw new IllegalArgumentException("One or more "+label+" are invalid or inactive for this institute");
     }
+  }
+
+  private void requireActiveTeacherLocked(UUID tenant,UUID id){
+    if(id==null||db.queryForList("select id from teachers where id=? and tenant_id=? and status='ACTIVE' for update",UUID.class,id,tenant).isEmpty())
+      throw new IllegalArgumentException("Only an active teacher can receive assignments");
   }
 
   private void validateTeacher(TeacherRequest r){
