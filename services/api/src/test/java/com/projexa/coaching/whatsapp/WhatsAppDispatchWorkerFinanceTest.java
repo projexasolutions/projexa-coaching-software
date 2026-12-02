@@ -81,7 +81,7 @@ class WhatsAppDispatchWorkerFinanceTest {
 
     @Test void paidInvoiceDenialCancelsRatherThanFailsFinanceReminder() {
         claimed();
-        when(finalSend.send(claim)).thenReturn(FinanceInvoiceReminderFinalSendService.Result.denied(
+        when(finalSend.sendAny(claim)).thenReturn(FinanceInvoiceReminderFinalSendService.Result.denied(
             "INVOICE_NOT_REMINDER_ELIGIBLE"));
         when(claims.transition(messageId,token,"CANCELLED",null,null,
             "INVOICE_NOT_REMINDER_ELIGIBLE")).thenReturn(true);
