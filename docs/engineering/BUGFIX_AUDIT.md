@@ -2070,3 +2070,10 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 
 - Push CI #1156 and PR CI #1157 both passed static checks, API Maven/PostgreSQL tests and frontend unit/build for the guardian-link concurrency and cross-tenant owner-FK regression tests.
 - Follow-up test-hardening commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` replaces the timing-only wait assertion with a `pg_stat_activity` / `pg_blocking_pids` check, proving the guardian relationship UPDATE is actually blocked by a PostgreSQL lock. Its fresh CI run is pending; the final hardened test is not yet marked verified.
+
+### M7b-6d verification update — 2026-12-02
+
+- Hardened test commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` passed push CI #1163: static checks, API Maven/PostgreSQL tests and frontend unit/build all succeeded.
+- The hardened test now confirms the tagged guardian relationship UPDATE is actually waiting on a PostgreSQL lock via `pg_stat_activity` and `pg_blocking_pids`, rather than inferring a wait from elapsed time.
+- PR CI #1164 is still in progress at this audit checkpoint; the API job has not yet completed. Do not claim the final PR workflow has passed until it finishes.
+- Documentation verification workflows #1165–#1169 passed. The audit branch remains ahead of the unchanged base by 644 commits and the draft PR remains open/unmerged.
