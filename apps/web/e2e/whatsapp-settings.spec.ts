@@ -345,7 +345,7 @@ test('users without institute setup read permissions cannot open or navigate to 
   await seedSession(page, 'tenant-a', [], ['TEACHER']);
   await page.goto('/owner/setup');
 
-  await expect(page).toHaveURL(/\\/owner$/);
+  await expect(page).toHaveURL(/\/owner$/);
   await expect(page.getByRole('link', { name: 'Setup Center' })).toHaveCount(0);
   expect(requests.some((request) => request.path === '/institute-setup')).toBe(false);
 });
@@ -370,12 +370,12 @@ test('setup profile is reloaded for the next tenant after sign-out and sign-in',
 
   await page.getByRole('button', { name: 'Open account menu' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  await expect(page).toHaveURL(/\\/login$/);
+  await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel('Institute slug').fill('tenant-b');
   await page.getByLabel('Email').fill('owner@tenant-b.test');
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\\/owner$/);
+  await expect(page).toHaveURL(/\/owner$/);
   await page.goto('/owner/setup');
 
   await expect(page.getByLabel('Institute name')).toHaveValue('Institute tenant-b');
