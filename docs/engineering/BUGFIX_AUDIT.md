@@ -2645,15 +2645,21 @@ Finish Platform Institute Setup UI request sequencing/error retry; then build a 
 - **Migration:** no migration added or applied. Existing V19 schema remains unchanged.
 - **Limitations:** Playwright tests use mocked HTTP responses and a seeded PLATFORM_ADMIN session. They verify browser rendering and request behavior, not a live Spring Security session or real CI tenant database. The backend-authenticated browser fixture remains outstanding.
 - **WhatsApp impact:** no provider, dispatch, consent, webhook or automation behavior changed. Worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
-- **Verification:** awaiting CI for this commit; results will be recorded only after the push and PR workflows complete.
+- **Verification:** push CI #1447 (run 46890883628) and PR CI #1448 (run 46890895054) both passed static, API/PostgreSQL and web jobs. API suite: 444 tests, 0 failures, 0 errors, 0 skipped; frontend unit suite: 38/38; Chromium Playwright suite: 21/21; TypeScript and Vite production build passed.
 
-### M7b-17 next steps
+### M7b-18 next steps
 
-1. Add a backend-authenticated browser fixture using isolated PostgreSQL tenants and actual platform-admin test users.
-2. Verify platform.institutes.read versus platform.institutes.manage against Spring Security at the HTTP boundary.
-3. Revisit Meta category/quality/account webhook payload contracts after the platform setup permission boundary is verified.
+1. Enforce READY_FOR_REVIEW as a server-side prerequisite for GO_LIVE in both tenant and platform setup progress endpoints, with row locking and idempotent already-live handling.
+2. Add controller regression tests and a platform browser test for the state transition.
+3. Build a backend-authenticated browser fixture using isolated PostgreSQL tenants and real platform-admin test users; verify read/manage authorization and cross-tenant isolation.
+4. Revisit Meta category/quality/account webhook payload contracts after the platform setup state machine is verified.
 ### M7b-17 verification correction
 
 - Initial push CI #1446 (run 46890294361) passed static checks and all 444 API tests but exposed two Playwright fixture/assertion issues: React StrictMode replays the initial effect (so the failure mock must cover both initial requests), and the broad accessible-name locator for Go Live also matched the Review & Go Live step-navigation button. The test now uses an exact action-name match and accounts for StrictMode replay.
 - Added explicit frontend read-permission gates to both platform institute pages. Platform administrators lacking platform.institutes.read now see an access-denied state and do not issue platform institute API requests; management controls still separately require platform.institutes.manage.
 - Added a browser regression for the no-read-permission case. Follow-up CI is required before this correction is marked verified.
+### M7b-18 finding discovered during final review
+
+- Both tenant and platform setup progress controllers check required data counts before GO_LIVE, but neither currently requires the persisted setup status to be READY_FOR_REVIEW. A caller with the relevant manage authority can skip the review state by sending GO_LIVE directly when readiness counts are satisfied.
+- The tenant-facing UI currently gates this transition, but frontend gating is not an authorization/state-machine boundary. The platform setup UI also needs to mirror the backend transition rule.
+- **Status:** finding confirmed by source review; implementation and regression tests are the next milestone. No GO_LIVE state or production tenant data was changed in this run.

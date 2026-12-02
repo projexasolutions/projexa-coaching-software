@@ -2778,7 +2778,7 @@ No WhatsApp dispatch/provider behavior changed in this milestone. The Institute 
 
 ## M7b-17 — adjacent platform institute setup hardening (2026-12-02)
 
-- **Status:** in progress pending CI.
+- **Status:** verified.
 - Removed the setup-profile insert from the platform setup GET endpoint; the read now uses a tenant-to-profile LEFT JOIN. Explicit transactional writes still create the profile when needed.
 - Platform setup UI now fences requests and saves by institute ID, clears prior-institute state during route changes, and exposes retry without showing editable empty data after a failed initial load.
 - Platform institute list now has loading/error/empty states, retry, client-side name/slug checks and mutation busy states.
@@ -2791,3 +2791,15 @@ No WhatsApp dispatch/provider behavior changed in this milestone. The Institute 
 - Added explicit platform.institutes.read gating to platform institute list/setup screens so platform-role users without read authority do not mount data requests. platform.institutes.manage remains separately required for writes.
 - The first CI run passed static and 444 API tests but exposed only Playwright test-harness issues: React StrictMode's duplicate initial GET needed two mocked failures, and the Go Live locator needed exact matching to avoid the Review & Go Live step navigation control.
 - Follow-up browser verification is pending; no WhatsApp provider or dispatch behavior changed.
+### M7b-17 verification
+
+- Push CI #1447 (run 46890883628) and PR CI #1448 (run 46890895054) both passed static, API/PostgreSQL and frontend jobs.
+- API: 444 tests, zero failures/errors/skips. Frontend unit: 38/38. Chromium Playwright: 21/21. TypeScript/Vite production build passed.
+- The first push attempt #1446 exposed two test-harness issues (StrictMode duplicate initial GET and a non-exact Go Live locator); both were corrected. The final push and PR workflows passed.
+- No WhatsApp provider, dispatch, consent or webhook code changed in M7b-17.
+## M7b-18 — Go-live state transition enforcement
+
+- **Status:** finding confirmed; implementation next.
+- Source review found that tenant and platform progress endpoints enforce readiness counts but do not require the persisted setup state to be READY_FOR_REVIEW before accepting GO_LIVE.
+- Next: lock the setup profile row, require READY_FOR_REVIEW (while allowing idempotent already-GO_LIVE retries), retain readiness checks, and add controller/browser regression coverage.
+- No WhatsApp behavior or production data changed.
