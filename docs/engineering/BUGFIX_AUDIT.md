@@ -2590,3 +2590,45 @@ M7b-15: complete a browser-level role/tenant matrix for settings, template manag
 ### Next milestone
 
 M7b-16: add a backend-backed authenticated browser fixture using isolated CI PostgreSQL tenant/user records; verify real owner/admin/denied-user API responses and cross-tenant data isolation. Then continue the exact-contract review for Meta category, quality and account webhook events. Keep production dispatch disabled.
+
+
+## M7b-16 — Institute Setup Center vertical-slice hardening
+
+**Status: Push CI #1440 (run 46881179084) passed all three jobs. PR CI #1441 (run 46881194866) had static and API jobs passed; frontend browser/build job was still running when this documentation update was prepared.**
+
+### Coverage and findings
+
+Reviewed the tenant-facing Institute Setup Center end to end: /owner/setup route/sidebar, InstituteSetupPage, /api/v1/institute-setup controller, profile/progress writes, tenant context, role authorities, V19 setup schema, readiness checks and the platform-admin setup write controller.
+
+### Corrections
+
+- Setup route and sidebar are now permission-aware. INSTITUTE_OWNER, setup.read, setup.manage, settings.manage or dashboard.read can reach the read workspace; users without those permissions are redirected and do not mount the setup API panel.
+- dashboard.read / setup.read users receive a read-only view. Editable fields are disabled and profile/progress/ready/go-live writes are disabled or hidden. setup.manage, settings.manage and INSTITUTE_OWNER retain write access.
+- Fixed the load-error dead-end: previously, a missing data object returned only a progress indicator and hid the error indefinitely. The page now exposes the error and a Retry action.
+- Added tenant request fencing and a tenant-keyed render guard. Old tenant responses cannot replace the current tenant setup profile. Multi-request write flows check the captured tenant fence before continuing after each await.
+- The next-step path now performs one progress update for the next step instead of writing the current step and then issuing a second update for the next step.
+- Ready-for-review now requires the computed readiness checks and preserves the actual completed-step list instead of marking every step complete. Go Live remains readiness/status gated.
+- Institute and platform-admin profile/progress write methods now use transactional boundaries, so profile row creation, tenant/profile updates, go-live timestamps and audit writes are not partially committed.
+- Invalid profile/progress inputs are validated before ensureProfile creates a row. Completed-step payloads must be a JSON array of unique, known setup step names; invalid current steps now return a validation error rather than an unchecked IllegalArgumentException.
+- Setup GET permission now explicitly includes setup.manage, matching the route manage role and write policy.
+
+### Regression coverage and verification
+
+- Added InstituteSetupControllerTest: invalid current step, unknown completed step, duplicate completed step and invalid profile do not create a setup row; write transaction and permission annotations are asserted.
+- Added PlatformInstituteSetupControllerTest: platform profile/progress writes remain transactional and require platform.institutes.manage.
+- Extended Chromium browser suite with read-only dashboard reader, setup manager write, no-permission route/nav, setup-load failure/retry and tenant A to tenant B setup reload cases.
+- Latest push API suite: **443 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS**.
+- Frontend unit suite: **38 tests passed**.
+- Playwright Chromium suite: **16 tests passed**.
+- TypeScript and Vite production build passed.
+- Push CI #1440 (run 46881179084) passed static, API/PostgreSQL and frontend unit/E2E/build jobs. PR CI #1441 (run 46881194866) static/API passed; frontend job was still running at documentation time.
+
+### Limitations
+
+- Browser tests use deterministic mocked API responses and seeded persisted sessions; they are browser UI/route tests, not a real Spring-authenticated end-to-end fixture.
+- PlatformInstituteSetupPage still needs route-id request fencing and a retryable load state. Platform backend writes are now transactional, but the platform UI slice is not yet complete.
+- No migration was required or applied. No production tenant data was changed.
+
+### Next milestone — M7b-17
+
+Finish Platform Institute Setup UI request sequencing/error retry; then build a backend-backed browser fixture with real CI PostgreSQL tenants/users to prove owner/admin/denied-user server authorization and cross-tenant isolation. Continue the remaining Meta category/quality/account webhook contract review separately.
