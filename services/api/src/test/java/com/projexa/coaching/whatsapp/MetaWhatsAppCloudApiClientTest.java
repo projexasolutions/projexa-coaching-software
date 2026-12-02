@@ -15,6 +15,19 @@ class MetaWhatsAppCloudApiClientTest {
   HttpClient http=mock(HttpClient.class);HttpResponse response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(200);when(response.body()).thenReturn("{\"id\":\"123456789\",\"display_phone_number\":\"+15550000000\",\"verified_name\":\"Test Institute\"}");doReturn(response).when(http).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");var result=client.testConnection("123456789","test-token","v23.0");assertTrue(result.connected());assertEquals("+15550000000",result.verifiedPhoneNumber());ArgumentCaptor<HttpRequest> request=ArgumentCaptor.forClass(HttpRequest.class);verify(http).send(request.capture(),any(HttpResponse.BodyHandler.class));assertEquals("Bearer test-token",request.getValue().headers().firstValue("Authorization").orElseThrow());assertTrue(request.getValue().uri().toString().contains("v23.0/123456789"));
  }
  @Test void rejectsInsecureGraphBaseUrl(){assertThrows(IllegalArgumentException.class,()->new MetaWhatsAppCloudApiClient(mock(HttpClient.class),new ObjectMapper(),"http://graph.facebook.com"));}
+ @Test void rejectsNonMetaGraphHostsAndUrlOverrides(){
+  for(String base:new String[]{"https://attacker.example","https://graph.facebook.com.attacker.example","https://127.0.0.1","https://graph.facebook.com:8443","https://graph.facebook.com/proxy","https://graph.facebook.com?redirect=attacker"}){
+   assertThrows(IllegalArgumentException.class,()->new MetaWhatsAppCloudApiClient(mock(HttpClient.class),new ObjectMapper(),base),base);
+  }
+ }
+ @Test void invalidConnectionInputsAreRejectedWithoutHttpRequest(){
+  HttpClient http=mock(HttpClient.class);var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");
+  assertFalse(client.testConnection("bad-id","token","v23.0").connected());
+  assertFalse(client.testConnection("123456789","token","latest").connected());
+  assertFalse(client.listTemplates("987654321"," ","v23.0").successful());
+  assertFalse(client.listTemplates("987654321","token","latest").successful());
+  verifyNoInteractions(http);
+ }
  @Test void differentPhoneIdIsRejected()throws Exception{HttpClient http=mock(HttpClient.class);HttpResponse response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(200);when(response.body()).thenReturn("{\"id\":\"999999999\"}");doReturn(response).when(http).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));var client=new MetaWhatsAppCloudApiClient(http,new ObjectMapper(),"https://graph.facebook.com");assertFalse(client.testConnection("123456789","token","v23.0").connected());}
  @Test void templateSyncUsesWabaIdParsesComponentSlotsAndSanitizesExamples()throws Exception{
   HttpClient http=mock(HttpClient.class);HttpResponse response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(200);
