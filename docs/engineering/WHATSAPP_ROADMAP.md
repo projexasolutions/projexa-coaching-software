@@ -955,3 +955,20 @@ No transactional outbox events are currently published by the exam submission or
 - **Database error handling:** ExamManagementController/ResultsAnalyticsController catch narrowing and regression tests committed in `1d6bd0ffa1cfa93255509f68d2d8a2800225ca0e`; CI pending at this report revision.
 - **WhatsApp event readiness:** no transactional exam-submitted or results-published outbox event is currently emitted. Do not wire exam/result WhatsApp alerts until the event contract is published with the source transaction.
 
+
+## Recipient owner/contact linkage prerequisite — M7b-6c (2026-12-02)
+
+**Status: NOT STARTED — design/source discovery only.**
+
+- Rechecked `AutomationExecutionService.enqueueWhatsAppTemplate`, `WhatsAppMessageQueueService`, `WhatsAppMessageClaimService`, `WhatsAppDispatchPreparationService` and the shared `FinanceInvoiceReminderFinalSendService.sendAny` boundary.
+- `STUDENT_PHONE` and `PRIMARY_GUARDIAN_PHONE` modes resolve an active student/current primary guardian at enqueue time, but the queue persists only the protected recipient fingerprint/ciphertext and template payload. The claim record has no student/guardian owner linkage.
+- The shared final-send boundary locks tenant lifecycle, tenant WhatsApp settings, approved template state, recipient consent, optional invoice and the fenced message claim. It does not currently lock/revalidate the student phone or the student-to-primary-guardian relationship for non-finance messages. A changed phone, inactive student or changed primary guardian can therefore leave a queued message addressed to a stale contact even though consent exists for that old number.
+- **Proposed forward-only schema milestone (V53, not created):** add constrained nullable recipient owner metadata (`STUDENT` or `PRIMARY_GUARDIAN`, student ID, and optional parent/contact ID); use tenant-composite foreign keys where the existing schema supports them; keep all three fields null for explicitly configured `PAYLOAD_PATH` recipients. Extend queue request, claim RETURNING/record, idempotency comparison and final-send preflight consistently.
+- **Final-send behavior required:** lock the student and, for guardian mode, the exact current primary relationship and parent row in a deterministic order; revalidate student ACTIVE, current phone/parent identity and E.164 value against the decrypted recipient before provider send. On mismatch, cancel without provider call. Coordinate lock order with student/parent/enrollment update paths before implementation; do not assume row locks alone solve unreviewed reverse-order updates.
+- **Tests required:** student deactivation, student phone change, guardian phone change, primary guardian replacement/removal, wrong tenant IDs, duplicate idempotency with different owner metadata, concurrent contact change vs dispatch, and payload-path messages with no owner metadata.
+- **Homework event readiness:** PortalController.submitHomework has no transactional outbox publication. Do not create WhatsApp homework reminders from a synthetic or post-commit-only event. Define and insert a durable event in the same transaction as submission before wiring an automation trigger.
+- **Current gates unchanged:** worker remains default-disabled; finance DUE/OVERDUE queue guard remains fail-closed; no Meta credentials/approval/live delivery verified.
+
+### Next WhatsApp step
+
+Complete the student/parent schema and update lock-order review, then implement the V53 recipient-owner metadata and final-send revalidation as a separate, test-gated milestone. Do not enable sends or start homework reminders in the same change.
