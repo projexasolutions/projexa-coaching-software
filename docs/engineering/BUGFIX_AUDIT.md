@@ -2893,3 +2893,8 @@ The real API startup progressed past bean construction and exposed a Spring Secu
 - Extended the real browser test to verify Redis-backed login throttling: after four valid fixture logins, sixteen further failed attempts are allowed and the next attempt returns HTTP 429.
 
 The full backend-browser job remains the integration gate. No authentication filter was removed or bypassed.
+
+
+### M7b-19 CORS-safe rate-limit placement
+
+The rate limiter must run after Spring Security's CorsFilter so a 429 response to a browser preflight-approved cross-origin login request still carries the allowed-origin headers. Its final order is after CorsFilter and before UsernamePasswordAuthenticationFilter. JWT authentication remains immediately after SecurityContextHolderFilter. The real browser regression asserts that the 21st login request receives HTTP 429, not a browser CORS/network error.
