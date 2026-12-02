@@ -911,6 +911,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         db.update("update enrollments set status='INACTIVE' where tenant_id=? and student_id=? and batch_id=?",
             tenant,homework.student(),homework.batch());
         var preparation=mock(WhatsAppDispatchPreparationService.class);var rate=mock(WhatsAppTenantRateLimitService.class);
+        when(preparation.prepare(claim)).thenReturn(new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
         var provider=mock(MetaWhatsAppCloudApi.class);var service=proxy(database,preparation,rate,provider,2000);
         try {
             var result=service.sendAny(claim);

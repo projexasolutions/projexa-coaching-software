@@ -2200,7 +2200,7 @@ Consequently an assignment could be edited, moved or deleted after the automatio
 
 **Status: Implemented; fresh PostgreSQL/CI verification pending. Homework WhatsApp activation remains blocked until CI passes.**
 
-- Added forward-only V54 whatsapp_homework_assignment_linkage: whatsapp_messages stores nullable assignment ID, batch ID and due-at snapshot; composite tenant-safe assignment/batch linkage; assignment-to-batch tenant FK; ON DELETE SET NULL plus an AFTER UPDATE OF batch_id trigger to clear assignment/batch metadata; owner and finance/homework exclusivity checks; lookup index.
+- Added forward-only V54 whatsapp_homework_assignment_linkage: whatsapp_messages stores nullable assignment ID, batch ID and due-at snapshot; composite tenant-safe assignment/batch linkage; assignment-to-batch tenant FK; ON DELETE SET NULL plus an BEFORE UPDATE OF batch_id trigger to clear assignment/batch metadata; owner and finance/homework exclusivity checks; lookup index.
 - V54 preflights existing assignments against tenant-owned batches and aborts rather than repairing or deleting inconsistent records. Existing messages remain unlinked; no historical assignment is guessed.
 - Extended queue request, persistence, idempotency matching and claim projection with assignment metadata. Homework linkage requires a verified STUDENT or PRIMARY_GUARDIAN recipient and matching student identity; payload-path and invoice-linked homework messages are rejected.
 - AutomationExecutionService extracts assignmentId, batchId, studentId and optional dueAt from the source event and carries them through the existing queue.
@@ -2215,3 +2215,8 @@ Consequently an assignment could be edited, moved or deleted after the automatio
 ### V54 PostgreSQL 17 compatibility correction
 
 The first CI attempt exposed that PostgreSQL supports a column list with ON DELETE SET NULL but not ON UPDATE SET NULL. V54 now uses the supported ON DELETE action and a tenant-scoped AFTER UPDATE OF batch_id trigger to clear queued assignment linkage when an assignment moves batches. The fresh-schema test asserts the trigger exists. The event integration assertion now verifies the queued assignment ID exists for the same tenant, without an invalid Object-to-Map cast.
+
+
+### V54 trigger ordering correction
+
+PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate composite FK check, so a batch move was still rejected. The linkage-clearing trigger now runs BEFORE UPDATE OF batch_id, clearing queued message references while the old composite key is still valid. This preserves the assignment -> message lock order and lets the batch move complete without deferring the FK.

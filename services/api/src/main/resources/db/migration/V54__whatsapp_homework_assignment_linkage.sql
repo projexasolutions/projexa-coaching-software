@@ -53,6 +53,6 @@ END;
 $$;
 
 CREATE TRIGGER trg_assignments_clear_whatsapp_linkage_after_batch_change
-AFTER UPDATE OF batch_id ON assignments
+BEFORE UPDATE OF batch_id ON assignments
 FOR EACH ROW
 EXECUTE FUNCTION clear_whatsapp_assignment_linkage_on_batch_change();
