@@ -30,7 +30,7 @@ export default function WhatsAppTemplatesPanel(){
    return <Card key={r.id||r.template_name+'-'+r.template_language} variant="outlined"><CardContent><Stack spacing={1}>
     <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap"><Typography fontWeight={800}>{r.template_name}</Typography><Chip size="small" label={r.provider_status||'PENDING_SYNC'}/></Stack>
     <Typography variant="body2">{r.template_language} · {r.category} · {r.expected_variable_count} variable slots</Typography>
-    <Typography variant="caption" color="text.secondary">Provider ID: {r.provider_template_id||'not synced'} · checked: {r.provider_status_checked_at||'not checked'}</Typography>{r.provider_status_reason&&<Typography variant="caption" color="text.secondary">{r.provider_status_reason}</Typography>}
+    <Typography variant="caption" color="text.secondary">Provider ID: {r.provider_template_id||'not synced'} · checked: {r.provider_status_checked_at||'not checked'} · provider event: {r.provider_status_event_at||'not supplied'}</Typography>{r.provider_status_reason&&<Typography variant="caption" color="text.secondary">{r.provider_status_reason}</Typography>}
     {components.length>0&&<Accordion disableGutters><AccordionSummary expandIcon={<ExpandMoreIcon/>}><Typography fontWeight={700}>Preview and variable slots</Typography></AccordionSummary><AccordionDetails><Stack spacing={1}>
       <Alert severity="warning">Preview only. Mapping is not a dispatch configuration and sending remains disabled.</Alert>
       {slots.length===0&&<Typography variant="body2">This template has no supported dynamic slots.</Typography>}
