@@ -2995,11 +2995,11 @@ Code is committed on the dedicated audit branch, but this milestone is not marke
 
 ### Commits
 
-`15800b6f`, `0c3d6143`, `d804535b`, `e7f3d905`, `8caca9ba`.
+`15800b6f`, `0c3d6143`, `d804535b`, `e7f3d905`, `8caca9ba`, `adef38ad`.
 
 ### Tests authored
 
-`WhatsAppTemplateSignalWebhookPostgresTest` — six PostgreSQL cases for quality, duplicate/stale callbacks, unknown score rejection, pending/completed category lifecycle, shared-WABA tenant routing and Graph API snapshot ordering.
+`WhatsAppTemplateSignalWebhookPostgresTest` — six PostgreSQL cases for quality, duplicate/stale callbacks, unknown score rejection, pending/completed category lifecycle, shared-WABA quality/category tenant routing and Graph API snapshot ordering.
 
 `PhaseOnePostgresMigrationTest` now asserts Flyway version 60 and the new schema objects.
 
