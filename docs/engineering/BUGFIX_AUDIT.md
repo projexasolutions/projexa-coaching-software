@@ -3137,3 +3137,50 @@ Official Meta references:
 - Phone-specific events must resolve using the documented display phone number when present; account-level events remain WABA-scoped. Ambiguous phone mappings are rejected.
 
 M7b-21a is **IN PROGRESS**. No V61 migration or throughput handler has been committed yet. V60 remains verified by push CI #1524/#1526 and PR CI #1525/#1527; all four jobs passed on both code and documentation checkpoints. No production migration, live Meta callback, credential, send or worker activation is claimed.
+
+
+## M7b-21a — Meta phone-number throughput signal implementation (in progress)
+
+Implementation date: 2026-12-03.
+
+Coverage:
+- Added forward-only V61 migration with a duplicate/malformed verified-display-number preflight and a unique WABA + normalized display-number expression index. Existing mappings are never rewritten or deleted; migration aborts with an actionable error if the preflight finds conflicts.
+- Added `whatsapp_phone_signal_webhook_events` with tenant-scoped event identity, tenant/WABA-bound HMAC phone fingerprint, provider timestamp, normalized event/tier, payload digest and processing status. Raw display numbers and raw callback bodies are not stored.
+- Added strict `phone_number_quality_update` parsing for documented `ONBOARDING` / `THROUGHPUT_UPGRADE` events and `max_daily_conversations_per_business` tiers. Deprecated `old_limit` / `current_limit` fields are not used.
+- Tenant-specific callback requires the payload display number to match the saved provider-verified display number.
+- Shared callback routes phone-level signals by WABA + normalized verified display number to exactly one tenant; it does not fan the event out to every tenant sharing the WABA.
+- Per-tenant/phone PostgreSQL advisory transaction lock serializes the provider timestamp watermark; exact duplicates are idempotent, stale events are recorded as ignored, and conflicting same-timestamp events return HTTP 409.
+- Settings API and UI expose the business messaging limit/throughput tier separately from technical connection status. The tier does not enable/disable dispatch or alter final-send policy.
+- HMAC fingerprint is keyed with the existing tenant-bound WhatsApp credential cipher and includes WABA identity; plain unsalted phone hashes are not used.
+
+Files/commits:
+- V61 migration: `e4c4e088b3cd935ebfe0fe9f3e2caeb41603a323`
+- Phone normalization utility: `f85193630a4b94305ddbebf9a2f0ca7ee8ac4947`
+- Tenant webhook processing: `4f9c1a5b3241eeb543bd5581cce9c4a14d254634`
+- Shared routing: `e94361125dc129f7d2d5ce7e74e78180ca3d8610`
+- Settings summary: `b388214be06810f87af14d60ddcf800a5649ec9d`
+- Settings UI: `09cce93fbf999c8ce67ea3f705e367da9f1ab364`
+- PostgreSQL tests: `7c42287154c7cbf7ddf108ffb2e71c92248a4723`
+- Migration assertions: `2fe4d2870288436ea08cc5d759b45120c224846d`
+- Static-brace correction in settings service: `1082ba6e8d928ce385c2ef3a0f25dc7d8420f823`
+
+Regression coverage authored:
+1. Valid throughput signal, duplicate replay and stale timestamp suppression.
+2. Unknown event and tier rejection without persistence.
+3. Conflicting same-timestamp tier callback returns HTTP 409.
+4. Shared WABA routes a phone-level event to exactly one verified tenant.
+5. Tenant-specific callback rejects missing or mismatched verified display number.
+6. Normalized WABA/display-number uniqueness rejects duplicate tenant ownership.
+7. Settings summary returns the latest processed tier while preserving connection status.
+8. HMAC assertion verifies the stored phone fingerprint is tenant/WABA-bound.
+
+Verification:
+- Raw source brace/parenthesis checks are balanced for all changed Java files after the settings-service correction.
+- Initial push #1542 / PR #1544 static job failed on an extra closing brace in `WhatsAppSettingsService.get()`; corrected in `1082ba6e`.
+- Full API/PostgreSQL, V61 fresh migration, frontend, Playwright and real backend-authenticated browser CI on the corrected head are **PENDING**. The earlier runs checked the pre-correction commit and are not treated as final verification.
+- V61 has not been applied to production. No live Meta callback or delivery is claimed.
+
+Next:
+- Obtain full push and PR CI on the corrected branch head.
+- Fix any migration/test/runtime failures conservatively and rerun.
+- Only after V61 passes, begin M7b-21b account lifecycle signals.
