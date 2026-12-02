@@ -37,7 +37,8 @@ public class WhatsAppSharedWebhookService {
         join tenants t on t.id=s.tenant_id and t.status='ACTIVE'
         where s.business_account_id in (
         """;
-    private static final String SETTINGS_FOR_WABAS_SQL_SUFFIX = """
+    private static final String SETTINGS_FOR_WABAS_LOOKUP_SQL_SUFFIX = ")";
+    private static final String SETTINGS_FOR_WABAS_LOCK_SQL_SUFFIX = """
         )
         order by t.id
         for share of t,s
@@ -145,33 +146,26 @@ public class WhatsAppSharedWebhookService {
         }
 
         String placeholders = String.join(",", java.util.Collections.nCopies(wabaIds.size(), "?"));
-        String sql = SETTINGS_FOR_WABAS_SQL_PREFIX + placeholders + SETTINGS_FOR_WABAS_SQL_SUFFIX;
-        List<Map<String,Object>> settings = db.queryForList(sql, wabaIds.toArray());
-        if (settings.isEmpty()) {
+        String lookupSql = SETTINGS_FOR_WABAS_SQL_PREFIX + placeholders + SETTINGS_FOR_WABAS_LOOKUP_SQL_SUFFIX;
+        List<Map<String,Object>> lookupSettings = db.queryForList(lookupSql, wabaIds.toArray());
+        if (lookupSettings.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
         }
 
-        Map<String,List<Map<String,Object>>> settingsByWaba = new LinkedHashMap<>();
-        Map<UUID,String> appSecretByTenant = new LinkedHashMap<>();
+        Set<String> mappedWabas = new LinkedHashSet<>();
         Set<String> candidateSecrets = new LinkedHashSet<>();
-        for (Map<String,Object> row : settings) {
+        for (Map<String,Object> row : lookupSettings) {
             String waba = value(row, "business_account_id");
-            UUID tenantId = uuid(row.get("tenant_id"));
-            settingsByWaba.computeIfAbsent(waba, ignored -> new ArrayList<>()).add(row);
+            mappedWabas.add(waba);
             try {
-                String secret = cipher.decrypt(tenantId, value(row, "app_secret_ciphertext"));
-                if (secret != null && !secret.isBlank()) {
-                    appSecretByTenant.put(tenantId, secret);
-                    candidateSecrets.add(secret);
-                }
+                String secret = cipher.decrypt(uuid(row.get("tenant_id")), value(row, "app_secret_ciphertext"));
+                if (secret != null && !secret.isBlank()) candidateSecrets.add(secret);
             } catch (RuntimeException unavailableCredential) {
-                // A tenant with an unreadable secret is not eligible for this signed callback.
+                // An unreadable tenant credential is never eligible for this signed callback.
             }
         }
-        for (String waba : wabaIds) {
-            if (!settingsByWaba.containsKey(waba)) {
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
-            }
+        if (!mappedWabas.containsAll(wabaIds)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
         }
 
         List<String> matchingSecrets = new ArrayList<>();
@@ -185,13 +179,27 @@ public class WhatsAppSharedWebhookService {
         }
         String verifiedAppSecret = matchingSecrets.get(0);
 
+        // Hold tenant/settings lifecycle locks only after the original raw-body signature is valid.
+        String lockSql = SETTINGS_FOR_WABAS_SQL_PREFIX + placeholders + SETTINGS_FOR_WABAS_LOCK_SQL_SUFFIX;
+        List<Map<String,Object>> lockedSettings = db.queryForList(lockSql, wabaIds.toArray());
+        Map<String,List<Map<String,Object>>> settingsByWaba = new LinkedHashMap<>();
+        for (Map<String,Object> row : lockedSettings) {
+            String waba = value(row, "business_account_id");
+            settingsByWaba.computeIfAbsent(waba, ignored -> new ArrayList<>()).add(row);
+        }
+
         Map<String,List<Map<String,Object>>> authorizedByWaba = new LinkedHashMap<>();
         for (String waba : wabaIds) {
-            List<Map<String,Object>> authorized = settingsByWaba.get(waba).stream()
-                .filter(row -> {
-                    String secret = appSecretByTenant.get(uuid(row.get("tenant_id")));
-                    return constantEquals(verifiedAppSecret, secret);
-                }).toList();
+            List<Map<String,Object>> currentRows = settingsByWaba.getOrDefault(waba, List.of());
+            List<Map<String,Object>> authorized = new ArrayList<>();
+            for (Map<String,Object> row : currentRows) {
+                try {
+                    String currentSecret = cipher.decrypt(uuid(row.get("tenant_id")), value(row, "app_secret_ciphertext"));
+                    if (constantEquals(verifiedAppSecret, currentSecret)) authorized.add(row);
+                } catch (RuntimeException changedCredential) {
+                    // Skip changed/unreadable settings; if none remain the callback fails closed below.
+                }
+            }
             if (authorized.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
             }
