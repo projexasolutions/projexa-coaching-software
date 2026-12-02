@@ -30,6 +30,7 @@ public class WhatsAppSharedWebhookService {
     private static final int MAX_TOTAL_STATUSES = 500;
     private static final int MAX_TOTAL_INBOUND = 500;
     private static final int MAX_TOTAL_TEMPLATE_EVENTS = 100;
+    private static final int MAX_TOTAL_TEMPLATE_SIGNAL_EVENTS = 100;
 
     private static final String SETTINGS_FOR_WABAS_SQL_PREFIX = """
         select s.tenant_id,s.business_account_id,s.phone_number_id,s.app_secret_ciphertext
@@ -95,6 +96,7 @@ public class WhatsAppSharedWebhookService {
         int totalStatuses = 0;
         int totalInbound = 0;
         int totalTemplateEvents = 0;
+        int totalTemplateSignalEvents = 0;
         for (JsonNode entry : entries) {
             String waba = entry.path("id").asText("");
             if (!waba.matches("[0-9]{5,32}")) {
@@ -111,6 +113,11 @@ public class WhatsAppSharedWebhookService {
                     if (++totalTemplateEvents > MAX_TOTAL_TEMPLATE_EVENTS) {
                         throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
                             "Webhook contains too many template status events.");
+                    }
+                } else if ("message_template_quality_update".equals(field) || "template_category_update".equals(field)) {
+                    if (++totalTemplateSignalEvents > MAX_TOTAL_TEMPLATE_SIGNAL_EVENTS) {
+                        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                            "Webhook contains too many template quality/category events.");
                     }
                 } else if ("messages".equals(field)) {
                     JsonNode value = change.path("value");
@@ -211,7 +218,9 @@ public class WhatsAppSharedWebhookService {
             String waba = entry.path("id").asText();
             for (JsonNode change : entry.path("changes")) {
                 String field = change.path("field").asText();
-                if ("message_template_status_update".equals(field)) {
+                if ("message_template_status_update".equals(field)
+                        || "message_template_quality_update".equals(field)
+                        || "template_category_update".equals(field)) {
                     for (Map<String,Object> row : authorizedByWaba.get(waba)) {
                         route(rowByTenant, routedEntries, row, entry, change);
                     }

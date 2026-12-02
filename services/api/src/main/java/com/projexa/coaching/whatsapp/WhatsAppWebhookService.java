@@ -27,6 +27,7 @@ public class WhatsAppWebhookService {
     private static final int MAX_TOTAL_STATUSES = 500;
     private static final int MAX_TOTAL_INBOUND_MESSAGES = 500;
     private static final int MAX_TOTAL_TEMPLATE_STATUS_EVENTS = 100;
+    private static final int MAX_TOTAL_TEMPLATE_SIGNAL_EVENTS = 100;
     private static final int MAX_PENDING_ATTEMPTS = 10;
 
     private static final String VERIFY_SQL = """
@@ -78,7 +79,8 @@ public class WhatsAppWebhookService {
         for update
         """;
     private static final String LOCK_TEMPLATE_SQL = """
-        select id,provider_status,provider_status_checked_at,provider_status_event_at
+        select id,provider_status,provider_status_checked_at,provider_status_event_at,category,
+            provider_quality_event_at,provider_category_event_at,provider_category_sync_at
         from whatsapp_templates
         where tenant_id=? and provider_template_id=? and template_name=? and template_language=?
         for update
@@ -93,6 +95,43 @@ public class WhatsAppWebhookService {
         update whatsapp_template_webhook_events
         set processing_status=?,processing_reason=?,processed_at=now()
         where tenant_id=? and event_key=? and processing_status='RECEIVED'
+        """;
+    private static final String INSERT_TEMPLATE_SIGNAL_EVENT_SQL = """
+        insert into whatsapp_template_signal_webhook_events(
+            id,tenant_id,event_key,provider_template_id,template_name,template_language,
+            event_type,previous_value,new_value,provider_timestamp,scheduled_at,payload_digest,processing_status)
+        values(?,?,?,?,?,?,?,?,?,?,?,?, 'RECEIVED')
+        on conflict do nothing
+        """;
+    private static final String LOCK_TEMPLATE_SIGNAL_EVENT_SQL = """
+        select event_key,provider_template_id,template_name,template_language,event_type,
+            previous_value,new_value,provider_timestamp,scheduled_at,payload_digest
+        from whatsapp_template_signal_webhook_events
+        where tenant_id=? and (event_key=? or
+            (provider_template_id=? and provider_timestamp=? and event_type=?))
+        for update
+        """;
+    private static final String COMPLETE_TEMPLATE_SIGNAL_EVENT_SQL = """
+        update whatsapp_template_signal_webhook_events
+        set processing_status=?,processing_reason=?,processed_at=now()
+        where tenant_id=? and event_key=? and processing_status='RECEIVED'
+        """;
+    private static final String UPDATE_TEMPLATE_QUALITY_SQL = """
+        update whatsapp_templates
+        set provider_quality_score=?,provider_quality_event_at=?,provider_quality_event_key=?,updated_at=now()
+        where tenant_id=? and id=?
+        """;
+    private static final String UPDATE_TEMPLATE_CATEGORY_PENDING_SQL = """
+        update whatsapp_templates
+        set pending_category=?,pending_category_at=?,provider_category_event_at=?,
+            provider_category_event_key=?,updated_at=now()
+        where tenant_id=? and id=?
+        """;
+    private static final String UPDATE_TEMPLATE_CATEGORY_APPLIED_SQL = """
+        update whatsapp_templates
+        set category=?,pending_category=null,pending_category_at=null,
+            provider_category_event_at=?,provider_category_event_key=?,updated_at=now()
+        where tenant_id=? and id=?
         """;
 
     private static final String LOCK_EVENT_SQL = """
@@ -148,6 +187,9 @@ public class WhatsAppWebhookService {
     private record TemplateStatusEvent(String providerTemplateId, String templateName, String language,
                                        String providerEvent, String mappedStatus, Instant timestamp,
                                        String reasonCode, String eventKey, String payloadDigest) {}
+    private record TemplateSignalEvent(String providerTemplateId, String templateName, String language,
+                                       String eventType, String previousValue, String newValue,
+                                       Instant timestamp, Instant scheduledAt, String eventKey, String payloadDigest) {}
 
     public boolean verifyChallenge(UUID tenantId, String mode, String verifyToken, String challenge) {
         if (tenantId == null || !"subscribe".equals(mode)
@@ -235,6 +277,7 @@ public class WhatsAppWebhookService {
         String expectedPhone = value(setting, "phone_number_id");
         int received = 0, duplicates = 0, applied = 0, ignored = 0, pending = 0;
         int inboundOptOuts = 0, totalStatuses = 0, totalInboundMessages = 0, totalTemplateStatusEvents = 0;
+        int totalTemplateSignalEvents = 0;
 
         for (JsonNode entry : entries) {
             if (!expectedWaba.equals(entry.path("id").asText())) {
@@ -294,6 +337,87 @@ public class WhatsAppWebhookService {
                     db.update(UPDATE_TEMPLATE_STATUS_SQL, event.mappedStatus(), providerTimestamp,
                         event.eventKey(), providerTimestamp, event.reasonCode(), tenantId, template.get("id"));
                     completeTemplateStatusEvent(tenantId, event.eventKey(), "PROCESSED", "APPLIED");
+                    applied++;
+                    continue;
+                }
+                if ("message_template_quality_update".equals(field) || "template_category_update".equals(field)) {
+                    if (++totalTemplateSignalEvents > MAX_TOTAL_TEMPLATE_SIGNAL_EVENTS) {
+                        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                            "Webhook contains too many template quality/category events.");
+                    }
+                    TemplateSignalEvent event = parseTemplateSignal(tenantId, entry.path("time"), field, change.path("value"));
+                    received++;
+                    Timestamp providerTimestamp = Timestamp.from(event.timestamp());
+                    Timestamp scheduledAt = event.scheduledAt() == null ? null : Timestamp.from(event.scheduledAt());
+                    int inserted = db.update(INSERT_TEMPLATE_SIGNAL_EVENT_SQL, UUID.randomUUID(), tenantId,
+                        event.eventKey(), event.providerTemplateId(), event.templateName(), event.language(),
+                        event.eventType(), event.previousValue(), event.newValue(), providerTimestamp,
+                        scheduledAt, event.payloadDigest());
+                    if (inserted == 0) {
+                        List<Map<String,Object>> existing = db.queryForList(LOCK_TEMPLATE_SIGNAL_EVENT_SQL,
+                            tenantId, event.eventKey(), event.providerTemplateId(), providerTimestamp, event.eventType());
+                        if (existing.size() != 1 || !matchesTemplateSignalEvent(existing.get(0), event)) {
+                            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Template quality/category event conflicts with an existing provider event.");
+                        }
+                        duplicates++;
+                        continue;
+                    }
+                    List<Map<String,Object>> templates = db.queryForList(LOCK_TEMPLATE_SQL, tenantId,
+                        event.providerTemplateId(), event.templateName(), event.language());
+                    if (templates.size() != 1) {
+                        completeTemplateSignalEvent(tenantId, event.eventKey(), "IGNORED",
+                            templates.isEmpty() ? "TEMPLATE_NOT_FOUND" : "TEMPLATE_ID_AMBIGUOUS");
+                        ignored++;
+                        continue;
+                    }
+                    Map<String,Object> template = templates.get(0);
+                    if ("TEMPLATE_QUALITY".equals(event.eventType())) {
+                        Instant currentAt = instant(template.get("provider_quality_event_at"));
+                        if (currentAt != null && !event.timestamp().isAfter(currentAt)) {
+                            completeTemplateSignalEvent(tenantId, event.eventKey(), "IGNORED", "STALE_PROVIDER_TIMESTAMP");
+                            ignored++;
+                            continue;
+                        }
+                        db.update(UPDATE_TEMPLATE_QUALITY_SQL, event.newValue(), providerTimestamp,
+                            event.eventKey(), tenantId, template.get("id"));
+                    } else {
+                        Instant currentAt = later(instant(template.get("provider_category_event_at")),
+                            instant(template.get("provider_category_sync_at")));
+                        if (currentAt != null && !event.timestamp().isAfter(currentAt)) {
+                            completeTemplateSignalEvent(tenantId, event.eventKey(), "IGNORED", "STALE_PROVIDER_TIMESTAMP");
+                            ignored++;
+                            continue;
+                        }
+                        String currentCategory = value(template, "category");
+                        if ("TEMPLATE_CATEGORY_PENDING".equals(event.eventType())) {
+                            if (!event.previousValue().equals(currentCategory)) {
+                                completeTemplateSignalEvent(tenantId, event.eventKey(), "IGNORED",
+                                    "CURRENT_CATEGORY_MISMATCH");
+                                ignored++;
+                                continue;
+                            }
+                            if (event.scheduledAt() == null || !event.scheduledAt().isAfter(Instant.now())) {
+                                completeTemplateSignalEvent(tenantId, event.eventKey(), "IGNORED",
+                                    "SCHEDULED_CATEGORY_TIME_ELAPSED");
+                                ignored++;
+                                continue;
+                            }
+                            db.update(UPDATE_TEMPLATE_CATEGORY_PENDING_SQL, event.newValue(), scheduledAt,
+                                providerTimestamp, event.eventKey(), tenantId, template.get("id"));
+                        } else {
+                            if (!event.previousValue().equals(currentCategory)
+                                    && !event.newValue().equals(currentCategory)) {
+                                completeTemplateSignalEvent(tenantId, event.eventKey(), "IGNORED",
+                                    "PREVIOUS_CATEGORY_MISMATCH");
+                                ignored++;
+                                continue;
+                            }
+                            db.update(UPDATE_TEMPLATE_CATEGORY_APPLIED_SQL, event.newValue(), providerTimestamp,
+                                event.eventKey(), tenantId, template.get("id"));
+                        }
+                    }
+                    completeTemplateSignalEvent(tenantId, event.eventKey(), "PROCESSED", "APPLIED");
                     applied++;
                     continue;
                 }
@@ -420,6 +544,115 @@ public class WhatsAppWebhookService {
             }
         }
         return new ProcessingSummary(received, duplicates, applied, ignored, pending, inboundOptOuts);
+    }
+
+    private TemplateSignalEvent parseTemplateSignal(UUID tenantId, JsonNode entryTime, String field, JsonNode value) {
+        if (value == null || !value.isObject()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template signal payload is invalid.");
+        }
+        String timestampText = entryTime == null ? "" : entryTime.asText("");
+        String providerTemplateId = value.path("message_template_id").asText("");
+        String templateName = value.path("message_template_name").asText("");
+        String language = value.path("message_template_language").asText("");
+        if (!timestampText.matches("[0-9]{1,12}") || !providerTemplateId.matches("[0-9]{1,32}")
+                || !templateName.matches("[a-z0-9_]{1,128}")
+                || !language.matches("[a-z]{2,3}([_-][A-Za-z]{2,8})?")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template signal identity or timestamp is invalid.");
+        }
+        Instant timestamp;
+        try {
+            timestamp = Instant.ofEpochSecond(Long.parseLong(timestampText));
+        } catch (Exception invalidTimestamp) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template signal timestamp is invalid.");
+        }
+        if (timestamp.isAfter(Instant.now().plusSeconds(300))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template signal timestamp is in the future.");
+        }
+
+        String eventType;
+        String previousValue;
+        String newValue;
+        Instant scheduledAt = null;
+        if ("message_template_quality_update".equals(field)) {
+            eventType = "TEMPLATE_QUALITY";
+            previousValue = value.path("previous_quality_score").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+            newValue = value.path("new_quality_score").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+            if (!List.of("GREEN", "YELLOW", "RED", "UNKNOWN").contains(previousValue)
+                    || !List.of("GREEN", "YELLOW", "RED", "UNKNOWN").contains(newValue)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template quality score is invalid.");
+            }
+        } else if ("template_category_update".equals(field)) {
+            String correctCategory = value.path("correct_category").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+            String currentOrPrevious = value.path("new_category").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+            String previousCategory = value.path("previous_category").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+            if (!List.of("UTILITY", "MARKETING", "AUTHENTICATION").contains(currentOrPrevious)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template category is invalid.");
+            }
+            if (!correctCategory.isBlank() || value.has("category_update_timestamp")) {
+                if (!List.of("UTILITY", "MARKETING", "AUTHENTICATION").contains(correctCategory)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pending template category is invalid.");
+                }
+                String scheduledText = value.path("category_update_timestamp").asText("");
+                if (!scheduledText.matches("[0-9]{1,12}")) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scheduled template category timestamp is invalid.");
+                }
+                try {
+                    scheduledAt = Instant.ofEpochSecond(Long.parseLong(scheduledText));
+                } catch (Exception invalidTimestamp) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scheduled template category timestamp is invalid.");
+                }
+                if (!scheduledAt.isAfter(timestamp) || scheduledAt.isAfter(Instant.now().plusSeconds(90L * 24 * 60 * 60))) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scheduled template category timestamp is outside the supported range.");
+                }
+                eventType = "TEMPLATE_CATEGORY_PENDING";
+                previousValue = currentOrPrevious;
+                newValue = correctCategory;
+            } else {
+                if (!List.of("UTILITY", "MARKETING", "AUTHENTICATION").contains(previousCategory)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Previous template category is invalid.");
+                }
+                eventType = "TEMPLATE_CATEGORY_APPLIED";
+                previousValue = previousCategory;
+                newValue = currentOrPrevious;
+            }
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported template signal field.");
+        }
+
+        String canonical = tenantId + "\n" + providerTemplateId + "\n" + templateName + "\n"
+            + language + "\n" + eventType + "\n" + previousValue + "\n" + newValue + "\n"
+            + timestamp.getEpochSecond() + "\n" + (scheduledAt == null ? "" : scheduledAt.getEpochSecond());
+        try {
+            return new TemplateSignalEvent(providerTemplateId, templateName, language, eventType,
+                previousValue, newValue, timestamp, scheduledAt,
+                sha256(canonical.getBytes(StandardCharsets.UTF_8)),
+                sha256((canonical + "\n" + field).getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception serializationFailure) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template signal could not be normalized.");
+        }
+    }
+
+    private boolean matchesTemplateSignalEvent(Map<String,Object> row, TemplateSignalEvent event) {
+        return constantEquals(event.eventKey(), value(row, "event_key"))
+            && constantEquals(event.providerTemplateId(), value(row, "provider_template_id"))
+            && constantEquals(event.templateName(), value(row, "template_name"))
+            && constantEquals(event.language(), value(row, "template_language"))
+            && constantEquals(event.eventType(), value(row, "event_type"))
+            && constantEquals(event.previousValue(), value(row, "previous_value"))
+            && constantEquals(event.newValue(), value(row, "new_value"))
+            && java.util.Objects.equals(event.timestamp(), instant(row.get("provider_timestamp")))
+            && java.util.Objects.equals(event.scheduledAt(), instant(row.get("scheduled_at")))
+            && constantEquals(event.payloadDigest(), value(row, "payload_digest"));
+    }
+
+    private void completeTemplateSignalEvent(UUID tenantId, String eventKey, String status, String reason) {
+        db.update(COMPLETE_TEMPLATE_SIGNAL_EVENT_SQL, status, reason, tenantId, eventKey);
+    }
+
+    private Instant later(Instant left, Instant right) {
+        if (left == null) return right;
+        if (right == null) return left;
+        return left.isAfter(right) ? left : right;
     }
 
     private TemplateStatusEvent parseTemplateStatus(UUID tenantId, JsonNode entryTime, JsonNode value) {
