@@ -10,6 +10,11 @@ import {createTenantRequestFence} from './tenantRequestFence.js';
 const defaultWhatsAppSettings={graphApiVersion:'v27.0'};
 
 export default function SettingsPage(){
+ const tenantId=useAuth(x=>x.session?.tenantId??null);
+ return <SettingsPageContent key={tenantId??'no-tenant'}/>;
+}
+
+function SettingsPageContent(){
  const session=useAuth(x=>x.session);
  const tenantId=session?.tenantId??null;
  const wAccess=Boolean(session?.permissions?.includes('whatsapp.settings.manage'));
@@ -156,7 +161,7 @@ export default function SettingsPage(){
    <Typography variant="body2" color="text.secondary">Status: {w.connectionStatus||'NOT_CONFIGURED'}{w.verifiedName&&' · '+w.verifiedName}{w.verifiedPhoneNumber&&' · '+w.verifiedPhoneNumber}</Typography>
    <Typography variant="caption" color="text.secondary">Production setup requires a Meta Business account, registered phone, app approval and webhook configuration. Set WHATSAPP_ENCRYPTION_KEY on the API server before saving credentials.</Typography>
   </Stack></CardContent></Card>}
-  <WhatsAppTemplatesPanel/>
-  <WhatsAppMessagesPanel/>
+  <WhatsAppTemplatesPanel key={tenantId??'no-tenant'}/>
+  <WhatsAppMessagesPanel key={tenantId??'no-tenant'}/>
  </Stack>;
 }
