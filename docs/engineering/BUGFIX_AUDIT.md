@@ -3075,3 +3075,23 @@ No V60 production migration, live Meta callback, credential change, worker activ
 - The CI workflow is configured for pushes to `audit/**` and pull requests targeting `feat/phase-1-auth-access`. This documentation checkpoint is being committed on the audit branch to obtain a fresh full workflow run; it does not change application code or migration SQL.
 - M7b-20 remains **IN PROGRESS** until the new API/PostgreSQL, frontend, Playwright and backend-authenticated browser jobs pass. No Maven/PostgreSQL execution is claimed from this tool session.
 - Repository comparison remains 849 commits ahead / 0 behind at the inspected pre-checkpoint head. No base-branch change, merge, production migration, data deletion, secret change or live Meta send occurred.
+
+
+## M7b-20 — VERIFIED by full push and PR CI (2026-12-02)
+
+The corrected V60 implementation and seven-scenario signal regression suite passed on code head `6776c7e58086a260d5aacd9418e76300231a7255`:
+
+- Push CI #1524: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46934285256 — all four jobs passed.
+- PR CI #1525: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46935866913 — all four jobs passed.
+- API Maven/PostgreSQL suite: 466 tests, 0 failures, 0 errors, 0 skipped; `BUILD SUCCESS`.
+- `WhatsAppTemplateSignalWebhookPostgresTest`: 7/7 passed, including the conflicting same-timestamp HTTP 409 regression.
+- `PhaseOnePostgresMigrationTest`: passed against fresh CI PostgreSQL 17 with V60.
+- Frontend unit job passed; Chromium UI suite: 23/23 passed; Vite production build completed.
+- Dedicated backend-authenticated browser tenant-isolation scenario: 1/1 passed.
+- Static source/migration checks passed.
+
+The earlier #1517/#1518 test-compilation failure was corrected by removing only the misplaced duplicate assertion block and unused import in `ddd6b565deaf2fffcfca6b00f17bdde19b513061`. The added conflict regression is in `6afaf4e6916774d7c786a5a2350e1fec02369b9b`.
+
+The latest documentation-only push runs #1526/#1527 were still executing their backend-browser/API jobs at the time of this checkpoint; they are not needed to establish code verification because #1524/#1525 ran the same application/test code at the verified code head. Any subsequent application-code change must receive its own full CI run.
+
+M7b-20 is now **VERIFIED**. M7b-21 may begin. V60 remains unapplied to production; no live Meta callback, credential, provider delivery or worker activation is claimed.
