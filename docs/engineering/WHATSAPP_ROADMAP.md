@@ -2871,3 +2871,18 @@ Added a second PostgreSQL test proving setup profile writes wait behind the same
 CI #1479 (run 46908365488) passed all three jobs. API/PostgreSQL: 454/454 tests; `InstituteSetupStateTransitionPostgresTest` 2/2, including both GO_LIVE row-lock waiting and profile-update serialization. Frontend unit: 38/38; Chromium Playwright: 23/23; TypeScript/Vite production build passed. No WhatsApp runtime behavior changed.
 
 Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46908365488
+
+## M7b-19 — backend-authenticated browser verification
+
+**Status: in progress; dedicated CI result pending.**
+
+- Added an isolated browser job with PostgreSQL 17, Redis 7 and RabbitMQ 4 so the real Spring application can start without bypassing the Redis-backed authentication rate limiter.
+- The API receives ephemeral JWT and WhatsApp encryption keys at runtime. WhatsApp dispatch, homework reminders and demo accounts are explicitly disabled.
+- Disposable fixture tenants include owner, admin and dashboard-only teacher users with real BCrypt password hashes and database role/permission joins.
+- The browser submits the real login form to POST /api/v1/auth/login; protected API assertions use the issued JWT and actual Spring Security/JWT filters.
+- The test covers /auth/me, institute settings, institute setup, WhatsApp settings, template listing, message history, role denial, tenant-filtered results and cross-tenant message cancellation returning 404.
+- One pending message and one pending-sync template are seeded per test tenant. They are not provider-approved and cannot be dispatched because workers remain disabled.
+- The fixture database is disposable CI service state. No production database, production secret, Meta credential or real phone-number recipient is used.
+- Do not mark M7b-19 verified until the new backend-browser job passes on push and PR workflows.
+
+No production Meta delivery is claimed. Next: verify CI, then continue account/category/quality webhook contract review and authenticated browser checks for consent/settings mutations.

@@ -60,3 +60,112 @@ jobs:
       - run: npm run test:unit
       - run: npm run test:e2e
       - run: npm run build
+
+  backend-browser:
+    name: Backend-authenticated browser tenant isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: projexa_e2e
+          POSTGRES_USER: projexa
+          POSTGRES_PASSWORD: integration-e2e-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U projexa -d projexa_e2e"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-management
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+      - name: Start real API, seed disposable tenants and run authenticated browser checks
+        env:
+          DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/projexa_e2e
+          DATABASE_USERNAME: projexa
+          DATABASE_PASSWORD: integration-e2e-only
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6379'
+          RABBITMQ_HOST: 127.0.0.1
+          RABBITMQ_PORT: '5672'
+          RABBITMQ_USERNAME: guest
+          RABBITMQ_PASSWORD: guest
+          FRONTEND_URL: http://127.0.0.1:4173
+          WHATSAPP_DISPATCH_ENABLED: 'false'
+          HOMEWORK_REMINDERS_ENABLED: 'false'
+          DEMO_ACCOUNTS_ENABLED: 'false'
+          SERVER_PORT: '8080'
+        run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 48)"
+          export WHATSAPP_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr -d '\n')"
+          export SPRING_MAIN_BANNER_MODE=off
+
+          cd services/api
+          nohup mvn -B spring-boot:run > "$RUNNER_TEMP/projexa-api.log" 2>&1 &
+          API_PID=$!
+          cd ../..
+
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 120); do
+            if curl --fail --silent http://127.0.0.1:8080/actuator/health >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$API_PID" 2>/dev/null; then
+              cat "$RUNNER_TEMP/projexa-api.log"
+              exit 1
+            fi
+            sleep 5
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/projexa-api.log"
+            exit 1
+          fi
+
+          PGPASSWORD="$DATABASE_PASSWORD" psql \
+            --host=127.0.0.1 --port=5432 --username="$DATABASE_USERNAME" \
+            --dbname=projexa_e2e --set=ON_ERROR_STOP=1 \
+            --file=apps/web/e2e/fixtures/backend-auth-seed.sql
+
+          cd apps/web
+          E2E_BACKEND_AUTH=1 npx playwright test e2e/backend-auth.spec.ts

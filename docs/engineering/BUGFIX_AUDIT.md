@@ -2808,3 +2808,48 @@ CI #1479 (run 46908365488) completed successfully on 2026-12-02:
 - TypeScript/Vite production build: passed.
 
 Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46908365488
+
+## M7b-19 — real Spring-authenticated browser fixture
+
+**Status: implementation committed; CI verification pending.**
+
+### Scope audited
+- AuthController login, logout and /auth/me routes.
+- AuthService tenant slug/status lookup, tenant-scoped email lookup, ACTIVE user check, BCrypt verification, JWT issuance and refresh-token persistence.
+- AuthRateLimitFilter Redis-backed login throttling and fail-closed behavior.
+- JwtAuthenticationFilter current-role/permission reload from PostgreSQL and tenant-context lifecycle.
+- SecurityConfig stateless JWT chain and CORS.
+- V1/V2 identity schema and seeded bootstrap role behavior; V8/V19/V41/V45/V50 permission catalog; V59 WhatsApp routing schema.
+- Frontend login form and persisted Zustand session.
+- Settings, institute setup, WhatsApp settings, templates and message-history protected endpoints.
+- Tenant-scoped template/message list and cancellation operations.
+
+### Implementation
+- Added a dedicated backend-browser CI job with disposable PostgreSQL 17, Redis 7 and RabbitMQ 4 services.
+- The job starts the actual Spring Boot API and waits for its health endpoint.
+- JWT signing and WhatsApp encryption keys are generated ephemerally inside the CI step; no repository or production secrets are read or changed.
+- Added a SQL fixture that creates two ACTIVE tenants, owner/admin/teacher users, tenant-owned roles and permission joins, setup profiles, one tenant-specific template and one pending message per tenant. Password hashes are generated with PostgreSQL pgcrypto BCrypt.
+- Added a Playwright test that submits the actual login form to Spring Security, reads the persisted browser session and calls protected API routes with the real JWT.
+- Owner A and Owner B are verified against /auth/me, settings, institute setup, WhatsApp settings, templates and message history.
+- Institute Admin access is checked against the same management routes.
+- A dashboard-only teacher is allowed to read setup but receives 403 for settings and WhatsApp management endpoints.
+- Cross-tenant list filtering is verified for templates and messages. Attempting to cancel Tenant B's message using Tenant A's token returns 404; Tenant B's pending message remains unchanged.
+- Existing mocked Playwright coverage remains unchanged. The new spec skips outside the isolated backend-browser CI job.
+- WhatsApp dispatch, homework reminders and demo accounts remain disabled. No provider request is made.
+
+### Test data and safety
+- Fixed UUIDs and fixture credentials exist only in the disposable projexa_e2e service database.
+- Test password: Projexa-E2E-Only-2026!; only a BCrypt hash is inserted.
+- Fixture tenants/users/templates/messages are not production records. The CI service database is destroyed with the job.
+- No production secrets, external credentials, real phone numbers, live Meta account or approved provider template are used.
+
+### Verification
+- Existing API/PostgreSQL and mocked Chromium suites remain in the normal CI jobs.
+- The new backend-authenticated browser workflow must complete successfully before this milestone is marked verified.
+- The browser test proves actual Spring login/JWT/Redis rate-limit behavior and protected endpoint authorization, but it is not a live Meta integration test.
+
+### Next
+1. Confirm the new backend-browser job passes on push and PR.
+2. If CI exposes a schema/permission or app-startup dependency mismatch, correct the fixture/job without bypassing filters or weakening authorization.
+3. Add tenant-B denial checks for remaining consent and setup write endpoints where the existing API contract supports them.
+4. Continue the exact-contract audit for Meta account/category/quality webhook payloads only after backend-authenticated tenant isolation is verified.
