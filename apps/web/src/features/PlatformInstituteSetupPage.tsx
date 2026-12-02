@@ -24,6 +24,7 @@ function completedList(value:any):string[]{
 
 export default function PlatformInstituteSetupPage(){
  const{id}=useParams(),nav=useNavigate();
+ const canRead=Boolean(useAuth(s=>s.session?.permissions?.includes('platform.institutes.read')));
  const canManage=Boolean(useAuth(s=>s.session?.permissions?.includes('platform.institutes.manage')));
  const requestFence=useRef(createTenantRequestFence()),loadSequence=useRef(0),saveSequence=useRef(0);
  const[data,setData]=useState<any>(null),[loadedTenantId,setLoadedTenantId]=useState<string|null>(null);
@@ -66,9 +67,9 @@ export default function PlatformInstituteSetupPage(){
   loadSequence.current+=1;saveSequence.current+=1;
   setData(null);setLoadedTenantId(null);setForm(emptyForm);setStatus('DRAFT');setStep('INSTITUTE_PROFILE');setCompleted([]);
   setError('');setErrorTenantId(null);setSaving(false);setLoadingTenantId(id??null);
-  if(id)void load(id,token);else setLoadingTenantId(null);
+  if(id&&canRead)void load(id,token);else setLoadingTenantId(null);
   return ()=>{requestFence.current.invalidate();loadSequence.current+=1;saveSequence.current+=1};
- },[id]);
+ },[id,canRead]);
 
  const currentData=loadedTenantId===id?data:null;
  const currentError=errorTenantId===id?error:'';
@@ -122,6 +123,7 @@ export default function PlatformInstituteSetupPage(){
  }
 
  if(!id)return <Alert severity="error">Institute id is missing.</Alert>;
+ if(!canRead)return <Alert severity="error">You do not have permission to view platform institute setup.</Alert>;
  if(!currentData){
   if(!currentError)return <LinearProgress aria-label="Loading institute setup"/>;
   return <Stack spacing={2}>

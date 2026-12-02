@@ -2786,3 +2786,8 @@ No WhatsApp dispatch/provider behavior changed in this milestone. The Institute 
 - Added a controller regression using mocked JdbcTemplate to ensure overview performs no writes, plus browser tests for read-only access, retry, A→B late response and empty list.
 - No WhatsApp provider/dispatch behavior changed; no migration, production Meta call or message delivery was performed.
 - **Next:** backend-authenticated browser fixture with actual Spring Security test users and isolated PostgreSQL tenants; then category/quality/account webhook payload contract audit.
+### M7b-17 follow-up — read authority and Playwright fixture correction
+
+- Added explicit platform.institutes.read gating to platform institute list/setup screens so platform-role users without read authority do not mount data requests. platform.institutes.manage remains separately required for writes.
+- The first CI run passed static and 444 API tests but exposed only Playwright test-harness issues: React StrictMode's duplicate initial GET needed two mocked failures, and the Go Live locator needed exact matching to avoid the Review & Go Live step navigation control.
+- Follow-up browser verification is pending; no WhatsApp provider or dispatch behavior changed.

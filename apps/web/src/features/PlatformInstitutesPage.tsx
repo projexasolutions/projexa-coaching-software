@@ -7,6 +7,7 @@ import {useAuth} from './auth/authStore';
 const emptyForm={name:'',slug:'',instituteType:'OTHER',timezone:'Asia/Kolkata',contactEmail:'',contactPhone:''};
 
 export default function PlatformInstitutesPage(){
+ const canRead=Boolean(useAuth(s=>s.session?.permissions?.includes('platform.institutes.read')));
  const canManage=Boolean(useAuth(s=>s.session?.permissions?.includes('platform.institutes.manage')));
  const[rows,setRows]=useState<any[]>([]),[open,setOpen]=useState(false),[form,setForm]=useState<any>(emptyForm);
  const[error,setError]=useState(''),[loading,setLoading]=useState(true),[mutating,setMutating]=useState(false);
@@ -23,7 +24,10 @@ export default function PlatformInstitutesPage(){
    if(sequence===requestSequence.current)setError(e?.response?.data?.message||'Unable to load platform institutes.');
   }finally{if(sequence===requestSequence.current)setLoading(false)}
  }
- useEffect(()=>{void load();return ()=>{requestSequence.current+=1}},[]);
+ useEffect(()=>{
+  if(canRead)void load();else setLoading(false);
+  return ()=>{requestSequence.current+=1};
+ },[canRead]);
 
  const validName=Boolean(String(form.name||'').trim())&&String(form.name).trim().length<=150;
  const validSlug=/^[a-z0-9-]{2,100}$/.test(String(form.slug||'').trim().toLowerCase());
@@ -44,6 +48,8 @@ export default function PlatformInstitutesPage(){
   catch(e:any){setError(e?.response?.data?.message||'Unable to update institute.')}
   finally{setBusyInstituteId(null);setMutating(false)}
  }
+
+ if(!canRead)return <Alert severity="error">You do not have permission to view platform institutes.</Alert>;
 
  return <Stack spacing={2.5}>
   {error&&<Alert severity="error" action={<Button color="inherit" size="small" onClick={()=>void load()}>Retry</Button>}>{error}</Alert>}

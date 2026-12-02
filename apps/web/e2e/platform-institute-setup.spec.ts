@@ -27,11 +27,11 @@ test('platform read-only administrators can inspect setup but cannot edit or act
  await expect(page.getByText(/Read-only platform setup view/)).toBeVisible();
  await expect(page.getByLabel('Institute name')).toBeDisabled();
  await expect(page.getByRole('button',{name:'Save profile'})).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Go Live'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Go Live',exact:true})).toHaveCount(0);
  expect(writes).toEqual([]);
 });
 test('failed platform setup load offers retry and never exposes premature write controls',async({page})=>{
- let failures=1;
+ let failures=2;
  await page.route('http://localhost:8080/api/v1/**',async route=>{
   const request=route.request(),url=new URL(request.url()),path=url.pathname.slice('/api/v1'.length);
   if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers:CORS_HEADERS});return;}
@@ -78,3 +78,19 @@ test('platform institute list shows an empty state and hides management controls
  await expect(page.getByText(/No institutes found/)).toBeVisible();
  await expect(page.getByRole('button',{name:'Add Institute'})).toHaveCount(0);
 });
+test('platform administrators without institute read permission do not request platform institute data',async({page})=>{
+ const requests:string[]=[];
+ await page.route('http://localhost:8080/api/v1/**',async route=>{
+  const request=route.request(),url=new URL(request.url()),path=url.pathname.slice('/api/v1'.length);
+  if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers:CORS_HEADERS});return;}
+  requests.push(request.method()+' '+path);
+  await route.fulfill({status:403,headers:CORS_HEADERS,contentType:'application/json',body:JSON.stringify({message:'Forbidden'})});
+ });
+ await seedPlatformAdmin(page,[]);
+ await page.goto('/admin/institutes');
+ await expect(page.getByText(/You do not have permission to view platform institutes/)).toBeVisible();
+ await page.goto('/admin/institutes/tenant-no-read');
+ await expect(page.getByText(/You do not have permission to view platform institute setup/)).toBeVisible();
+ expect(requests).toEqual([]);
+});
+

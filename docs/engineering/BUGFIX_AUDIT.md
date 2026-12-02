@@ -2652,3 +2652,8 @@ Finish Platform Institute Setup UI request sequencing/error retry; then build a 
 1. Add a backend-authenticated browser fixture using isolated PostgreSQL tenants and actual platform-admin test users.
 2. Verify platform.institutes.read versus platform.institutes.manage against Spring Security at the HTTP boundary.
 3. Revisit Meta category/quality/account webhook payload contracts after the platform setup permission boundary is verified.
+### M7b-17 verification correction
+
+- Initial push CI #1446 (run 46890294361) passed static checks and all 444 API tests but exposed two Playwright fixture/assertion issues: React StrictMode replays the initial effect (so the failure mock must cover both initial requests), and the broad accessible-name locator for Go Live also matched the Review & Go Live step-navigation button. The test now uses an exact action-name match and accounts for StrictMode replay.
+- Added explicit frontend read-permission gates to both platform institute pages. Platform administrators lacking platform.institutes.read now see an access-denied state and do not issue platform institute API requests; management controls still separately require platform.institutes.manage.
+- Added a browser regression for the no-read-permission case. Follow-up CI is required before this correction is marked verified.
