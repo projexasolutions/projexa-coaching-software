@@ -28,6 +28,7 @@ public class WhatsAppWebhookService {
     private static final int MAX_TOTAL_INBOUND_MESSAGES = 500;
     private static final int MAX_TOTAL_TEMPLATE_STATUS_EVENTS = 100;
     private static final int MAX_TOTAL_TEMPLATE_SIGNAL_EVENTS = 100;
+    private static final int MAX_TOTAL_PHONE_SIGNAL_EVENTS = 100;
     private static final int MAX_PENDING_ATTEMPTS = 10;
 
     private static final String VERIFY_SQL = """
@@ -37,14 +38,14 @@ public class WhatsAppWebhookService {
         where s.tenant_id=?
         """;
     private static final String SETTINGS_SQL = """
-        select s.business_account_id,s.phone_number_id,s.app_secret_ciphertext
+        select s.business_account_id,s.phone_number_id,s.verified_phone_number,s.app_secret_ciphertext
         from tenant_whatsapp_settings s
         join tenants t on t.id=s.tenant_id
         where s.tenant_id=? and t.status='ACTIVE'
         for share of t,s
         """;
     private static final String SETTINGS_LOOKUP_SQL = """
-        select s.business_account_id,s.phone_number_id,s.app_secret_ciphertext
+        select s.business_account_id,s.phone_number_id,s.verified_phone_number,s.app_secret_ciphertext
         from tenant_whatsapp_settings s
         join tenants t on t.id=s.tenant_id
         where s.tenant_id=? and t.status='ACTIVE'
@@ -134,6 +135,30 @@ public class WhatsAppWebhookService {
         where tenant_id=? and id=?
         """;
 
+    private static final String INSERT_PHONE_SIGNAL_EVENT_SQL = """
+        insert into whatsapp_phone_signal_webhook_events(
+            id,tenant_id,event_key,phone_fingerprint,event_type,limit_tier,provider_timestamp,payload_digest,processing_status)
+        values(?,?,?,?,?,?,?,?, 'RECEIVED')
+        on conflict do nothing
+        """;
+    private static final String LOCK_PHONE_SIGNAL_EVENT_SQL = """
+        select event_key,phone_fingerprint,event_type,limit_tier,provider_timestamp,payload_digest
+        from whatsapp_phone_signal_webhook_events
+        where tenant_id=? and (event_key=? or (phone_fingerprint=? and provider_timestamp=?))
+        for update
+        """;
+    private static final String LATEST_PHONE_SIGNAL_EVENT_SQL = """
+        select provider_timestamp
+        from whatsapp_phone_signal_webhook_events
+        where tenant_id=? and phone_fingerprint=? and processing_status='PROCESSED'
+        order by provider_timestamp desc
+        limit 1
+        """;
+    private static final String COMPLETE_PHONE_SIGNAL_EVENT_SQL = """
+        update whatsapp_phone_signal_webhook_events
+        set processing_status=?,processing_reason=?,processed_at=now()
+        where tenant_id=? and event_key=? and processing_status='RECEIVED'
+        """;
     private static final String LOCK_EVENT_SQL = """
         select processing_status from whatsapp_webhook_events
         where tenant_id=? and event_key=? for update
@@ -190,6 +215,8 @@ public class WhatsAppWebhookService {
     private record TemplateSignalEvent(String providerTemplateId, String templateName, String language,
                                        String eventType, String previousValue, String newValue,
                                        Instant timestamp, Instant scheduledAt, String eventKey, String payloadDigest) {}
+    private record PhoneSignalEvent(String phoneFingerprint, String eventType, String limitTier,
+                                    Instant timestamp, String eventKey, String payloadDigest) {}
 
     public boolean verifyChallenge(UUID tenantId, String mode, String verifyToken, String challenge) {
         if (tenantId == null || !"subscribe".equals(mode)
@@ -243,7 +270,8 @@ public class WhatsAppWebhookService {
         }
         if (!constantEquals(appSecret, lockedSecret)
                 || !java.util.Objects.equals(value(setting, "business_account_id"), value(lockedSetting, "business_account_id"))
-                || !java.util.Objects.equals(value(setting, "phone_number_id"), value(lockedSetting, "phone_number_id"))) {
+                || !java.util.Objects.equals(value(setting, "phone_number_id"), value(lockedSetting, "phone_number_id"))
+                || !java.util.Objects.equals(value(setting, "verified_phone_number"), value(lockedSetting, "verified_phone_number"))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
         }
         setting = lockedSetting;
@@ -278,6 +306,7 @@ public class WhatsAppWebhookService {
         int received = 0, duplicates = 0, applied = 0, ignored = 0, pending = 0;
         int inboundOptOuts = 0, totalStatuses = 0, totalInboundMessages = 0, totalTemplateStatusEvents = 0;
         int totalTemplateSignalEvents = 0;
+        int totalPhoneSignalEvents = 0;
 
         for (JsonNode entry : entries) {
             if (!expectedWaba.equals(entry.path("id").asText())) {
@@ -421,6 +450,42 @@ public class WhatsAppWebhookService {
                     applied++;
                     continue;
                 }
+                if ("phone_number_quality_update".equals(field)) {
+                    if (++totalPhoneSignalEvents > MAX_TOTAL_PHONE_SIGNAL_EVENTS) {
+                        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                            "Webhook contains too many phone-number quality events.");
+                    }
+                    PhoneSignalEvent event = parsePhoneSignal(tenantId, entry.path("time"), change.path("value"),
+                        value(setting, "verified_phone_number"));
+                    received++;
+                    // Serialize only this tenant/phone watermark; unrelated message/template callbacks remain concurrent.
+                    db.queryForList("select pg_advisory_xact_lock(hashtextextended(?,0))",
+                        tenantId + ":" + event.phoneFingerprint());
+                    Timestamp providerTimestamp = Timestamp.from(event.timestamp());
+                    int inserted = db.update(INSERT_PHONE_SIGNAL_EVENT_SQL, UUID.randomUUID(), tenantId,
+                        event.eventKey(), event.phoneFingerprint(), event.eventType(), event.limitTier(),
+                        providerTimestamp, event.payloadDigest());
+                    if (inserted == 0) {
+                        List<Map<String,Object>> existing = db.queryForList(LOCK_PHONE_SIGNAL_EVENT_SQL,
+                            tenantId, event.eventKey(), event.phoneFingerprint(), providerTimestamp);
+                        if (existing.size() != 1 || !matchesPhoneSignalEvent(existing.get(0), event)) {
+                            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Phone-number quality event conflicts with an existing provider event.");
+                        }
+                        duplicates++;
+                        continue;
+                    }
+                    List<Map<String,Object>> latest = db.queryForList(LATEST_PHONE_SIGNAL_EVENT_SQL,
+                        tenantId, event.phoneFingerprint());
+                    if (!latest.isEmpty() && !event.timestamp().isAfter(instant(latest.get(0).get("provider_timestamp")))) {
+                        completePhoneSignalEvent(tenantId, event.eventKey(), "IGNORED", "STALE_PROVIDER_TIMESTAMP");
+                        ignored++;
+                        continue;
+                    }
+                    completePhoneSignalEvent(tenantId, event.eventKey(), "PROCESSED", "APPLIED");
+                    applied++;
+                    continue;
+                }
                 if (!"messages".equals(field)) {
                     ignored++;
                     continue;
@@ -544,6 +609,70 @@ public class WhatsAppWebhookService {
             }
         }
         return new ProcessingSummary(received, duplicates, applied, ignored, pending, inboundOptOuts);
+    }
+
+    private PhoneSignalEvent parsePhoneSignal(UUID tenantId, JsonNode entryTime, JsonNode value, String verifiedPhone) {
+        if (value == null || !value.isObject()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number quality payload is invalid.");
+        }
+        String timestampText = entryTime == null ? "" : entryTime.asText("");
+        if (!timestampText.matches("[0-9]{1,12}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number quality timestamp is invalid.");
+        }
+        Instant timestamp;
+        try {
+            timestamp = Instant.ofEpochSecond(Long.parseLong(timestampText));
+        } catch (Exception invalidTimestamp) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number quality timestamp is invalid.");
+        }
+        if (timestamp.isAfter(Instant.now().plusSeconds(300))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number quality timestamp is in the future.");
+        }
+
+        String normalizedPhone = WhatsAppPhoneNumberIdentity.normalizeDisplayPhone(
+            value.path("display_phone_number").asText(""));
+        if (normalizedPhone == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number quality display number is invalid.");
+        }
+        String normalizedVerifiedPhone = WhatsAppPhoneNumberIdentity.normalizeDisplayPhone(verifiedPhone);
+        if (normalizedVerifiedPhone == null || !normalizedPhone.equals(normalizedVerifiedPhone)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Phone-number quality event does not match this tenant's verified display number.");
+        }
+
+        String eventType = value.path("event").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+        String limitTier = value.path("max_daily_conversations_per_business").asText("")
+            .trim().toUpperCase(java.util.Locale.ROOT);
+        if (!List.of("ONBOARDING", "THROUGHPUT_UPGRADE").contains(eventType)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number quality event type is invalid.");
+        }
+        if (!List.of("TIER_50", "TIER_250", "TIER_2K", "TIER_10K", "TIER_100K",
+                "TIER_NOT_SET", "TIER_UNLIMITED").contains(limitTier)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number throughput tier is invalid.");
+        }
+
+        String fingerprint = WhatsAppPhoneNumberIdentity.fingerprint(tenantId, normalizedPhone);
+        String canonical = tenantId + "\n" + fingerprint + "\n" + eventType + "\n" + timestamp.getEpochSecond();
+        try {
+            return new PhoneSignalEvent(fingerprint, eventType, limitTier, timestamp,
+                sha256(canonical.getBytes(StandardCharsets.UTF_8)),
+                sha256((canonical + "\n" + limitTier).getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception serializationFailure) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number quality event could not be normalized.");
+        }
+    }
+
+    private boolean matchesPhoneSignalEvent(Map<String,Object> row, PhoneSignalEvent event) {
+        return constantEquals(event.eventKey(), value(row, "event_key"))
+            && constantEquals(event.phoneFingerprint(), value(row, "phone_fingerprint"))
+            && constantEquals(event.eventType(), value(row, "event_type"))
+            && constantEquals(event.limitTier(), value(row, "limit_tier"))
+            && java.util.Objects.equals(event.timestamp(), instant(row.get("provider_timestamp")))
+            && constantEquals(event.payloadDigest(), value(row, "payload_digest"));
+    }
+
+    private void completePhoneSignalEvent(UUID tenantId, String eventKey, String status, String reason) {
+        db.update(COMPLETE_PHONE_SIGNAL_EVENT_SQL, status, reason, tenantId, eventKey);
     }
 
     private TemplateSignalEvent parseTemplateSignal(UUID tenantId, JsonNode entryTime, String field, JsonNode value) {
