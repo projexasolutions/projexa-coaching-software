@@ -3222,3 +3222,14 @@ No V62 migration or account-event code was added in this run. No production migr
 - This is display-only; it does not alter dispatch policy or infer provider approval/restriction.
 - Mark verified only after the current head's frontend E2E and production build pass.
 
+
+
+## Verification and account-lifecycle gate — 2026-12-03
+
+- V61 phone-throughput metadata remains CI-verified by push/PR CI #1562/#1563 (API 472 tests, PostgreSQL migration/tests, frontend unit 38/38, Playwright 23/23 and real backend-authenticated browser).
+- Settings API/UI field contract fix for `providerMessagingLimitTier` is committed as `07a3d4d8a8c22a5fdd81c09570f1028eaa7b822a`. Push #1579 (46973260605) and PR #1580 (46973268745) passed all four jobs. This verifies UI rendering, not live Meta account state or delivery.
+- Re-audit of current source confirms account_update/account_alerts are not yet processed and the existing final-send policy does not yet evaluate normalized Meta account restrictions. V62 is therefore **not started** and must be implemented before production readiness.
+- V62 must model restriction scope (WABA/business vs phone), preserve distinctions between messaging and calling restrictions, and avoid treating generic violations/alerts as blanket bans. DISABLE/REINSTATE updates must be monotonic; REINSTATE must not auto-enable the tenant worker.
+- Partner events remain blocked until a verified Meta App ID → partner WABA → customer WABA/tenant mapping exists. Never route partner events solely by outer `entry.id`.
+- Persist normalized codes/timestamps/digests only; do not store raw callback bodies, free-text alert descriptions or remediation prose.
+- Next: implement V62 forward-only migration and account event ledger, wire applicable restrictions into the existing final-send policy, add PostgreSQL replay/concurrency/cross-tenant tests, and verify full push/PR CI. Worker remains default-disabled.
