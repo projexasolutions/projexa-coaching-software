@@ -25,6 +25,7 @@ public class WhatsAppWebhookService {
     private static final int MAX_CHANGES_PER_ENTRY = 20;
     private static final int MAX_STATUSES_PER_CHANGE = 100;
     private static final int MAX_TOTAL_STATUSES = 500;
+    private static final int MAX_TOTAL_INBOUND_MESSAGES = 500;
     private static final int MAX_PENDING_ATTEMPTS = 10;
 
     private static final String VERIFY_SQL = """
@@ -58,6 +59,11 @@ public class WhatsAppWebhookService {
     private static final String LOCK_EVENT_SQL = """
         select processing_status from whatsapp_webhook_events
         where tenant_id=? and event_key=? for update
+        """;
+    private static final String LOCK_INBOUND_SQL = """
+        select event_key,sender_hash,opt_out_keyword,payload_digest
+        from whatsapp_inbound_events
+        where tenant_id=? and provider_message_id=? for update
         """;
     private static final String ATTEMPT_EVENT_SQL = """
         update whatsapp_webhook_events
@@ -155,7 +161,8 @@ public class WhatsAppWebhookService {
 
         String expectedWaba = value(setting, "business_account_id");
         String expectedPhone = value(setting, "phone_number_id");
-        int received = 0, duplicates = 0, applied = 0, ignored = 0, pending = 0, inboundOptOuts = 0, totalStatuses = 0;
+        int received = 0, duplicates = 0, applied = 0, ignored = 0, pending = 0;
+        int inboundOptOuts = 0, totalStatuses = 0, totalInboundMessages = 0;
 
         for (JsonNode entry : entries) {
             if (!expectedWaba.equals(entry.path("id").asText())) {
@@ -176,6 +183,10 @@ public class WhatsAppWebhookService {
                     if (!inboundMessages.isArray() || inboundMessages.size() > MAX_STATUSES_PER_CHANGE) {
                         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook inbound message list is invalid.");
                     }
+                    totalInboundMessages += inboundMessages.size();
+                    if (totalInboundMessages > MAX_TOTAL_INBOUND_MESSAGES) {
+                        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Webhook contains too many inbound messages.");
+                    }
                     for (JsonNode inboundNode : inboundMessages) {
                         InboundOptOutEvent inbound = parseInboundOptOut(tenantId, inboundNode);
                         if (inbound == null) {
@@ -187,6 +198,16 @@ public class WhatsAppWebhookService {
                             inbound.messageId(), inbound.eventKey(), inbound.senderHash(), inbound.keyword(),
                             Timestamp.from(inbound.timestamp()), inbound.payloadDigest(), inbound.sourceReference());
                         if (insertedInbound == 0) {
+                            List<Map<String,Object>> existing = db.queryForList(
+                                LOCK_INBOUND_SQL, tenantId, inbound.messageId());
+                            if (existing.size() != 1
+                                    || !constantEquals(inbound.eventKey(), value(existing.get(0), "event_key"))
+                                    || !constantEquals(inbound.senderHash(), value(existing.get(0), "sender_hash"))
+                                    || !constantEquals(inbound.keyword(), value(existing.get(0), "opt_out_keyword"))
+                                    || !constantEquals(inbound.payloadDigest(), value(existing.get(0), "payload_digest"))) {
+                                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                    "Inbound provider message identifier conflicts with an existing event.");
+                            }
                             duplicates++;
                             continue;
                         }
@@ -312,9 +333,10 @@ public class WhatsAppWebhookService {
         String senderHash = cipher.fingerprint(tenantId, recipientE164);
         String canonical = tenantId + "\n" + messageId + "\n" + senderHash + "\n" + keyword;
         try {
+            String payloadCanonical = canonical + "\\n" + timestamp.getEpochSecond();
             return new InboundOptOutEvent(messageId, recipientE164, keyword, timestamp, senderHash,
                 sha256(canonical.getBytes(StandardCharsets.UTF_8)),
-                sha256(mapper.writeValueAsBytes(node)),
+                sha256(payloadCanonical.getBytes(StandardCharsets.UTF_8)),
                 sha256(messageId.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception serializationFailure) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inbound opt-out could not be normalized.");
