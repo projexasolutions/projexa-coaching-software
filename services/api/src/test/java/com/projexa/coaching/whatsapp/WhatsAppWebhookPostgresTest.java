@@ -102,7 +102,7 @@ class WhatsAppWebhookPostgresTest {
 
     private void cleanup(Fixture f, UUID tenant) {
         f.db().update("delete from whatsapp_webhook_events where tenant_id=?", tenant);
-        cleanup(f, tenant);
+        f.db().update("delete from tenants where id=?", tenant);
     }
 
     @Test void verifiesTenantScopedChallenge() {
