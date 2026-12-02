@@ -17,7 +17,7 @@ public class WhatsAppSettingsService {
   Map<String,Object> out=summary(rows.get(0));
   addPhoneSignalSummary(out,tenant,value(rows.get(0),"business_account_id"),value(rows.get(0),"verified_phone_number"));
   return out;
- }}
+ }
  @Transactional public Map<String,Object> save(UUID tenant,SettingsRequest r){
   validate(r);
   // Match the final-send lock order: tenant lifecycle first, then tenant WhatsApp settings.
@@ -81,7 +81,7 @@ public class WhatsAppSettingsService {
  }
  private void addPhoneSignalSummary(Map<String,Object> out,UUID tenant,String businessAccountId,String verifiedPhone){
   String normalized=WhatsAppPhoneNumberIdentity.normalizeDisplayPhone(verifiedPhone);
-  if(normalized==null)return;
+  if(normalized==null||businessAccountId==null||businessAccountId.isBlank())return;
   String fingerprint=cipher.fingerprint(tenant,businessAccountId+"\n+"+normalized);
   List<Map<String,Object>> signals=db.queryForList("""
    select event_type,limit_tier,provider_timestamp
