@@ -5,6 +5,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.mockito.ArgumentCaptor;
@@ -30,7 +31,7 @@ class HomeworkControllerTest {
 
   @Test void gradeUsesEightInsertParametersAndTenantGuardedUpsert(){
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(assignmentRow(BATCH)).thenReturn(Map.of("assignment_id",ASSIGNMENT,"student_id",STUDENT,"status","GRADED"));
-    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenReturn(List.of(STUDENT));
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
 
     controller.grade(ASSIGNMENT,STUDENT,new HomeworkController.SubmissionRequest(null,"graded",50d,"review"));
@@ -47,19 +48,21 @@ class HomeworkControllerTest {
     assertTrue(assignmentLookup.getAllValues().get(0).contains("for update"));
     assertTrue(assignmentLookup.getAllValues().get(0).contains("tenant_id=?"));
     ArgumentCaptor<String> eligibility=ArgumentCaptor.forClass(String.class);
-    verify(db).queryForObject(eligibility.capture(),eq(Integer.class),any(Object[].class));
+    verify(db).queryForList(eligibility.capture(),eq(UUID.class),any(Object[].class));
     assertTrue(eligibility.getValue().contains("join students st"));
+    assertTrue(eligibility.getValue().contains("for share of e, st"));
   }
 
   @Test void rejectsInactiveStudentBeforeGradingWrite(){
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(assignmentRow(BATCH));
-    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenReturn(List.of());
     assertThrows(IllegalArgumentException.class,()->controller.grade(ASSIGNMENT,STUDENT,new HomeworkController.SubmissionRequest(null,"GRADED",10d,null)));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
 
   @Test void preventsMovingHomeworkAfterSubmissionsExist() {
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(assignmentRow(BATCH));
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenReturn(List.of(BATCH));
     when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
     assertThrows(IllegalArgumentException.class,()->controller.update(ASSIGNMENT,new HomeworkController.HomeworkRequest(OTHER_BATCH,null,"Changed",null,null)));
     verify(db,never()).update(contains("update assignments"),any(Object[].class));
@@ -86,6 +89,7 @@ class HomeworkControllerTest {
   }
 
   @Test void updateIsTransactional() throws Exception {
+    assertTrue(HomeworkController.class.getMethod("create",HomeworkController.HomeworkRequest.class).isAnnotationPresent(Transactional.class));
     assertTrue(HomeworkController.class.getMethod("update",UUID.class,HomeworkController.HomeworkRequest.class).isAnnotationPresent(Transactional.class));
   }
 
@@ -94,6 +98,56 @@ class HomeworkControllerTest {
       Method method=Arrays.stream(HomeworkController.class.getMethods()).filter(m->m.getName().equals(name)).findFirst().orElseThrow();
       assertTrue(method.getAnnotation(PreAuthorize.class).value().contains("homework.manage"),name);
     }
+  }
+
+
+  @Test void createLocksActiveBatchAndTeacherBeforeCheckingAssignmentAndWriting(){
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenAnswer(invocation->{
+      String sql=invocation.getArgument(0);
+      if(sql.contains("from batches"))return List.of(BATCH);
+      if(sql.contains("from teachers"))return List.of(UUID.fromString("50000000-0000-0000-0000-000000000003"));
+      return List.of();
+    });
+    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
+    when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(assignmentRow(BATCH));
+
+    controller.create(new HomeworkController.HomeworkRequest(BATCH,UUID.fromString("50000000-0000-0000-0000-000000000003"),"New homework",null,null));
+
+    org.mockito.InOrder order=inOrder(db);
+    order.verify(db).queryForList(contains("from batches"),eq(UUID.class),any(Object[].class));
+    order.verify(db).queryForList(contains("from teachers"),eq(UUID.class),any(Object[].class));
+    order.verify(db).queryForObject(contains("from teacher_batch_assignments"),eq(Integer.class),any(Object[].class));
+    order.verify(db).update(contains("insert into assignments"),any(Object[].class));
+  }
+
+  @Test void updateLocksActiveBatchAndTeacherBeforeChangingHomework(){
+    UUID teacher=UUID.fromString("50000000-0000-0000-0000-000000000003");
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(assignmentRow(BATCH)).thenReturn(assignmentRow(BATCH));
+    when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenAnswer(invocation->{
+      String sql=invocation.getArgument(0);
+      if(sql.contains("from batches"))return List.of(BATCH);
+      if(sql.contains("from teachers"))return List.of(teacher);
+      return List.of();
+    });
+    when(db.queryForObject(contains("from teacher_batch_assignments"),eq(Integer.class),any(Object[].class))).thenReturn(1);
+    when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+
+    controller.update(ASSIGNMENT,new HomeworkController.HomeworkRequest(BATCH,teacher,"Updated homework",null,null));
+
+    org.mockito.InOrder order=inOrder(db);
+    order.verify(db).queryForMap(contains("for update"),any(Object[].class));
+    order.verify(db).queryForList(contains("from batches"),eq(UUID.class),any(Object[].class));
+    order.verify(db).queryForList(contains("from teachers"),eq(UUID.class),any(Object[].class));
+    order.verify(db).queryForObject(contains("from teacher_batch_assignments"),eq(Integer.class),any(Object[].class));
+    order.verify(db).update(contains("update assignments"),any(Object[].class));
+  }
+
+  @Test void databaseFailureIsNotMisreportedAsMissingHomework(){
+    when(db.queryForMap(contains("for update"),any(Object[].class)))
+      .thenThrow(new DataAccessResourceFailureException("database unavailable"));
+    assertThrows(DataAccessResourceFailureException.class,()->controller.update(
+      ASSIGNMENT,new HomeworkController.HomeworkRequest(BATCH,null,"Updated",null,null)));
   }
 
   private Map<String,Object> assignmentRow(UUID batch){

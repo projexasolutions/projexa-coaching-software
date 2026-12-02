@@ -84,6 +84,9 @@ function Shell({children}:{children:ReactNode}){
    if(path.startsWith('/admin/')) return session?.roles?.includes('PLATFORM_ADMIN');
    if(path==='/owner/roles') return session?.permissions?.includes('roles.manage');
    if(path==='/owner/users') return session?.permissions?.includes('users.manage')||session?.permissions?.includes('settings.manage');
+   if(path==='/owner/homework') return session?.permissions?.some(permission=>['homework.manage','dashboard.read'].includes(permission));
+   if(path==='/owner/faculty') return session?.permissions?.some(permission=>['teachers.read','dashboard.read'].includes(permission));
+   if(path==='/owner/timetable') return session?.permissions?.some(permission=>['timetable.manage','dashboard.read'].includes(permission));
    return true;
   })})).filter(group=>group.items.length);
 
@@ -202,7 +205,7 @@ export default function App(){return <BrowserRouter><Routes>
  <Route path="/owner/finance" element={<Guard><Shell><Page title="Finance" subtitle="Manage invoices, collections and outstanding fees."><LiveFinancePage/></Page></Shell></Guard>}/>
  <Route path="/owner/timetable" element={<Guard><PermissionGuard anyOf={["timetable.manage","dashboard.read"]}><Shell><Page title="Timetable Management" subtitle="Schedule batches, teachers and classrooms with conflict protection."><TimetablePage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/faculty" element={<Guard><PermissionGuard anyOf={["teachers.read","dashboard.read"]}><Shell><Page title="Faculty Management" subtitle="Manage teachers, teaching assignments and classroom resources."><FacultyPage/></Page></Shell></PermissionGuard></Guard>}/>
- <Route path="/owner/homework" element={<Guard><Shell><Page title="Teaching & Learning" subtitle="Create homework and track student submissions."><HomeworkPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/homework" element={<Guard><PermissionGuard anyOf={["homework.manage","dashboard.read"]}><Shell><Page title="Teaching & Learning" subtitle="Create homework and track student submissions."><HomeworkPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/exams" element={<Guard><Shell><Page title="Exams & Results" subtitle="Build exams, configure subjects and manage question sets."><ExamsPage/></Page></Shell></Guard>}/>
  <Route path="/owner/results" element={<Guard><Shell><Page title="Results & Analytics" subtitle="Generate, publish and analyze examination performance."><ResultsPage/></Page></Shell></Guard>}/>
  <Route path="/owner/intelligence" element={<Guard><Shell><Page title="AI Intelligence" subtitle="Prioritize institute risks and learning opportunities from operational data."><IntelligencePage/></Page></Shell></Guard>}/>

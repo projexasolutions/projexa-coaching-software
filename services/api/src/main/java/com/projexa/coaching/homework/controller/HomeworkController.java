@@ -1,6 +1,7 @@
 package com.projexa.coaching.homework.controller;
 
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,9 +41,10 @@ public class HomeworkController {
 
   @PostMapping
   @PreAuthorize("hasAuthority('homework.manage')")
+  @Transactional
   public Map<String,Object> create(@RequestBody HomeworkRequest r){
-    UUID t=TenantContextHolder.getRequired(); validate(r); requireBatch(t,r.batchId());
-    if(r.teacherId()!=null) requireTeacher(t,r.teacherId());
+    UUID t=TenantContextHolder.getRequired(); validate(r); requireActiveBatchLocked(t,r.batchId());
+    if(r.teacherId()!=null) requireActiveTeacherLocked(t,r.teacherId());
     if(r.teacherId()!=null) requireTeacherBatch(t,r.teacherId(),r.batchId());
     UUID id=UUID.randomUUID();
     db.update("insert into assignments(id,tenant_id,batch_id,teacher_id,title,description,due_at) values(?,?,?,?,?,?,?)",
@@ -54,8 +56,8 @@ public class HomeworkController {
   @PreAuthorize("hasAuthority('homework.manage')")
   @Transactional
   public Map<String,Object> update(@PathVariable UUID id,@RequestBody HomeworkRequest r){
-    UUID t=TenantContextHolder.getRequired(); Map<String,Object> existing=getForUpdate(t,id); validate(r); requireBatch(t,r.batchId());
-    if(r.teacherId()!=null) requireTeacher(t,r.teacherId());
+    UUID t=TenantContextHolder.getRequired(); Map<String,Object> existing=getForUpdate(t,id); validate(r); requireActiveBatchLocked(t,r.batchId());
+    if(r.teacherId()!=null) requireActiveTeacherLocked(t,r.teacherId());
     if(r.teacherId()!=null) requireTeacherBatch(t,r.teacherId(),r.batchId());
     if(!Objects.equals(existing.get("batch_id"),r.batchId()) && count("select count(*) from assignment_submissions where assignment_id=? and tenant_id=?",id,t)>0)
       throw new IllegalArgumentException("Homework cannot be moved to another batch after submissions exist");
@@ -94,8 +96,14 @@ public class HomeworkController {
   @Transactional
   public Map<String,Object> grade(@PathVariable UUID id,@PathVariable UUID studentId,@RequestBody SubmissionRequest r){
     UUID t=TenantContextHolder.getRequired(); Map<String,Object> a=getForUpdate(t,id);
-    if(count("select count(*) from enrollments e join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE' where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'",t,studentId,a.get("batch_id"))==0)
-      throw new IllegalArgumentException("Student is not actively enrolled in this homework batch");
+    List<UUID> eligible=db.queryForList("""
+      select e.student_id
+      from enrollments e
+      join students st on st.id=e.student_id and st.tenant_id=e.tenant_id and st.status='ACTIVE'
+      where e.tenant_id=? and e.student_id=? and e.batch_id=? and e.status='ACTIVE'
+      for share of e, st
+      """,UUID.class,t,studentId,a.get("batch_id"));
+    if(eligible.isEmpty()) throw new IllegalArgumentException("Student is not actively enrolled in this homework batch");
     String status=r==null||r.status()==null?"SUBMITTED":r.status().trim().toUpperCase(Locale.ROOT);
     if(!Set.of("PENDING","SUBMITTED","GRADED","LATE").contains(status)) throw new IllegalArgumentException("Unsupported submission status");
     if(r!=null && r.score()!=null && r.score()<0) throw new IllegalArgumentException("Score cannot be negative");
@@ -119,11 +127,18 @@ public class HomeworkController {
     );
   }
 
-  private Map<String,Object> get(UUID t,UUID id){try{return db.queryForMap("select id,batch_id,teacher_id,title,description,due_at,created_at from assignments where id=? and tenant_id=?",id,t);}catch(Exception e){throw new IllegalArgumentException("Homework not found");}}
-  private Map<String,Object> getForUpdate(UUID t,UUID id){try{return db.queryForMap("select id,batch_id,teacher_id,title,description,due_at,created_at from assignments where id=? and tenant_id=? for update",id,t);}catch(Exception e){throw new IllegalArgumentException("Homework not found");}}
+  private Map<String,Object> get(UUID t,UUID id){try{return db.queryForMap("select id,batch_id,teacher_id,title,description,due_at,created_at from assignments where id=? and tenant_id=?",id,t);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Homework not found");}}
+  private Map<String,Object> getForUpdate(UUID t,UUID id){try{return db.queryForMap("select id,batch_id,teacher_id,title,description,due_at,created_at from assignments where id=? and tenant_id=? for update",id,t);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Homework not found");}}
   private void requireAssignment(UUID t,UUID id){get(t,id);}
   private void requireBatch(UUID t,UUID id){if(id==null||count("select count(*) from batches where id=? and tenant_id=? and status='ACTIVE'",id,t)==0)throw new IllegalArgumentException("Batch is invalid for this institute");}
-  private void requireTeacher(UUID t,UUID id){if(count("select count(*) from teachers where id=? and tenant_id=? and status='ACTIVE'",id,t)==0)throw new IllegalArgumentException("Teacher is invalid for this institute");}
+  private void requireActiveBatchLocked(UUID t,UUID id){
+    if(id==null||db.queryForList("select id from batches where id=? and tenant_id=? and status='ACTIVE' for share",UUID.class,id,t).isEmpty())
+      throw new IllegalArgumentException("Batch is invalid for this institute");
+  }
+  private void requireActiveTeacherLocked(UUID t,UUID id){
+    if(id==null||db.queryForList("select id from teachers where id=? and tenant_id=? and status='ACTIVE' for share",UUID.class,id,t).isEmpty())
+      throw new IllegalArgumentException("Teacher is invalid for this institute");
+  }
   private void requireTeacherBatch(UUID t,UUID teacherId,UUID batchId){if(count("select count(*) from teacher_batch_assignments tba join teachers te on te.id=tba.teacher_id and te.tenant_id=? join batches b on b.id=tba.batch_id and b.tenant_id=? where tba.teacher_id=? and tba.batch_id=? and te.status='ACTIVE' and b.status='ACTIVE'",t,t,teacherId,batchId)==0)throw new IllegalArgumentException("Teacher is not assigned to this active batch");}
   private void validate(HomeworkRequest r){if(r==null||r.batchId()==null)throw new IllegalArgumentException("Batch is required");if(r.title()==null||r.title().trim().isEmpty())throw new IllegalArgumentException("Title is required");if(r.title().trim().length()>200)throw new IllegalArgumentException("Title cannot exceed 200 characters");}
   private String trim(String s){if(s==null)return null;String v=s.trim();return v.isEmpty()?null:v;}
