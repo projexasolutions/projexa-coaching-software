@@ -3097,3 +3097,48 @@ Official Meta references:
 - Phone-specific events must resolve using the documented display phone number when present; account-level events remain WABA-scoped. Ambiguous phone mappings are rejected.
 
 M7b-21a is **IN PROGRESS**. No V61 migration or throughput handler has been committed yet. V60 remains verified by push CI #1524/#1526 and PR CI #1525/#1527; all four jobs passed on both code and documentation checkpoints. No production migration, live Meta callback, credential, send or worker activation is claimed.
+
+
+## M7b-21a — Phone-number messaging-limit / throughput signals
+
+**Status: IN PROGRESS — full CI pending.**
+
+Meta contract verified from the official `phone_number_quality_update` reference on 2026-12-03:
+- `display_phone_number` identifies the phone number; this callback does not provide `phone_number_id`.
+- `event` is `ONBOARDING` or `THROUGHPUT_UPGRADE`.
+- The current field is `max_daily_conversations_per_business`; legacy `old_limit` and `current_limit` were scheduled for removal in February 2026.
+- The field describes the owning business portfolio's messaging-limit/throughput tier. Projexa presents it as operational metadata, separate from template quality and local connection state.
+
+Implementation:
+- V61 preflights duplicate/invalid existing display-number mappings, then creates a unique index on WABA + normalized verified display number. It never auto-reassigns or deletes duplicate mappings.
+- New `whatsapp_phone_signal_webhook_events` ledger stores only a tenant/WABA-bound HMAC phone fingerprint, normalized event/tier, provider timestamp, digest and processing state. Raw phone numbers and callback bodies are not stored.
+- Shared Meta callbacks route by WABA + normalized `verified_phone_number` to exactly one tenant; tenant-specific callbacks also verify the display number.
+- Per-phone advisory transaction locking, duplicate comparison, stale timestamp suppression and conflicting same-timestamp HTTP 409 handling are implemented.
+- Settings API/UI expose the latest processed business messaging limit tier independently of technical connection status. This tier alone does not alter final-send eligibility.
+
+Regression tests added:
+- Valid/duplicate/stale signal processing.
+- Invalid event/tier rejection.
+- Conflicting same-timestamp replay.
+- Shared WABA routing to exactly one tenant.
+- Missing/mismatched verified-number rejection.
+- Normalized duplicate ownership index.
+- Settings summary and keyed HMAC fingerprint verification.
+
+Commits:
+- V61 migration `e4c4e088`
+- HMAC/normalization utility `f8519363`
+- Tenant webhook `4f9c1a5b`
+- Shared routing `e9436112`
+- Settings summary `b388214b`
+- UI `09cce93f`
+- PostgreSQL tests `7c422871`
+- Migration test `2fe4d287`
+- Settings static-check correction `1082ba6e`
+
+**Verification gate:** Initial #1542/#1544 static checks caught an extra closing brace in the settings service; it is corrected. Full API/PostgreSQL + fresh V61 migration + frontend + Playwright + real backend-authenticated browser CI must pass on the corrected head before this milestone is marked verified.
+
+Official Meta reference:
+https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/phone_number_quality_update
+
+Next milestone after verification: M7b-21b WABA account restrictions, disabled/reinstated lifecycle, partner app installation/offboarding and normalized account alerts. Raw alert descriptions/remediation prose remain excluded.
