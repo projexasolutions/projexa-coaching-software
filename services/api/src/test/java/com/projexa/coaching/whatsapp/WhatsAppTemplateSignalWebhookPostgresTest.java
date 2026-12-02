@@ -405,8 +405,8 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
             assertEquals("CONNECTED", summary.get("connectionStatus"));
             assertEquals(false, summary.get("enabled"));
             assertEquals("THROUGHPUT_UPGRADE", summary.get("providerPhoneSignalEvent"));
-            assertEquals("TIER_2K", summary.get("providerPhoneLimitTier"));
-            assertEquals(cipher.fingerprint(tenant, "+14155550101"), f.db().queryForObject("""
+            assertEquals("TIER_2K", summary.get("providerMessagingLimitTier"));
+            assertEquals(cipher.fingerprint(tenant, WABA + "\n+14155550101"), f.db().queryForObject("""
                 select phone_fingerprint from whatsapp_phone_signal_webhook_events where tenant_id=?
                 """, String.class, tenant));
         } finally {
@@ -452,7 +452,7 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
                 select count(*) from whatsapp_phone_signal_webhook_events where tenant_id=?
                 """, Integer.class, tenant));
             Map<String,Object> summary = new WhatsAppSettingsService(f.db(), cipher, null).get(tenant);
-            assertEquals("TIER_2K", summary.get("providerPhoneLimitTier"));
+            assertEquals("TIER_2K", summary.get("providerMessagingLimitTier"));
         } finally {
             cleanup(f, tenant);
         }
