@@ -2828,3 +2828,8 @@ Complete CI #1460; add PostgreSQL lock-contention coverage for setup profile upd
 - Commit: `11599e4f579f4f1760729759d3de15f40dafdcc8`.
 - CI verification for this new test is pending; it is not yet marked passed.
 - No WhatsApp code or runtime gate changed.
+
+
+### M7b-18 CI follow-up
+- CI #1460 (run 46906951421) passed static, API/PostgreSQL and web jobs for the Go Live guards, platform UI gate and browser regression cases.
+- CI #1465 (run 46907242096) includes the real PostgreSQL lock-contention test: static and API/PostgreSQL jobs passed; web Playwright job was still running at the time of this update. Overall workflow completion remains pending.
