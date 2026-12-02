@@ -3169,3 +3169,28 @@ Safety policy:
 - ACCOUNT_VIOLATION and account alerts are operational warnings unless a separate active messaging restriction is present.
 
 **Current status:** shared/tenant processors currently ignore account_update/account_alerts; no V62 code/migration has been committed. Partner-event mapping is a blocker that must be designed before PARTNER_* handling. Next implementation: V62 normalized event ledger + tenant/WABA operational state, then final-send restriction checks and PostgreSQL regressions.
+
+
+## M7b-21b — implementation preflight (2026-12-03)
+
+Status: IN PROGRESS; implementation not started.
+
+Direct branch source inspection confirms:
+- Shared router supports template status, template quality/category, phone throughput and messages. `account_update` and `account_alerts` currently fall through as ignored fields.
+- Tenant processor has no account restriction/alert ledger branch or final-send account restriction check.
+- Shared candidate Meta App Secret selection uses `entry.id`; partner events can identify a distinct customer WABA in `waba_info.waba_id`. Do not implement PARTNER_* fan-out until explicit Meta App ID ↔ partner WABA ↔ tenant mapping is persisted and signature selection is verified.
+- Existing phone throughput routing is by WABA + normalized provider-verified display number. Reuse only for account payloads that actually provide a display number. PHONE_NUMBER account-alert entity IDs are phone_number_id and must use that exact existing ownership mapping.
+- Local tenant enabled, local connection status, provider WABA lifecycle state and phone-specific restrictions must remain separate dimensions.
+
+V62 implementation sequence:
+1. Add normalized account event ledger and account operational state using forward-only migration with duplicate/ownership preflight; never delete or rewrite ambiguous existing settings.
+2. Implement WABA-level `account_update` events first, with strict event/restriction parsing, provider timestamp watermarks, exact duplicate idempotency and conflicting same-timestamp rejection.
+3. Store normalized restriction codes and expiry only. Never persist raw `remediation`, `alert_description`, raw callback JSON or unnecessary business/phone identifiers.
+4. Integrate the existing final-send preflight with active account state. Only documented outbound-messaging restrictions block the corresponding action; calling/add-phone restrictions must not disable messaging. Utility-only restrictions must be template-category-specific.
+5. Treat violations and alerts as warnings unless an explicit messaging restriction exists. REINSTATE/reconnect/partner install never auto-enable dispatch.
+6. Add PHONE_NUMBER and BUSINESS account-alert routing with exact entity ownership and cross-tenant tests.
+7. Partner events remain blocked pending explicit app/WABA mapping and payload-specific signature candidate verification.
+
+Tests required before verification: disable/reinstate monotonicity; duplicate and conflicting replay; account deletion/offboarding; messaging restriction blocks proactive sends; calling-only restriction does not block messaging; utility-only restriction blocks only incompatible template category; violation/alert warning does not itself block; phone/business entity mapping; wrong tenant and ambiguous ownership; provider failure does not roll back domain operations.
+
+Current evidence: source inspection only; no V62 migration/code/test/CI has been created or claimed. Keep WhatsApp worker default-disabled and finance DUE/OVERDUE fail-closed until account-state final-send checks are implemented and verified.
