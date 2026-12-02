@@ -2311,3 +2311,12 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - Added unit regressions for suspension and settings changes between request and apply, plus a PostgreSQL 17 integration test for suspended-tenant rejection, changed-WABA rejection and successful current-snapshot application.
 - The immediately preceding tenant lifecycle guard commit `44036e4bf1e1934adf26f7077e6e04983bdedc00` passed CI #46840642906 (static, API/PostgreSQL and frontend all successful).
 - **This finalization correction is awaiting fresh push/PR CI; do not mark it verified until both workflows pass.** No live Meta call, credential change, production migration or template approval is claimed.
+
+
+### WhatsApp provider template component validation — corrected
+
+- **Finding:** Meta template parsing converted a missing/non-array components field to an empty JSON array. The local validator accepted an empty array and did not compare parsed component slots with the provider-reported variable count. A malformed/incomplete provider response could therefore mark a local template APPROVED with zero usable component metadata.
+- **Correction:** Meta parsing now requires a non-empty component array with exactly one non-blank BODY text component. Local provider-template validation independently enforces the same BODY requirement and requires the parsed, supported component-slot count to equal the provider-reported variable count. Unsupported/duplicate slots, empty components and mismatched counts are skipped; any previously APPROVED local template missing from the valid complete result is PAUSED.
+- Added Meta-client regressions for missing/empty components, service regressions for empty components and variable-count mismatch, and updated valid provider fixtures to include BODY metadata.
+- The template-sync snapshot finalization implementation passed PR CI #46842883899 after correcting a test-only missing `ArgumentCaptor` import (initial CI #46842590679 failed at test compilation; static and web jobs passed). The component-validation correction is awaiting fresh CI.
+- No live Meta response, approved production template, credential change, production migration or delivery is claimed.
