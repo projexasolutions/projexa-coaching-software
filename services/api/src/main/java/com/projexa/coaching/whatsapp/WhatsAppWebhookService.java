@@ -26,6 +26,7 @@ public class WhatsAppWebhookService {
     private static final int MAX_STATUSES_PER_CHANGE = 100;
     private static final int MAX_TOTAL_STATUSES = 500;
     private static final int MAX_TOTAL_INBOUND_MESSAGES = 500;
+    private static final int MAX_TOTAL_TEMPLATE_STATUS_EVENTS = 100;
     private static final int MAX_PENDING_ATTEMPTS = 10;
 
     private static final String VERIFY_SQL = """
@@ -54,6 +55,38 @@ public class WhatsAppWebhookService {
             provider_timestamp,payload_digest,consent_source_reference)
         values(?,?,?,?,?,?,?,?,?)
         on conflict (tenant_id,provider_message_id) do nothing
+        """;
+
+    private static final String INSERT_TEMPLATE_STATUS_EVENT_SQL = """
+        insert into whatsapp_template_webhook_events(
+            id,tenant_id,event_key,provider_template_id,template_name,template_language,
+            provider_event,mapped_status,provider_timestamp,reason_code,payload_digest,processing_status)
+        values(?,?,?,?,?,?,?,?,?,?,?,'RECEIVED')
+        on conflict do nothing
+        """;
+    private static final String LOCK_TEMPLATE_STATUS_EVENT_SQL = """
+        select event_key,provider_template_id,template_name,template_language,provider_event,
+            mapped_status,provider_timestamp,reason_code,payload_digest
+        from whatsapp_template_webhook_events
+        where tenant_id=? and (event_key=? or (provider_template_id=? and provider_timestamp=?))
+        for update
+        """;
+    private static final String LOCK_TEMPLATE_SQL = """
+        select id,provider_status,provider_status_checked_at,provider_status_event_at
+        from whatsapp_templates
+        where tenant_id=? and provider_template_id=? and template_name=? and template_language=?
+        for update
+        """;
+    private static final String UPDATE_TEMPLATE_STATUS_SQL = """
+        update whatsapp_templates
+        set provider_status=?,provider_status_event_at=?,provider_status_event_key=?,
+            provider_status_checked_at=?,provider_status_reason=?,updated_at=now()
+        where tenant_id=? and id=?
+        """;
+    private static final String COMPLETE_TEMPLATE_STATUS_EVENT_SQL = """
+        update whatsapp_template_webhook_events
+        set processing_status=?,processing_reason=?,processed_at=now()
+        where tenant_id=? and event_key=? and processing_status='RECEIVED'
         """;
 
     private static final String LOCK_EVENT_SQL = """
@@ -106,6 +139,9 @@ public class WhatsAppWebhookService {
                                String recipientHash, String errorCode, String eventKey, String payloadDigest) {}
     private record InboundOptOutEvent(String messageId, String recipientE164, String keyword, Instant timestamp,
                                       String senderHash, String eventKey, String payloadDigest, String sourceReference) {}
+    private record TemplateStatusEvent(String providerTemplateId, String templateName, String language,
+                                       String providerEvent, String mappedStatus, Instant timestamp,
+                                       String reasonCode, String eventKey, String payloadDigest) {}
 
     public boolean verifyChallenge(UUID tenantId, String mode, String verifyToken, String challenge) {
         if (tenantId == null || !"subscribe".equals(mode)
@@ -162,7 +198,7 @@ public class WhatsAppWebhookService {
         String expectedWaba = value(setting, "business_account_id");
         String expectedPhone = value(setting, "phone_number_id");
         int received = 0, duplicates = 0, applied = 0, ignored = 0, pending = 0;
-        int inboundOptOuts = 0, totalStatuses = 0, totalInboundMessages = 0;
+        int inboundOptOuts = 0, totalStatuses = 0, totalInboundMessages = 0, totalTemplateStatusEvents = 0;
 
         for (JsonNode entry : entries) {
             if (!expectedWaba.equals(entry.path("id").asText())) {
@@ -173,7 +209,62 @@ public class WhatsAppWebhookService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook changes are invalid.");
             }
             for (JsonNode change : changes) {
-                if (!"messages".equals(change.path("field").asText())) continue;
+                String field = change.path("field").asText();
+                if ("message_template_status_update".equals(field)) {
+                    if (++totalTemplateStatusEvents > MAX_TOTAL_TEMPLATE_STATUS_EVENTS) {
+                        throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                            "Webhook contains too many template status events.");
+                    }
+                    TemplateStatusEvent event = parseTemplateStatus(tenantId, entry.path("time"), change.path("value"));
+                    received++;
+                    Timestamp providerTimestamp = Timestamp.from(event.timestamp());
+                    int inserted = db.update(INSERT_TEMPLATE_STATUS_EVENT_SQL, UUID.randomUUID(), tenantId,
+                        event.eventKey(), event.providerTemplateId(), event.templateName(), event.language(),
+                        event.providerEvent(), event.mappedStatus(), providerTimestamp, event.reasonCode(), event.payloadDigest());
+                    if (inserted == 0) {
+                        List<Map<String,Object>> existing = db.queryForList(LOCK_TEMPLATE_STATUS_EVENT_SQL,
+                            tenantId, event.eventKey(), event.providerTemplateId(), providerTimestamp);
+                        if (existing.size() != 1 || !matchesTemplateStatusEvent(existing.get(0), event)) {
+                            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "Template status event conflicts with an existing provider event.");
+                        }
+                        duplicates++;
+                        continue;
+                    }
+                    List<Map<String,Object>> templates = db.queryForList(LOCK_TEMPLATE_SQL, tenantId,
+                        event.providerTemplateId(), event.templateName(), event.language());
+                    if (templates.size() != 1) {
+                        completeTemplateStatusEvent(tenantId, event.eventKey(), "IGNORED",
+                            templates.isEmpty() ? "TEMPLATE_NOT_FOUND" : "TEMPLATE_ID_AMBIGUOUS");
+                        ignored++;
+                        continue;
+                    }
+                    Map<String,Object> template = templates.get(0);
+                    Instant currentEventAt = instant(template.get("provider_status_event_at"));
+                    Instant lastSyncAt = instant(template.get("provider_status_checked_at"));
+                    String currentStatus = value(template, "provider_status");
+                    if (currentEventAt != null && !event.timestamp().isAfter(currentEventAt)) {
+                        completeTemplateStatusEvent(tenantId, event.eventKey(), "IGNORED", "STALE_PROVIDER_TIMESTAMP");
+                        ignored++;
+                        continue;
+                    }
+                    if (currentEventAt == null && lastSyncAt != null
+                            && "APPROVED".equals(event.mappedStatus()) && !"APPROVED".equals(currentStatus)) {
+                        completeTemplateStatusEvent(tenantId, event.eventKey(), "IGNORED",
+                            "APPROVAL_REQUIRES_PROVIDER_SYNC");
+                        ignored++;
+                        continue;
+                    }
+                    db.update(UPDATE_TEMPLATE_STATUS_SQL, event.mappedStatus(), providerTimestamp,
+                        event.eventKey(), providerTimestamp, event.reasonCode(), tenantId, template.get("id"));
+                    completeTemplateStatusEvent(tenantId, event.eventKey(), "PROCESSED", "APPLIED");
+                    applied++;
+                    continue;
+                }
+                if (!"messages".equals(field)) {
+                    ignored++;
+                    continue;
+                }
                 JsonNode value = change.path("value");
                 if (!expectedPhone.equals(value.path("metadata").path("phone_number_id").asText())) {
                     throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Webhook phone number does not match this tenant.");
@@ -293,6 +384,90 @@ public class WhatsAppWebhookService {
             }
         }
         return new ProcessingSummary(received, duplicates, applied, ignored, pending, inboundOptOuts);
+    }
+
+    private TemplateStatusEvent parseTemplateStatus(UUID tenantId, JsonNode entryTime, JsonNode value) {
+        if (value == null || !value.isObject()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template status payload is invalid.");
+        }
+        String timestampText = entryTime == null ? "" : entryTime.asText("");
+        String providerTemplateId = value.path("message_template_id").asText("");
+        String templateName = value.path("message_template_name").asText("");
+        String language = value.path("message_template_language").asText("");
+        String providerEvent = value.path("event").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+        if (!timestampText.matches("[0-9]{1,12}")
+                || !providerTemplateId.matches("[0-9]{1,32}")
+                || !templateName.matches("[a-z0-9_]{1,128}")
+                || !language.matches("[a-z]{2,3}([_-][A-Za-z]{2,8})?")
+                || !providerEvent.matches("[A-Z][A-Z0-9_]{0,31}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template status fields are invalid.");
+        }
+        Instant timestamp;
+        try {
+            timestamp = Instant.ofEpochSecond(Long.parseLong(timestampText));
+        } catch (Exception invalidTimestamp) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template status timestamp is invalid.");
+        }
+        if (timestamp.isAfter(Instant.now().plusSeconds(300))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template status timestamp is in the future.");
+        }
+        String reasonCode = null;
+        JsonNode reason = value.path("reason");
+        if (reason.isTextual()) {
+            String candidate = reason.asText().trim().toUpperCase(java.util.Locale.ROOT);
+            if (candidate.matches("[A-Z0-9_]{1,64}")) reasonCode = candidate;
+        }
+        String category = value.path("message_template_category").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+        if (!List.of("UTILITY", "MARKETING", "AUTHENTICATION").contains(category)) category = "";
+        String mappedStatus = mapTemplateProviderEvent(providerEvent);
+        String storedReason = reasonCode;
+        if (storedReason == null && "PAUSED".equals(mappedStatus)) {
+            storedReason = isKnownTemplateProviderEvent(providerEvent)
+                ? "PROVIDER_EVENT_" + providerEvent : "UNRECOGNIZED_PROVIDER_EVENT";
+        } else if (storedReason == null && "REJECTED".equals(mappedStatus)) {
+            storedReason = "PROVIDER_EVENT_REJECTED";
+        }
+        String canonical = tenantId + "\n" + providerTemplateId + "\n" + templateName + "\n"
+            + language + "\n" + providerEvent + "\n" + timestamp.getEpochSecond() + "\n"
+            + (reasonCode == null ? "" : reasonCode);
+        try {
+            String eventKey = sha256(canonical.getBytes(StandardCharsets.UTF_8));
+            String payloadDigest = sha256((canonical + "\n" + category).getBytes(StandardCharsets.UTF_8));
+            return new TemplateStatusEvent(providerTemplateId, templateName, language, providerEvent,
+                mappedStatus, timestamp, storedReason, eventKey, payloadDigest);
+        } catch (Exception serializationFailure) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Template status event could not be normalized.");
+        }
+    }
+
+    private String mapTemplateProviderEvent(String event) {
+        return switch (event) {
+            case "APPROVED", "REINSTATED" -> "APPROVED";
+            case "REJECTED" -> "REJECTED";
+            default -> "PAUSED";
+        };
+    }
+
+    private boolean isKnownTemplateProviderEvent(String event) {
+        return List.of("APPROVED", "REJECTED", "PAUSED", "DISABLED", "PENDING_DELETION",
+            "DELETED", "ARCHIVED", "UNARCHIVED", "FLAGGED", "LOCKED", "IN_APPEAL",
+            "PENDING", "LIMIT_EXCEEDED", "REINSTATED").contains(event);
+    }
+
+    private boolean matchesTemplateStatusEvent(Map<String,Object> row, TemplateStatusEvent event) {
+        return constantEquals(event.eventKey(), value(row, "event_key"))
+            && constantEquals(event.providerTemplateId(), value(row, "provider_template_id"))
+            && constantEquals(event.templateName(), value(row, "template_name"))
+            && constantEquals(event.language(), value(row, "template_language"))
+            && constantEquals(event.providerEvent(), value(row, "provider_event"))
+            && constantEquals(event.mappedStatus(), value(row, "mapped_status"))
+            && java.util.Objects.equals(event.reasonCode(), value(row, "reason_code"))
+            && constantEquals(event.payloadDigest(), value(row, "payload_digest"))
+            && event.timestamp().equals(instant(row.get("provider_timestamp")));
+    }
+
+    private void completeTemplateStatusEvent(UUID tenantId, String eventKey, String status, String reason) {
+        db.update(COMPLETE_TEMPLATE_STATUS_EVENT_SQL, status, reason, tenantId, eventKey);
     }
 
     private InboundOptOutEvent parseInboundOptOut(UUID tenantId, JsonNode node) {
