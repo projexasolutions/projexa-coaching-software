@@ -2737,3 +2737,18 @@ No GO_LIVE state was changed in production. No data was deleted, no secret was a
 - CI #1460 (run 46906951421) completed successfully for the controller state-transition guards, frontend READY_FOR_REVIEW gate and the two new Playwright cases: static, API/PostgreSQL and web jobs all passed.
 - CI #1465 (run 46907242096) includes the added PostgreSQL lock-contention test. Static passed and API Maven/PostgreSQL job completed successfully. The web job was still executing the Playwright suite at the time of this update; final workflow completion is pending.
 - The PostgreSQL test has therefore passed its API job execution, but the overall #1465 workflow is not yet marked fully passed.
+
+
+### M7b-18 final verification — CI #1465
+
+**Status: Verified.** Workflow run 46907242096 completed successfully on 2026-12-02.
+
+- Static source/migration checks: passed.
+- API/PostgreSQL: **453 tests passed, 0 failures, 0 errors, 0 skipped; Maven BUILD SUCCESS.**
+- New `InstituteSetupStateTransitionPostgresTest`: 1/1 passed. It verified actual PostgreSQL row-lock waiting and rejection after the CONFIGURING state was re-read.
+- Frontend unit tests: **38/38 passed.**
+- Chromium Playwright: **23/23 passed**, including the two new DRAFT-disabled / READY_FOR_REVIEW-enabled Go Live cases.
+- TypeScript and Vite production build: passed.
+- CI #1460 (run 46906951421) also passed static, API/PostgreSQL and web jobs for the controller/UI changes before the dedicated PostgreSQL concurrency test was added.
+
+Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46907242096
