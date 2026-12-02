@@ -3226,3 +3226,35 @@ Next:
 3. Implement exact phone-specific vs WABA-wide routing and replay/monotonic protections.
 4. Add final-send checks for only the documented messaging restrictions, preserving local enabled/disabled state.
 5. Add PostgreSQL tests for disable/reinstate, account deletion/offboarding, calling-only restriction non-blocking, utility-only category behavior, partner mapping, account alerts and cross-tenant routing.
+
+
+## M7b-21b implementation preflight — 2026-12-03
+
+Status: IN PROGRESS; no account-lifecycle code or V62 migration created in this pass.
+
+Repository state rechecked:
+- PR #10 remains open, draft, unmerged and targets `feat/phase-1-auth-access`.
+- Head at start of this audit: `73b54f6c5b349a2575da02b6a67768b17fc9c09d`; base SHA: `458fa5628e0cca60500046887c17be3011e731d4`.
+- V61 and V60 implementations remain present on the dedicated audit branch.
+
+Interconnected source audit:
+- `WhatsAppSharedWebhookService.process` validates and routes template status, template quality/category, phone throughput and messages. It does not currently recognize `account_update` or `account_alerts`; these currently fall through to the ignored/unrouted count. No account restriction is persisted or applied to dispatch.
+- Shared callback candidate Meta App Secrets are selected using `entry.id` WABA mappings. Partner events may identify a customer WABA separately in `waba_info.waba_id`; routing by entry WABA alone is insufficient. Partner events must remain unsupported until an explicit Meta App ID ↔ partner WABA ↔ tenant mapping is designed and verified.
+- Phone-level throughput routing already uses WABA + normalized provider-verified display number and rejects missing/ambiguous mappings. Account phone-level events should reuse this identity path where the provider payload supplies a display number; PHONE_NUMBER alert entities use the existing WABA + phone_number_id mapping instead.
+- `WhatsAppWebhookService.process` currently has separate branches for template status, template signals, phone signals and messages. Account event parsing must be a separate strict branch and must not be mixed into template status/quality.
+- `WhatsAppSettingsService.get` joins only ACTIVE tenants and adds the latest processed throughput summary. Any account-health summary must preserve the distinction between local enabled/connection status and provider operational restrictions.
+
+Concrete gap:
+- Unknown webhook fields are safely ignored today, but this means Meta account restrictions/disable/delete/offboard events do not currently stop an otherwise eligible outbound send. Until account-state persistence and final-send revalidation are implemented and verified, live dispatch must remain disabled.
+
+Implementation constraints for V62:
+1. Use a forward-only migration with preflight checks; never auto-repair or delete ambiguous existing ownership rows.
+2. Persist normalized event/restriction/alert codes, timestamps, digest and keyed entity fingerprints only. Do not persist raw `alert_description`, remediation prose, full callback bodies or unnecessary phone/business identifiers.
+3. Model account operational state separately from local connection_status, tenant status and tenant WhatsApp enabled flag.
+4. Distinguish WABA-level, phone_number_id-level and business-portfolio-level entities. Reject unresolved or ambiguous ownership; never fan out phone alerts to all tenants in a shared WABA.
+5. Do not treat ACCOUNT_VIOLATION or an alert alone as proof of a messaging restriction. Only exact documented outbound-messaging restrictions may block corresponding action/category.
+6. REINSTATE, ACCOUNT_RECONNECTED and partner install events must not auto-enable the worker or tenant configuration.
+7. Add the final-send check in the existing dispatch/preflight path, with a consistent lock order and immediate state revalidation; do not add a second dispatcher.
+8. Partner events remain blocked until Meta App ID / partner-WABA ownership is explicit and signature candidate selection is proven for that payload contract.
+
+Verification: source inspection only for this preflight. No V62 code, migration, tests or CI are claimed. Next: design the V62 schema and ownership mapping, then implement one WABA-level non-partner event slice with PostgreSQL replay/tenant tests before adding phone alerts or partner lifecycle events.
