@@ -374,7 +374,7 @@ class WhatsAppWebhookPostgresTest {
             }
             json.append("]}}");
         }
-        json.append("]}]}]}");
+        json.append("]}]}");
         byte[] body = json.toString().getBytes(StandardCharsets.UTF_8);
         assertTrue(body.length < 256 * 1024, "The test payload must remain within the request-body limit.");
 
