@@ -1906,3 +1906,18 @@ Remaining:
 1. Verify Portal CI, including the PostgreSQL student-deactivation/submission test and frontend request-fence tests/build.
 2. If the Portal milestone passes, audit the remaining Settings/tenant configuration vertical slice before adding any WhatsApp homework or exam-result triggers.
 3. Keep WhatsApp homework/results automations NOT STARTED until source outbox events and recipient owner/contact linkage are implemented and verified.
+## WhatsApp recipient ownership source review — M7b-6c (2026-12-02)
+
+**Status: NOT STARTED — source discovery; implementation deliberately deferred.**
+
+- Rechecked AutomationExecutionService recipient resolution, WhatsAppMessageQueueService protected queue persistence, WhatsAppMessageClaimService claim record, WhatsAppDispatchPreparationService and the shared FinanceInvoiceReminderFinalSendService boundary.
+- STUDENT_PHONE and PRIMARY_GUARDIAN_PHONE are resolved from current active student/primary guardian data at enqueue time, but the queue persists only recipient hash/ciphertext and template data. Student/guardian owner IDs and relationship identity are not persisted in the queue/claim.
+- Final send serializes tenant lifecycle, settings, template status, recipient consent, optional invoice and claim ownership. It does not yet serialize or revalidate the student phone or primary-guardian relationship for non-finance messages. This is a stale-contact/privacy risk when student/guardian linkage or phone changes after enqueue.
+- The proposed V53 owner-link metadata and deterministic final-send lock/revalidation are tracked separately in WHATSAPP_ROADMAP.md. No migration has been created and no send gate was relaxed.
+- Portal homework submission has no transactional outbox publication. The Portal audit's submission hardening does not create a WhatsApp event; homework reminders remain NOT STARTED until a durable event is inserted in the source transaction.
+
+## Portal implementation checkpoint — 2026-12-02
+
+- PortalController broad exception masking, student/enrollment eligibility locking, PortalPage request fencing and retry behavior have been implemented. Backend production commits `234d01462a77f61cd51398721c55545ee02768d6` and `a367b422166374b61af55cb96b19a69408ca7fae`; backend tests `b6c2f5b898bee9bc119f6ea9fce7769027bb69a6`, `f22f98e1a622a873331f820d55c7dd7653eeab7c` and PostgreSQL concurrency test `4e54f0f72120b7a54691a582809ad8af8fed9e14`; frontend helper/type/test/script/page commits `ae65e40863808e35ea2af7f420570e1ac3aa31d7`, `2dfa158103c85b70ae19a7f1a06dfa64c3f6d3ca`, `f23c910b18556557fef5bb1f3329dc08b9933f4f`, `197fcf5e751c63e82698eaa206c7fe913624e24f`, `23c98e453202c550dcb2f5ab0fdb7bb7f1893aac`.
+- CI #1098 is still in progress at this report revision: static checks passed; frontend unit tests passed and production build was running; API Maven/PostgreSQL tests were running. No Portal pass is claimed yet.
+- No migration, production data, secret or base branch was changed. The PostgreSQL concurrency test uses isolated synthetic fixtures in the CI database and cleans only those test fixtures.
