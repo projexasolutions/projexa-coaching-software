@@ -2786,3 +2786,12 @@ Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/
 - Auth service, JWT filter, rate-limit filter and application configuration were source-reviewed on the audit branch.
 - CI #1465 passed: 453 API/PostgreSQL tests, 38 frontend unit tests, 23 Chromium tests and TypeScript/Vite build.
 - Documentation CI #1474 was still running its web job at the time this preflight was recorded.
+
+
+### M7b-18 additional profile-write lock regression — pending CI
+
+- Added `InstituteSetupStateTransitionPostgresTest.profileUpdateWaitsForGoLiveEvaluationSetupProfileLock`.
+- This second PostgreSQL concurrency case holds the setup-profile row lock in one transaction, starts the real transactional tenant profile update in another, verifies it waits on the same `SELECT setup_status ... FOR UPDATE` lock, then releases the lock and confirms the profile update commits.
+- This proves the profile-update path uses the same lock as GO_LIVE evaluation; the earlier test proves GO_LIVE itself waits and re-reads the persisted status.
+- Commit: `a3917d5b7aed1efd41f8eb5ab5d8cf6a5e18702b`.
+- CI #1479 (run 46908365488): static passed; API/PostgreSQL and web jobs were in progress at the last check. This additional test is not marked passed until the workflow completes.
