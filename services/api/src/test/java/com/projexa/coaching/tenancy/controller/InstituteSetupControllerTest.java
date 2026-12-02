@@ -52,8 +52,10 @@ class InstituteSetupControllerTest {
     }
 
     @Test void setupWritesAreTransactionalAndPermissionProtected() throws Exception {
+        var overview = InstituteSetupController.class.getMethod("overview");
         var profile = InstituteSetupController.class.getMethod("updateProfile", Map.class);
         var progress = InstituteSetupController.class.getMethod("progress", Map.class);
+        assertTrue(overview.getAnnotation(PreAuthorize.class).value().contains("setup.manage"));
         assertNotNull(profile.getAnnotation(Transactional.class));
         assertNotNull(progress.getAnnotation(Transactional.class));
         assertTrue(profile.getAnnotation(PreAuthorize.class).value().contains("setup.manage"));
