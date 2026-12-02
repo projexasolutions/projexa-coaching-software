@@ -50,6 +50,12 @@ public class WhatsAppMessageClaimService {
             last_error='TENANT_RATE_LIMITED',claimed_at=NULL,claim_token=NULL,updated_at=now()
         WHERE id=? AND tenant_id=? AND status='PROCESSING' AND claim_token=?
         """;
+    private static final String FINANCE_LOCK_DEFER_SQL = """
+        UPDATE whatsapp_messages
+        SET status='RETRY_WAIT',next_attempt_at=?,attempt_count=GREATEST(attempt_count-1,0),
+            last_error='FINANCE_INVOICE_LOCK_TIMEOUT',claimed_at=NULL,claim_token=NULL,updated_at=now()
+        WHERE id=? AND tenant_id=? AND status='PROCESSING' AND claim_token=?
+        """;
     private static final String CURRENT_CLAIM_SQL = """
         SELECT EXISTS(SELECT 1 FROM whatsapp_messages
                      WHERE id=? AND tenant_id=? AND status='PROCESSING' AND claim_token=?)
@@ -116,6 +122,14 @@ public class WhatsAppMessageClaimService {
         if(messageId==null||tenantId==null||claimToken==null||retryAt==null)
             throw new IllegalArgumentException("Message, tenant, claim token and retry time are required.");
         return db.update(RATE_LIMIT_DEFER_SQL,Timestamp.from(retryAt),messageId,tenantId,claimToken)==1;
+    }
+
+    /** Defers a finance claim when the invoice lock is contended; no provider attempt was made. */
+    @Transactional
+    public boolean deferFinanceLockContention(UUID messageId, UUID tenantId, UUID claimToken, Instant retryAt) {
+        if(messageId==null||tenantId==null||claimToken==null||retryAt==null)
+            throw new IllegalArgumentException("Message, tenant, claim token and retry time are required.");
+        return db.update(FINANCE_LOCK_DEFER_SQL,Timestamp.from(retryAt),messageId,tenantId,claimToken)==1;
     }
 
     @Transactional(readOnly=true)
