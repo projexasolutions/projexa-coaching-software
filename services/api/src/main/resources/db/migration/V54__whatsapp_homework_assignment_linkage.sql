@@ -22,8 +22,7 @@ ALTER TABLE whatsapp_messages
     ADD CONSTRAINT fk_whatsapp_message_homework_assignment
         FOREIGN KEY (tenant_id,assignment_id,assignment_batch_id)
         REFERENCES assignments(tenant_id,id,batch_id)
-        ON DELETE SET NULL (assignment_id,assignment_batch_id)
-        ON UPDATE SET NULL (assignment_id,assignment_batch_id),
+        ON DELETE SET NULL (assignment_id,assignment_batch_id),
     ADD CONSTRAINT chk_whatsapp_homework_assignment_metadata
         CHECK ((assignment_id IS NULL AND assignment_batch_id IS NULL)
             OR (assignment_id IS NOT NULL AND assignment_batch_id IS NOT NULL)),
@@ -34,3 +33,26 @@ ALTER TABLE whatsapp_messages
         ));
 CREATE INDEX idx_whatsapp_messages_homework_assignment
     ON whatsapp_messages(tenant_id,assignment_id) WHERE assignment_id IS NOT NULL;
+
+-- A batch move invalidates the queued assignment snapshot. ON UPDATE SET NULL with a
+-- column list is not supported by PostgreSQL, so clear the optional linkage in a trigger.
+CREATE OR REPLACE FUNCTION clear_whatsapp_assignment_linkage_on_batch_change()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.batch_id IS DISTINCT FROM OLD.batch_id THEN
+        UPDATE whatsapp_messages
+        SET assignment_id=NULL, assignment_batch_id=NULL
+        WHERE tenant_id=OLD.tenant_id
+          AND assignment_id=OLD.id
+          AND assignment_batch_id=OLD.batch_id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_assignments_clear_whatsapp_linkage_after_batch_change
+AFTER UPDATE OF batch_id ON assignments
+FOR EACH ROW
+EXECUTE FUNCTION clear_whatsapp_assignment_linkage_on_batch_change();

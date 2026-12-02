@@ -1143,7 +1143,7 @@ No homework WhatsApp rules should be activated; worker remains default-disabled.
 **Status: Implemented; CI verification pending. Homework WhatsApp activation remains blocked until all jobs pass.**
 
 - V54 adds nullable assignment_id, assignment_batch_id and assignment_due_at to WhatsApp messages, composite tenant-safe FK to assignments, assignment-to-batch tenant integrity and an index.
-- Assignment deletion or batch-key change clears the persisted assignment/batch IDs through the FK action; due-at remains as a historical snapshot. A claimed message with the old snapshot is denied as stale.
+- Assignment deletion clears persisted assignment/batch IDs through the FK action; batch-key changes clear them through an AFTER UPDATE trigger; due-at remains as a historical snapshot. A claimed message with the old snapshot is denied as stale.
 - Queue request, persistence, idempotency comparison and claim projection carry assignment linkage.
 - The Automation Engine accepts homework linkage only with a verified STUDENT or PRIMARY_GUARDIAN owner matching the event student; it rejects payload-path or invoice+homework combinations.
 - Shared final-send locks the assignment snapshot and ACTIVE batch before the queue row, then verifies the student remains ACTIVE and enrolled in that batch. Assignment update/delete/batch move and due-date changes serialize against the bounded provider request.
@@ -1151,3 +1151,6 @@ No homework WhatsApp rules should be activated; worker remains default-disabled.
 - Regression coverage includes queue metadata/idempotency/validation, fresh V54 migration assertions, event-to-automation propagation, stale assignment suppression and PostgreSQL lock-wait tests for delete, due-date update and batch move.
 - No homework due-soon scheduler yet. No homework WhatsApp rule activated; worker remains default-disabled.
 - Next: complete push/PR CI, add enrollment deactivation/reassignment race coverage, then design the tenant-local due-soon reminder ledger and scheduler separately.
+
+
+V54 uses PostgreSQL-compatible ON DELETE SET NULL for assignment deletion and a tenant-scoped AFTER UPDATE OF batch_id trigger for batch moves; the fresh migration test verifies the trigger. CI caught and corrected the unsupported ON UPDATE SET NULL syntax before any production migration.

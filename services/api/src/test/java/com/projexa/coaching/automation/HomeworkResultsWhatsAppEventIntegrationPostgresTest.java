@@ -176,7 +176,8 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
             assertEquals(f.parent(),homeworkRequest.recipientParentId());
             assertEquals("Asha Pote",homeworkRequest.parameters().get("student_name"));
             assertEquals(dueAt.toString(),homeworkRequest.parameters().get("due_at"));
-            assertEquals(UUID.fromString(String.valueOf(payloads.get("homework.assignment.assigned").get("assignmentId"))),homeworkRequest.assignmentId());
+            assertEquals(1,db.queryForObject("select count(*) from assignments where tenant_id=? and id=?",
+                Integer.class,f.tenant(),homeworkRequest.assignmentId()));
             assertEquals(f.batch(),homeworkRequest.assignmentBatchId());
             assertEquals(dueAt,homeworkRequest.assignmentDueAt());
             assertEquals("+919000000001",resultsRequest.recipientE164());

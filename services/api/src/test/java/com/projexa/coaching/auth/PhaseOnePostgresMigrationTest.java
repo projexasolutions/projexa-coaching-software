@@ -72,6 +72,7 @@ class PhaseOnePostgresMigrationTest {
    assertTrue(exists(statement,"select exists(select 1 from pg_constraint where conname='fk_whatsapp_message_homework_assignment')"));
    assertTrue(exists(statement,"select exists(select 1 from pg_constraint where conname='fk_assignments_tenant_batch')"));
    assertTrue(exists(statement,"select exists(select 1 from pg_indexes where schemaname='public' and indexname='idx_whatsapp_messages_homework_assignment')"));
+   assertTrue(exists(statement,"select exists(select 1 from pg_trigger where tgname='trg_assignments_clear_whatsapp_linkage_after_batch_change' and not tgisinternal)"));
    // The fresh bootstrap seeds INSTITUTE_OWNER only; the V50 admin grant applies if that role exists.
 
   }
