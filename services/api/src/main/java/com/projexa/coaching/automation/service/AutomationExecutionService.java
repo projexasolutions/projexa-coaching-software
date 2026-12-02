@@ -515,8 +515,7 @@ public class AutomationExecutionService {
     /** Extracts homework linkage; final-send independently locks and revalidates its lifecycle. */
     public static AssignmentMetadata assignmentMetadata(Object payload) {
         if (!(payload instanceof Map<?,?> map)) return null;
-        boolean present=map.containsKey("assignmentId")||map.containsKey("batchId")||map.containsKey("dueAt");
-        if(!present)return null;
+        if(!map.containsKey("assignmentId"))return null;
         Object assignmentValue=map.get("assignmentId"),batchValue=map.get("batchId"),studentValue=map.get("studentId");
         if(assignmentValue==null||batchValue==null||studentValue==null)
             throw new IllegalArgumentException("Homework assignment linkage is incomplete");

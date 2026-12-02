@@ -485,4 +485,16 @@ class AutomationExecutionServiceTest {
     }
 
 
+
+    @Test
+    void assignmentMetadataIgnoresUnrelatedBatchScopedEvents() {
+        assertNull(AutomationExecutionService.assignmentMetadata(
+            Map.of("batchId",UUID.randomUUID(),"sessionId",UUID.randomUUID())));
+    }
+
+    @Test
+    void assignmentMetadataRejectsIncompleteHomeworkEvent() {
+        assertThrows(IllegalArgumentException.class,()->AutomationExecutionService.assignmentMetadata(
+            Map.of("assignmentId",UUID.randomUUID(),"batchId",UUID.randomUUID())));
+    }
 }
