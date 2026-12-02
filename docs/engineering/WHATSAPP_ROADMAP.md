@@ -908,3 +908,10 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 2. Add tenant-scoped recipient-owner/contact-linkage metadata and dispatch-time revalidation for attendance and other non-finance events.
 3. Implement a separate payment-confirmation message linkage and live payment/receipt preflight.
 4. Re-run PostgreSQL opt-out, tenant/settings/template, payment and claim-fencing races before any guard or worker enablement.
+
+### M7b-6b CI correction checkpoint
+
+- CI #969/#970 and the subsequent #971/#972 API jobs failed on one stale PostgreSQL test expectation in WhatsAppMessageClaimPostgresTest: the generalized deferral now stores FINAL_SEND_LOCK_TIMEOUT, while the old finance-specific assertion still expected FINANCE_INVOICE_LOCK_TIMEOUT. The API suite ran 303 tests; this was the only reported failure. Static and frontend jobs passed.
+- Updated the regression assertion and renamed the test to reflect the generalized final-send boundary. No production code or assertions were weakened.
+- Correction commit: 140ffca42243bec78069102a66860c1804d09421.
+- CI #978 was queued for the corrected test commit; verification remains pending until API/PostgreSQL and frontend jobs complete.
