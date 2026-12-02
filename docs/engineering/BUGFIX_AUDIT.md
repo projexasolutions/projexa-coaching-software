@@ -2198,7 +2198,7 @@ Consequently an assignment could be edited, moved or deleted after the automatio
 
 ## M7b-7d — Homework final-send lifecycle safety (2026-12-02)
 
-**Status: Implemented; fresh PostgreSQL/CI verification pending. Homework WhatsApp activation remains blocked until CI passes.**
+**Status: VERIFIED in push CI #46835678484 and PR CI #46835687331. Homework WhatsApp activation remains blocked pending the next enrollment/concurrency and scheduler milestones.**
 
 - Added forward-only V54 whatsapp_homework_assignment_linkage: whatsapp_messages stores nullable assignment ID, batch ID and due-at snapshot; composite tenant-safe assignment/batch linkage; assignment-to-batch tenant FK; ON DELETE SET NULL plus an BEFORE UPDATE OF batch_id trigger to clear assignment/batch metadata; owner and finance/homework exclusivity checks; lookup index.
 - V54 preflights existing assignments against tenant-owned batches and aborts rather than repairing or deleting inconsistent records. Existing messages remain unlinked; no historical assignment is guessed.
@@ -2220,3 +2220,13 @@ The first CI attempt exposed that PostgreSQL supports a column list with ON DELE
 ### V54 trigger ordering correction
 
 PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate composite FK check, so a batch move was still rejected. The linkage-clearing trigger now runs BEFORE UPDATE OF batch_id, clearing queued message references while the old composite key is still valid. This preserves the assignment -> message lock order and lets the batch move complete without deferring the FK.
+
+
+### M7b-7d verification result
+
+- Push CI #46835678484: static, API Maven/PostgreSQL and web unit/build all passed.
+- PR CI #46835687331: static, API Maven/PostgreSQL and web unit/build all passed.
+- API evidence from the push run: FinanceInvoiceReminderFinalSendPostgresTest 29/29 passed; WhatsAppMessageQueueServiceTest 13/13 passed; HomeworkResultsWhatsAppEventIntegrationPostgresTest 1/1 passed; PhaseOnePostgresMigrationTest 1/1 passed; Maven BUILD SUCCESS.
+- PostgreSQL regression cases now pass for assignment deletion, due-date change, batch move, inactive enrollment, and lock waits for assignment deletion/due-date update/batch move while the mock provider request is held.
+- CI initially caught two real issues: PostgreSQL does not support an ON UPDATE SET NULL column list; the batch invalidation is now a BEFORE UPDATE OF batch_id trigger. The first AFTER trigger ran too late for the immediate FK check. CI also caught a missing preparation stub in the inactive-enrollment test; the fixture now reaches the intended policy branch. No production assertions were weakened.
+- Migration V54 has only run in ephemeral CI PostgreSQL. It has not been applied to production.

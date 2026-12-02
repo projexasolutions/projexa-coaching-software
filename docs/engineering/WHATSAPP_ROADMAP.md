@@ -1140,7 +1140,7 @@ No homework WhatsApp rules should be activated; worker remains default-disabled.
 
 ## M7b-7d — Homework final-send lifecycle safety
 
-**Status: Implemented; CI verification pending. Homework WhatsApp activation remains blocked until all jobs pass.**
+**Status: VERIFIED — push CI #46835678484 and PR CI #46835687331 passed all jobs. Homework WhatsApp activation remains blocked pending enrollment/concurrency and scheduler milestones.**
 
 - V54 adds nullable assignment_id, assignment_batch_id and assignment_due_at to WhatsApp messages, composite tenant-safe FK to assignments, assignment-to-batch tenant integrity and an index.
 - Assignment deletion clears persisted assignment/batch IDs through the FK action; batch-key changes clear them through an BEFORE UPDATE trigger; due-at remains as a historical snapshot. A claimed message with the old snapshot is denied as stale.
@@ -1157,3 +1157,8 @@ V54 uses PostgreSQL-compatible ON DELETE SET NULL for assignment deletion and a 
 
 
 The batch-move invalidation trigger runs BEFORE UPDATE OF batch_id. PostgreSQL CI verified that this clears the optional message reference before the composite FK checks the new key; the FK remains immediate and non-deferrable.
+
+
+### M7b-7d verification result
+
+Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL, frontend unit and production-build jobs. The API run reports 29/29 final-send PostgreSQL tests, 13/13 queue unit tests, 1/1 event integration test and 1/1 fresh migration test passed. PostgreSQL CI led to the final BEFORE UPDATE trigger ordering and inactive-enrollment fixture corrections. V54 remains un-applied in production; no homework rule or worker was enabled.
