@@ -1490,3 +1490,13 @@ The worker performs policy preparation twice, including after rate reservation, 
 - Source reviewed: automation controller, enum/operator/action types, condition engine, execution/retry service, AutomationPage, automation idempotency/retry migrations, WhatsApp queue, consent service/controller, policy, worker, and message claim/management paths.
 - No local test run was performed in this cycle: the runtime could not resolve GitHub during clone. No source changes, migration, live send, secret change, or data mutation was made.
 - Next milestone: address the cooldown reservation race with a focused source/test change, then CI; keep finance reminder sending fail-closed while payment/dispatch synchronization and consent race boundaries remain unresolved.
+
+
+## Cycle 13 — Automation cooldown reservation fix (2026-12-02)
+
+- **Finding/fix:** distinct concurrent event IDs could race the cooldown read and initial RUNNING insertion. Added a per-tenant/rule PostgreSQL advisory transaction lock around the final cooldown decision and run reservation, with a bounded five-second reservation transaction. Action execution remains outside this short reservation transaction.
+- Cooldown evaluation now suppresses recent SUCCESS runs within the configured window and any currently RUNNING reservation. Failed/RETRY_WAIT runs do not create a success cooldown; a zero cooldown continues to permit multiple distinct events.
+- **PostgreSQL regression coverage:** AutomationCooldownReservationPostgresTest holds the same advisory key to force two concurrent reservations to wait, then verifies a non-zero cooldown permits only one run, a zero cooldown permits both, and a failed run does not block the next event. It also verifies that a recent successful run suppresses a subsequent event.
+- **Verification:** CI #889 passed all three jobs: static source/migration checks, API Maven tests against PostgreSQL, and frontend unit/build. No migration was added. The source change is commit 5521f88491905fa323fcb1812124a6f1114015e2.
+- **Limitations:** local checkout/test execution remains unavailable in this runtime; CI is the verification path. Fresh browser-level AutomationPage testing remains pending. The cooldown reservation does not resolve WhatsApp consent-revocation or finance payment-versus-send races; finance due/overdue sending remains fail-closed and the worker default-disabled.
+- **Next:** reverify cooldown behavior on the branch and address the bounded consent/tenant/settings final-send boundary and finance synchronization only with focused concurrency tests.

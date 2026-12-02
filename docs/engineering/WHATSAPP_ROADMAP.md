@@ -818,3 +818,12 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Source finding: the non-zero cooldown check is not reserved transactionally with run creation; concurrent distinct event IDs can bypass cooldown. Implementation and PostgreSQL concurrency regression are the next focused milestone.
 - Consent revocation remains a race after final policy read and before the external send; the worker's two checks narrow but do not serialize this interval.
 - No live provider send or source-code change occurred in this cycle. Local checkout/test execution was blocked by unavailable DNS/network; CI remains the verification path for the next code change.
+
+
+## Cycle 13 — Automation cooldown reservation (2026-12-02)
+
+- **Implemented:** per-tenant/rule advisory transaction lock around final cooldown recheck and initial RUNNING insertion, using a five-second reservation transaction; action execution is outside the reservation.
+- The cooldown query considers recent SUCCESS runs and active RUNNING reservations. Failed/RETRY_WAIT states do not create a success cooldown; zero cooldown still permits distinct events.
+- PostgreSQL tests cover concurrent non-zero cooldown suppression, zero-cooldown concurrency, successful-run suppression, and retry after a failed run.
+- **CI #889:** static, API Maven/PostgreSQL and web unit/build all passed. Commit 5521f88491905fa323fcb1812124a6f1114015e2.
+- **Limitations:** no local/browser test or live WhatsApp send. Consent-revocation and finance payment/send races remain outstanding; finance reminders remain fail-closed and the dispatch worker default-disabled.
