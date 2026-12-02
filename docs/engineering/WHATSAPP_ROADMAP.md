@@ -1162,3 +1162,11 @@ The batch-move invalidation trigger runs BEFORE UPDATE OF batch_id. PostgreSQL C
 ### M7b-7d verification result
 
 Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL, frontend unit and production-build jobs. The API run reports 29/29 final-send PostgreSQL tests, 13/13 queue unit tests, 1/1 event integration test and 1/1 fresh migration test passed. PostgreSQL CI led to the final BEFORE UPDATE trigger ordering and inactive-enrollment fixture corrections. V54 remains un-applied in production; no homework rule or worker was enabled.
+
+
+### M7b-7d — enrollment concurrency complete
+
+- Added stale enrollment reassignment suppression before send.
+- Added PostgreSQL concurrency tests proving enrollment deactivation and batch reassignment block behind the final-send enrollment row lock while the mocked provider request is active.
+- Push CI #46836038934 and PR CI #46836045197 passed all three jobs. Test evidence: 32 final-send PostgreSQL tests, 13 queue unit tests, 1 homework/results event integration test, 27 AutomationExecutionService tests and 1 fresh migration test passed.
+- M7b-7d verified. The next milestone is a tenant-local homework due-soon scheduler and idempotent reminder ledger; no scheduler or rule is enabled yet.

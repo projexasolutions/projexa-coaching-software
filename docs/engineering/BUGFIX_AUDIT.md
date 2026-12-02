@@ -2230,3 +2230,12 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - PostgreSQL regression cases now pass for assignment deletion, due-date change, batch move, inactive enrollment, and lock waits for assignment deletion/due-date update/batch move while the mock provider request is held.
 - CI initially caught two real issues: PostgreSQL does not support an ON UPDATE SET NULL column list; the batch invalidation is now a BEFORE UPDATE OF batch_id trigger. The first AFTER trigger ran too late for the immediate FK check. CI also caught a missing preparation stub in the inactive-enrollment test; the fixture now reaches the intended policy branch. No production assertions were weakened.
 - Migration V54 has only run in ephemeral CI PostgreSQL. It has not been applied to production.
+
+
+### M7b-7d — enrollment lifecycle verification
+
+- Added a PostgreSQL stale-enrollment test: a student reassigned to another batch before dispatch is denied with HOMEWORK_ENROLLMENT_INACTIVE before rate reservation/provider call.
+- Added PostgreSQL lock-wait tests proving enrollment deactivation and batch reassignment wait while the bounded mocked provider request is in flight. The final-send path locks the current ACTIVE enrollment with FOR SHARE through the provider request.
+- Push CI #46836038934 and PR CI #46836045197 passed all static, API Maven/PostgreSQL and web unit/build jobs.
+- API test evidence: FinanceInvoiceReminderFinalSendPostgresTest 32/32; WhatsAppMessageQueueServiceTest 13/13; HomeworkResultsWhatsAppEventIntegrationPostgresTest 1/1; AutomationExecutionServiceTest 27/27; PhaseOnePostgresMigrationTest 1/1; Maven BUILD SUCCESS.
+- M7b-7d is now verified. Homework WhatsApp activation remains blocked on the separate due-soon scheduler/ledger, deployment review and remaining global provider/account gates.
