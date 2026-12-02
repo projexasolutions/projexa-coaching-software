@@ -87,6 +87,8 @@ function Shell({children}:{children:ReactNode}){
    if(path==='/owner/homework') return session?.permissions?.some(permission=>['homework.manage','dashboard.read'].includes(permission));
    if(path==='/owner/faculty') return session?.permissions?.some(permission=>['teachers.read','dashboard.read'].includes(permission));
    if(path==='/owner/timetable') return session?.permissions?.some(permission=>['timetable.manage','dashboard.read'].includes(permission));
+   if(path==='/owner/exams') return session?.permissions?.some(permission=>['exams.manage','exams.read','dashboard.read'].includes(permission));
+   if(path==='/owner/results') return session?.permissions?.some(permission=>['results.manage','results.read','dashboard.read'].includes(permission));
    return true;
   })})).filter(group=>group.items.length);
 
@@ -206,8 +208,8 @@ export default function App(){return <BrowserRouter><Routes>
  <Route path="/owner/timetable" element={<Guard><PermissionGuard anyOf={["timetable.manage","dashboard.read"]}><Shell><Page title="Timetable Management" subtitle="Schedule batches, teachers and classrooms with conflict protection."><TimetablePage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/faculty" element={<Guard><PermissionGuard anyOf={["teachers.read","dashboard.read"]}><Shell><Page title="Faculty Management" subtitle="Manage teachers, teaching assignments and classroom resources."><FacultyPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/homework" element={<Guard><PermissionGuard anyOf={["homework.manage","dashboard.read"]}><Shell><Page title="Teaching & Learning" subtitle="Create homework and track student submissions."><HomeworkPage/></Page></Shell></PermissionGuard></Guard>}/>
- <Route path="/owner/exams" element={<Guard><Shell><Page title="Exams & Results" subtitle="Build exams, configure subjects and manage question sets."><ExamsPage/></Page></Shell></Guard>}/>
- <Route path="/owner/results" element={<Guard><Shell><Page title="Results & Analytics" subtitle="Generate, publish and analyze examination performance."><ResultsPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/exams" element={<Guard><PermissionGuard anyOf={["exams.manage","exams.read","dashboard.read"]}><Shell><Page title="Exams & Results" subtitle="Build exams, configure subjects and manage question sets."><ExamsPage/></Page></Shell></PermissionGuard></Guard>}/>
+ <Route path="/owner/results" element={<Guard><PermissionGuard anyOf={["results.manage","results.read","dashboard.read"]}><Shell><Page title="Results & Analytics" subtitle="Generate, publish and analyze examination performance."><ResultsPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/intelligence" element={<Guard><Shell><Page title="AI Intelligence" subtitle="Prioritize institute risks and learning opportunities from operational data."><IntelligencePage/></Page></Shell></Guard>}/>
  <Route path="/portal" element={<PortalGuard><PortalShell><Page title="My Learning" subtitle="Your attendance, fees, results and homework in one workspace."><PortalPage/></Page></PortalShell></PortalGuard>}/>\n <Route path="/student" element={<Navigate to="/portal" replace/>}/>
  <Route path="/owner/communication" element={<Guard><Shell><Page title="Communication" subtitle="Internal conversations and institute communication workspace."><CommunicationPage/></Page></Shell></Guard>}/>
@@ -220,6 +222,6 @@ export default function App(){return <BrowserRouter><Routes>
  <Route path="/admin/institutes/:id" element={<PlatformGuard><Shell><Page title="Institute Setup" subtitle="Configure a customer institute before go-live."><PlatformInstituteSetupPage/></Page></Shell></PlatformGuard>}/>
  <Route path="/owner/automation" element={<Guard><Shell><Page title="Automation Center" subtitle="Create controlled event-driven workflows for repetitive operations."><AutomationPage/></Page></Shell></Guard>}/>
  <Route path="/owner/notifications" element={<Guard><Shell><Page title="Notifications" subtitle="System alerts and workflow notifications."><NotificationsPage/></Page></Shell></Guard>}/>
- <Route path="/owner/questions" element={<Guard><Shell><Page title="Question Bank" subtitle="Build reusable objective questions for the universal exam engine."><QuestionBankPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/questions" element={<Guard><PermissionGuard anyOf={["questions.manage","exams.manage"]}><Shell><Page title="Question Bank" subtitle="Build reusable objective questions for the universal exam engine."><QuestionBankPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="*" element={<Navigate to="/owner" replace/>}/>
  </Routes></BrowserRouter>}
