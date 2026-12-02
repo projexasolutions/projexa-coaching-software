@@ -200,6 +200,21 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         db.update("delete from tenants where id=?",tenant);
     }
 
+
+    private void awaitDatabaseLockWait(JdbcTemplate db,String queryMarker) throws Exception {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+        while(System.nanoTime()<deadline) {
+            Integer waiting=db.queryForObject("""
+                select count(*) from pg_stat_activity
+                where datname=current_database() and query like ?
+                  and wait_event_type='Lock' and cardinality(pg_blocking_pids(pid))>0
+                """,Integer.class,"%"+queryMarker+"%");
+            if(waiting!=null&&waiting>0)return;
+            Thread.sleep(25);
+        }
+        fail("Expected the guardian relationship update to be blocked by the final-send row lock.");
+    }
+
     @Test void changedStudentPhoneSuppressesNonFinanceFinalSend() throws Exception {
         Database database=database();JdbcTemplate db=database.jdbc();
         UUID tenant=tenant(db),student=student(db,tenant);
@@ -757,12 +772,13 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             Future<Integer> relationshipUpdate=executor.submit(()->{
                 relationshipUpdateStarted.countDown();
                 return db.update("""
+                    /* guardian-link-replacement-test */
                     update student_parents set parent_id=?
                     where tenant_id=? and student_id=? and parent_id=? and is_primary=true
                     """,guardianB,tenant,student,guardianA);
             });
             assertTrue(relationshipUpdateStarted.await(5,TimeUnit.SECONDS));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db,"guardian-link-replacement-test");
             assertFalse(relationshipUpdate.isDone(),
                 "Primary guardian replacement must wait while final dispatch holds the relationship row lock.");
             releaseProvider.countDown();
