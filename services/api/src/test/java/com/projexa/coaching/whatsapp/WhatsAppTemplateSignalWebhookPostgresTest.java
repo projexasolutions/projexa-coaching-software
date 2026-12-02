@@ -317,8 +317,18 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
             assertEquals("MARKETING", f.db().queryForObject(
                 "select pending_category from whatsapp_templates where id=?", String.class, id));
 
+            var stillCurrent = new MetaWhatsAppCloudApi.ProviderTemplate("123456789012345", "fee_reminder", "en",
+                "UTILITY", "APPROVED", 0, COMPONENTS, Instant.ofEpochSecond(timestamp + 1));
+            service.syncFromProvider(tenant, List.of(stillCurrent),
+                new WhatsAppTemplateService.SyncSnapshot(WABA, "v27.0", tokenCiphertext, true, "CONNECTED"));
+            assertEquals("UTILITY", f.db().queryForObject(
+                "select category from whatsapp_templates where id=?", String.class, id),
+                "A newer snapshot that still reports the current category must not apply a scheduled change early.");
+            assertEquals("MARKETING", f.db().queryForObject(
+                "select pending_category from whatsapp_templates where id=?", String.class, id));
+
             var newer = new MetaWhatsAppCloudApi.ProviderTemplate("123456789012345", "fee_reminder", "en",
-                "MARKETING", "APPROVED", 0, COMPONENTS, Instant.ofEpochSecond(timestamp + 1));
+                "MARKETING", "APPROVED", 0, COMPONENTS, Instant.ofEpochSecond(timestamp + 2));
             service.syncFromProvider(tenant, List.of(newer),
                 new WhatsAppTemplateService.SyncSnapshot(WABA, "v27.0", tokenCiphertext, true, "CONNECTED"));
             assertEquals("MARKETING", f.db().queryForObject(
