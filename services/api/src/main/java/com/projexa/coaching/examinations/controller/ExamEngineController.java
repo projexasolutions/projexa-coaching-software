@@ -1,6 +1,7 @@
 package com.projexa.coaching.examinations.controller;
 
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize; import org.springframework.security.core.Authentication; import com.projexa.coaching.common.security.ResourceAccess;
@@ -24,7 +25,13 @@ public class ExamEngineController {
     access.requireOwnStudent(tenant, req.studentId(), auth);
     Map<String,Object> exam=examForUpdate(examId,tenant);
     if(!Set.of("SCHEDULED","LIVE").contains(String.valueOf(exam.get("status")))) throw new IllegalArgumentException("Exam is not open for attempts");
-    if(count("select count(*) from students s join enrollments e on e.student_id=s.id and e.tenant_id=s.tenant_id where s.tenant_id=? and s.id=? and s.status='ACTIVE' and e.status='ACTIVE' and e.academic_year_id=?",tenant,req.studentId(),exam.get("academic_year_id"))==0) throw new IllegalArgumentException("Student is not actively enrolled for this exam's academic year");
+    List<UUID> eligible=db.queryForList("""
+      select e.student_id from students s
+      join enrollments e on e.student_id=s.id and e.tenant_id=s.tenant_id
+      where s.tenant_id=? and s.id=? and s.status='ACTIVE' and e.status='ACTIVE' and e.academic_year_id=?
+      for share of s, e
+      """,UUID.class,tenant,req.studentId(),exam.get("academic_year_id"));
+    if(eligible.isEmpty()) throw new IllegalArgumentException("Student is not actively enrolled for this exam's academic year");
     if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=? and student_id=? and status='SUBMITTED'",tenant,examId,req.studentId())>0) throw new IllegalArgumentException("Student has already submitted this exam");
     LocalDateTime now=LocalDateTime.now();
     if(exam.get("starts_at")!=null && now.isBefore(timestamp(exam.get("starts_at")))) throw new IllegalArgumentException("Exam has not started");
@@ -48,19 +55,22 @@ public class ExamEngineController {
   public ResponseEntity<?> submit(@PathVariable UUID attemptId,@RequestBody SubmitAttempt req, Authentication auth){
     UUID tenant=TenantContextHolder.getRequired();
     if(req==null || req.answers()==null) throw new IllegalArgumentException("Answers are required");
-    Map<String,Object> attempt=db.queryForMap("select exam_id,student_id,status from exam_attempts where id=? and tenant_id=? for update",attemptId,tenant);
-    if(!"IN_PROGRESS".equals(attempt.get("status"))) return ResponseEntity.badRequest().body(Map.of("code","ATTEMPT_CLOSED","message","Attempt is already submitted"));
-    UUID studentId=(UUID)attempt.get("student_id"); access.requireOwnStudent(tenant, studentId, auth); UUID examId=(UUID)attempt.get("exam_id");
-    Map<String,Object> examRow=exam(examId,tenant);
+    Map<String,Object> attemptReference=db.queryForMap("select exam_id from exam_attempts where id=? and tenant_id=?",attemptId,tenant);
+    UUID examId=(UUID)attemptReference.get("exam_id");
+    Map<String,Object> examRow=examForUpdate(examId,tenant);
     if(!Set.of("SCHEDULED","LIVE").contains(String.valueOf(examRow.get("status"))))
       throw new IllegalArgumentException("Exam is no longer open for submission");
+    Map<String,Object> attempt=db.queryForMap("select exam_id,student_id,status from exam_attempts where id=? and tenant_id=? for update",attemptId,tenant);
+    if(!Objects.equals(attempt.get("exam_id"),examId)) throw new IllegalArgumentException("Attempt does not belong to this exam");
+    if(!"IN_PROGRESS".equals(attempt.get("status"))) return ResponseEntity.badRequest().body(Map.of("code","ATTEMPT_CLOSED","message","Attempt is already submitted"));
+    UUID studentId=(UUID)attempt.get("student_id"); access.requireOwnStudent(tenant, studentId, auth);
     LocalDateTime submitNow=LocalDateTime.now();
     if(examRow.get("ends_at")!=null && submitNow.isAfter(timestamp(examRow.get("ends_at")))) throw new IllegalArgumentException("Exam has ended; the attempt can no longer be submitted");
     double total=0;
     for(var e:req.answers().entrySet()){
       UUID q=UUID.fromString(e.getKey()); String answer=e.getValue()==null?"":String.valueOf(e.getValue()).trim();
       Map<String,Object> qrow;
-      try{qrow=db.queryForMap("select q.marks,q.question_type,q.subject_id,es.negative_marking from exam_questions eq join questions q on q.id=eq.question_id and q.tenant_id=eq.tenant_id join exam_subjects es on es.exam_id=eq.exam_id and es.subject_id=eq.subject_id where eq.exam_id=? and eq.question_id=? and eq.tenant_id=?",examId,q,tenant);}catch(Exception ex){throw new IllegalArgumentException("Question is not part of this exam");}
+      try{qrow=db.queryForMap("select q.marks,q.question_type,q.subject_id,es.negative_marking from exam_questions eq join questions q on q.id=eq.question_id and q.tenant_id=eq.tenant_id join exam_subjects es on es.exam_id=eq.exam_id and es.subject_id=eq.subject_id where eq.exam_id=? and eq.question_id=? and eq.tenant_id=?",examId,q,tenant);}catch(EmptyResultDataAccessException ex){throw new IllegalArgumentException("Question is not part of this exam");}
       List<Map<String,Object>> options=db.queryForList("select qo.option_text,qo.is_correct from question_options qo join questions q on q.id=qo.question_id and q.tenant_id=? where qo.question_id=? order by qo.display_order",tenant,q);
       boolean correct=grade(String.valueOf(qrow.get("question_type")),answer,options);
       BigDecimal marks=(BigDecimal)qrow.get("marks"); BigDecimal configuredNegative=(BigDecimal)qrow.get("negative_marking"); double awarded=correct?marks.doubleValue():(configuredNegative != null && configuredNegative.signum()>0 ? -configuredNegative.doubleValue() : 0);
@@ -78,7 +88,7 @@ public class ExamEngineController {
     Map<String,Object> a;
     try{
       a=db.queryForMap("select id,exam_id,student_id,started_at,submitted_at,score,status from exam_attempts where id=? and exam_id=? and tenant_id=?",attemptId,examId,tenant);
-    }catch(Exception e){throw new IllegalArgumentException("Attempt not found");}
+    }catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Attempt not found");}
     UUID studentId=(UUID)a.get("student_id"); access.requireOwnStudent(tenant,studentId,auth);
     Map<String,Object> exam=exam(examId,tenant);
     List<Map<String,Object>> questions=db.queryForList("""
@@ -101,8 +111,8 @@ public class ExamEngineController {
     Map<String,Object> row=db.queryForMap("select count(*) attempts, coalesce(avg(score),0) average_score, coalesce(max(score),0) highest_score from exam_attempts where tenant_id=? and exam_id=? and status='SUBMITTED'",t,examId);
     return row;
   }
-  private Map<String,Object> examForUpdate(UUID id,UUID tenant){try{return db.queryForMap("select status,academic_year_id,starts_at,ends_at from exams where id=? and tenant_id=? for update",id,tenant);}catch(Exception e){throw new IllegalArgumentException("Exam not found");}}
-  private Map<String,Object> exam(UUID id,UUID tenant){try{return db.queryForMap("select status,starts_at,ends_at from exams where id=? and tenant_id=?",id,tenant);}catch(Exception e){throw new IllegalArgumentException("Exam not found");}}
+  private Map<String,Object> examForUpdate(UUID id,UUID tenant){try{return db.queryForMap("select status,academic_year_id,starts_at,ends_at from exams where id=? and tenant_id=? for update",id,tenant);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Exam not found");}}
+  private Map<String,Object> exam(UUID id,UUID tenant){try{return db.queryForMap("select status,starts_at,ends_at from exams where id=? and tenant_id=?",id,tenant);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Exam not found");}}
   private int count(String sql,Object... args){Integer n=db.queryForObject(sql,Integer.class,args);return n==null?0:n;}
   private UUID findAttemptForUpdate(UUID exam,UUID student,UUID tenant){List<UUID> x=db.query("select id from exam_attempts where exam_id=? and student_id=? and tenant_id=? and status='IN_PROGRESS' for update",(rs,n)->(UUID)rs.getObject(1),exam,student,tenant);return x.isEmpty()?null:x.get(0);}
   private boolean grade(String type,String answer,List<Map<String,Object>> options){
