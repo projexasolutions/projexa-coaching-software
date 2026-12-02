@@ -30,6 +30,10 @@ export default function TimetablePage(){
      if(sequence===loadSequence.current){
        const failure=createTimetableLoadFailure(e);
        setEntries(failure.entries);
+       setBatches(failure.batches);
+       setSubjects(failure.subjects);
+       setTeachers(failure.teachers);
+       setClassrooms(failure.classrooms);
        setPageError(failure.pageError);
      }
    }finally{if(sequence===loadSequence.current)setLoading(false)}
