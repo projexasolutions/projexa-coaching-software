@@ -156,7 +156,7 @@ test('institute owners can manage institute settings and all WhatsApp panels', a
 
   await expect(page.getByText('Institute Settings', { exact: true })).toBeVisible();
   await expect(page.getByText('WhatsApp Business Cloud API', { exact: true })).toBeVisible();
-  await expect(page.getByText('WhatsApp Templates', { exact: true })).toBeVisible();
+  await expect(page.getByText('WhatsApp Templates', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('WhatsApp Message History', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Institute display name')).toHaveValue('Institute tenant-a');
   await expect(page.getByLabel('Access token')).toHaveValue('');
@@ -186,7 +186,7 @@ test('institute admins receive the WhatsApp permissions granted by the role migr
   ], ['INSTITUTE_ADMIN']);
 
   await expect(page.getByText('WhatsApp Business Cloud API', { exact: true })).toBeVisible();
-  await expect(page.getByText('WhatsApp Templates', { exact: true })).toBeVisible();
+  await expect(page.getByText('WhatsApp Templates', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('WhatsApp Message History', { exact: true })).toBeVisible();
   await expect(page.getByText('Institute Settings', { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Access token')).toHaveValue('');
@@ -196,7 +196,7 @@ test('template-only operators do not request or see general settings or message 
   const requests = await installApiMock(page);
   await seedSession(page, 'tenant-a', ['whatsapp.templates.manage'], ['INSTITUTE_ADMIN']);
 
-  await expect(page.getByText('WhatsApp Templates', { exact: true })).toBeVisible();
+  await expect(page.getByText('WhatsApp Templates', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Institute Settings', { exact: true })).toHaveCount(0);
   await expect(page.getByText('WhatsApp Business Cloud API', { exact: true })).toHaveCount(0);
   await expect(page.getByText('WhatsApp Message History', { exact: true })).toHaveCount(0);
