@@ -528,4 +528,40 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         } finally { releaseProvider.countDown();executor.shutdownNow();cleanup(db,tenant); }
     }
 
+    
+    @Test void tenantSuspensionWaitsForInFlightNonFinanceProviderRequest() throws Exception {
+        Database database=database();JdbcTemplate db=database.jdbc();
+        UUID tenant=tenant(db);var claim=messageWithoutInvoice(db,tenant);
+        var preparation=mock(WhatsAppDispatchPreparationService.class);
+        var rate=mock(WhatsAppTenantRateLimitService.class);
+        var provider=mock(MetaWhatsAppCloudApi.class);
+        when(preparation.prepare(claim)).thenReturn(
+            new WhatsAppDispatchPreparationService.PreparationResult(prepared(tenant),"READY"));
+        when(rate.reserve(tenant,claim.claimToken())).thenReturn(new WhatsAppTenantRateLimitService.Reservation(
+            WhatsAppTenantRateLimitService.Outcome.RESERVED,Instant.now(),null,1));
+        CountDownLatch providerEntered=new CountDownLatch(1),releaseProvider=new CountDownLatch(1);
+        when(provider.sendTemplate(anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenAnswer(invocation->{
+                providerEntered.countDown();
+                if(!releaseProvider.await(5,TimeUnit.SECONDS))throw new TimeoutException("Provider test release timed out.");
+                return MetaWhatsAppCloudApi.SendResult.success("wamid-tenant-lock");
+            });
+        var service=proxy(database,preparation,rate,provider,2000);
+        ExecutorService executor=Executors.newFixedThreadPool(2);
+        try {
+            Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.sendAny(claim));
+            assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
+            Future<Integer> suspend=executor.submit(()->db.update(
+                "update tenants set status='SUSPENDED' where id=?",tenant));
+            Thread.sleep(200);
+            assertFalse(suspend.isDone(),"Tenant suspension must wait for the bounded final provider request.");
+            releaseProvider.countDown();
+            assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,
+                send.get(5,TimeUnit.SECONDS).outcome());
+            assertEquals(1,suspend.get(5,TimeUnit.SECONDS));
+            assertEquals("SUSPENDED",db.queryForObject(
+                "select status from tenants where id=?",String.class,tenant));
+        } finally { releaseProvider.countDown();executor.shutdownNow();cleanup(db,tenant); }
+    }
+
 }
