@@ -15,7 +15,12 @@ public class WhatsAppSettingsService {
    where s.tenant_id=?
   """,tenant);return rows.isEmpty()?emptySummary():summary(rows.get(0));}
  @Transactional public Map<String,Object> save(UUID tenant,SettingsRequest r){
-  validate(r);List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=? for update",tenant);Map<String,Object> current=rows.isEmpty()?null:rows.get(0);boolean initial=current==null;
+  validate(r);
+  // Match the final-send lock order: tenant lifecycle first, then tenant WhatsApp settings.
+  List<Map<String,Object>> tenantRows=db.queryForList("select status from tenants where id=? for update",tenant);
+  if(tenantRows.isEmpty()||!"ACTIVE".equals(tenantRows.get(0).get("status")))
+   throw new IllegalArgumentException("WhatsApp settings cannot be changed for an inactive tenant.");
+  List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=? for update",tenant);Map<String,Object> current=rows.isEmpty()?null:rows.get(0);boolean initial=current==null;
   if(initial&&(blank(r.accessToken())||blank(r.appSecret())||blank(r.webhookVerifyToken())))throw new IllegalArgumentException("All three credentials are required for initial configuration.");
   boolean changed=initial||!Objects.equals(r.phoneNumberId(),value(current,"phone_number_id"))||!Objects.equals(r.businessAccountId(),value(current,"business_account_id"))||!Objects.equals(r.graphApiVersion(),value(current,"graph_api_version"))||!blank(r.accessToken())||!blank(r.appSecret())||!blank(r.webhookVerifyToken());
   if(changed&&r.enabled())throw new IllegalArgumentException("Test the updated configuration before enabling it.");
