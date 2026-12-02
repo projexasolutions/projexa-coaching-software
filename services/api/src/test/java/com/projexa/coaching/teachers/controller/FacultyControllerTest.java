@@ -75,7 +75,7 @@ class FacultyControllerTest {
 
     org.mockito.InOrder order=inOrder(db);
     order.verify(db).queryForList(contains("from batches where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(BATCH));
-    order.verify(db).queryForList(contains("from subjects where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(ROOM));
+    order.verify(db).queryForList(contains("from subjects where tenant_id=?"),eq(UUID.class),eq(TENANT),eq(SUBJECT));
     order.verify(db).queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for update"),
       eq(UUID.class),eq(TEACHER),eq(TENANT));
     verify(db).update(contains("delete from teacher_batch_assignments"),any(Object[].class));
