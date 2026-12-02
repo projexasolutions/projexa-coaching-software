@@ -126,7 +126,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
         List<ProviderTemplate> templates=new ArrayList<>();String cursor=null;
         try {
             for(int page=0;page<MAX_PAGES;page++){
-                String url=graphBaseUrl.replaceAll("/+$","")+"/"+version+"/"+wabaId+"/message_templates?fields=id,name,status,category,language,components&limit="+PAGE_LIMIT;
+                String url=graphBaseUrl.replaceAll("/+$","")+"/"+version+"/"+wabaId+"/message_templates?fields=id,name,status,category,language,components,last_updated_time&limit="+PAGE_LIMIT;
                 if(cursor!=null)url+="&after="+URLEncoder.encode(cursor,StandardCharsets.UTF_8);
                 JsonNode body=request(URI.create(url),token);
                 if(body==null||!body.path("data").isArray())return TemplateSyncResult.failure("Meta returned an invalid template-list response.");
@@ -142,7 +142,18 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
         JsonNode components=item.path("components");
         String safeComponents=sanitizeComponents(components);
         return new ProviderTemplate(item.path("id").asText(null),item.path("name").asText(null),item.path("language").asText(null),
-            item.path("category").asText(null),item.path("status").asText(null),countVariableSlots(components),safeComponents);
+            item.path("category").asText(null),item.path("status").asText(null),countVariableSlots(components),safeComponents,
+            parseProviderTimestamp(item.path("last_updated_time")));
+    }
+    private java.time.Instant parseProviderTimestamp(JsonNode value) {
+        if (!value.isTextual() || value.asText().isBlank()) return null;
+        String raw = value.asText().trim();
+        try { return java.time.Instant.parse(raw); } catch (Exception ignored) {}
+        try {
+            String normalized = raw.replaceFirst("([+-][0-9]{2})([0-9]{2})$", "$1:$2");
+            return java.time.OffsetDateTime.parse(normalized).toInstant();
+        } catch (Exception ignored) { return null; }
+    }
     }
     private String sanitizeComponents(JsonNode components)throws Exception {
         if(!components.isArray()||components.isEmpty())
