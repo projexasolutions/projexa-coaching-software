@@ -30,15 +30,17 @@ class TimetableControllerTest {
 
   @Test void rejectsSubjectNotMappedToBatchClassAndAcademicYear(){
     when(db.queryForList(anyString(),any(Object[].class))).thenReturn(validBatchRows());
-    when(db.queryForObject(eq("select count(*) from subjects where id=? and tenant_id=? and active=true"),eq(Integer.class),eq(SUBJECT),eq(TENANT))).thenReturn(1);
-    when(db.queryForObject(contains("join class_subjects cs"),eq(Integer.class),eq(SUBJECT),eq(BATCH),eq(TENANT))).thenReturn(0);
+    when(db.queryForList(contains("select id from subjects"),eq(UUID.class),eq(SUBJECT),eq(TENANT))).thenReturn(List.of(SUBJECT));
+    when(db.queryForList(contains("from class_subjects cs"),eq(UUID.class),eq(BATCH),eq(TENANT),eq(SUBJECT))).thenReturn(List.of());
     assertThrows(IllegalArgumentException.class,()->controller.create(request(SUBJECT,null,null)));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
 
   @Test void rejectsTeacherNotAssignedToActiveBatch(){
     when(db.queryForList(anyString(),any(Object[].class))).thenReturn(validBatchRows());
-    when(db.queryForObject(contains("teacher_batch_assignments tba"),eq(Integer.class),any(Object[].class))).thenReturn(0);
+    when(db.queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for share"),
+      eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of(TEACHER));
+    when(db.queryForList(contains("from teacher_batch_assignments"),eq(UUID.class),eq(TEACHER),eq(BATCH))).thenReturn(List.of());
     assertThrows(IllegalArgumentException.class,()->controller.create(request(null,TEACHER,null)));
     verify(db,never()).update(anyString(),any(Object[].class));
   }
@@ -51,10 +53,12 @@ class TimetableControllerTest {
 
   @Test void serializesConflictChecksForBatchTeacherAndClassroom(){
     when(db.queryForList(anyString(),any(Object[].class))).thenReturn(validBatchRows());
-    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenAnswer(invocation->{
-      String sql=invocation.getArgument(0);
-      return sql.contains("teacher_batch_assignments tba")||sql.contains("classrooms where id=?")?1:0;
-    });
+    when(db.queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for share"),
+      eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of(TEACHER));
+    when(db.queryForList(contains("from teacher_batch_assignments"),eq(UUID.class),eq(TEACHER),eq(BATCH))).thenReturn(List.of(TEACHER));
+    when(db.queryForList(contains("from classrooms where id=? and tenant_id=? and active=true for share"),
+      eq(UUID.class),eq(ROOM),eq(TENANT))).thenReturn(List.of(ROOM));
+    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
     when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of("id",ENTRY));
 
@@ -77,6 +81,15 @@ class TimetableControllerTest {
     when(db.update(contains("delete from timetable_entries where id=? and tenant_id=?"),eq(ENTRY),eq(TENANT))).thenReturn(1);
     assertEquals(Boolean.TRUE,controller.delete(ENTRY).get("deleted"));
     verify(db).update(contains("delete from timetable_entries where id=? and tenant_id=?"),eq(ENTRY),eq(TENANT));
+  }
+
+  @Test void rejectsInactiveTeacherBeforeConflictLocksOrWrites(){
+    when(db.queryForList(anyString(),any(Object[].class))).thenReturn(validBatchRows());
+    when(db.queryForList(contains("from teachers where id=? and tenant_id=? and status='ACTIVE' for share"),
+      eq(UUID.class),eq(TEACHER),eq(TENANT))).thenReturn(List.of());
+    assertThrows(IllegalArgumentException.class,()->controller.create(request(null,TEACHER,null)));
+    verify(db,never()).query(eq(RESOURCE_LOCK_SQL),any(RowCallbackHandler.class),any(Object[].class));
+    verify(db,never()).update(anyString(),any(Object[].class));
   }
 
   private TimetableController.EntryRequest request(UUID subject,UUID teacher,UUID classroom){
