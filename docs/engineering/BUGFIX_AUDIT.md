@@ -6,16 +6,15 @@
 
 ## Current audit snapshot — 2026-12-02
 
-- **Latest verified code checkpoint:** WhatsApp webhook V56, signature validation, tenant/WABA/phone mapping, delivery-status processing and message-history status display. Push CI #1285 and PR CI #1286 passed all static, API Maven/PostgreSQL and frontend unit/build jobs.
-- **API verification:** 410 tests passed with zero failures, errors or skips in the latest code run. Webhook coverage includes 3 HMAC unit tests, 6 PostgreSQL integration tests and 4 controller tests.
-- **Recent vertical slices:** Finance payment concurrency; Homework lifecycle and transactional events; Exams/Results publication events and permissions; Portal stale-response/submission safety; Support request sequencing; Institute Settings API/UI contract; Communication/Video lifecycle; WhatsApp templates, recipient ownership and webhook status processing.
-- **Homework/Results event integration:** homework.assignment.assigned, homework.assignment.due_soon and results.published use the existing transactional outbox and Automation Engine. Per-student cooldown and mock-queue integration are verified. Homework due-soon scheduling remains behind default-false feature gates.
-- **WhatsApp final-send boundary:** tenant lifecycle, settings, approved template, recipient consent, invoice state, queue claim, current student/guardian ownership and homework assignment/batch/enrollment/submission state are revalidated under bounded locks. Recipient/guardian and homework lifecycle PostgreSQL race tests are recorded in the historical milestone sections below.
-- **Webhook V56:** delivery statuses SENT/DELIVERED/READ/FAILED are deduplicated and applied monotonically. Raw webhook bodies and raw recipient numbers are not persisted. The event audit FK does not cascade-delete with tenant records.
-- **Outstanding WhatsApp blockers:** inbound STOP/UNSUBSCRIBE consent revocation; template-status webhook updates; finance payment-confirmation message linkage; shared Meta-app callback routing if tenants are to share one Meta app; production Meta credentials/account approval/template approval and live delivery evidence.
-- **Operational safety:** WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue guard remains fail-closed; homework reminder and dispatch feature gates remain false by default. V54/V55/V56 have only been exercised in ephemeral CI PostgreSQL, not production.
-- **Repository integrity:** changes remain on the dedicated audit branch and draft PR #10. Base branch is unchanged; no merge, production migration, data deletion or secret modification occurred. No local checkout or local uncommitted work was touched through the remote GitHub workflow.
-- **Next milestone:** M7b-11 inbound STOP/UNSUBSCRIBE handling, deduplication and consent/dispatch race tests. Do not enable production messaging before this passes.
+- **Latest verified code checkpoint:** WhatsApp template-status webhook V58 (M7b-12). Push CI #1326 and PR CI #1327 passed static checks, API Maven/PostgreSQL tests and frontend unit/build. Full API suite reported 426 tests, zero failures/errors/skips.
+- **Current implementation in progress:** M7b-13 shared Meta app-level callback routing. Added /api/v1/whatsapp/webhook/meta, shared verify-token configuration, WABA/phone-number tenant routing, signature verification against candidate tenant app secrets, WABA template-status fan-out and V59 unique WABA/phone mapping. Fresh CI is pending; do not describe this milestone as verified yet.
+- **Recent vertical slices:** Authentication/Phase 1; Students; Attendance; Finance; Timetable; Faculty; Homework; Exams/Results; Admissions; Communication/Notifications/Video; Support; Portal; Reports; Institute Settings; Automation; WhatsApp templates, dispatch, consent, recipient ownership and webhooks.
+- **Homework/Results event integration:** homework.assignment.assigned, homework.assignment.due_soon and results.published use the existing transactional outbox and Automation Engine. Per-student cooldown and mock-queue integration are verified. Homework due-soon scheduling and assignment-aware final-send checks remain behind default-false gates.
+- **WhatsApp final-send boundary:** tenant lifecycle, settings, approved template, consent, invoice/payment state, queue claim, current student/guardian ownership, homework assignment/batch/enrollment/submission state and provider status are revalidated under bounded locks.
+- **Webhook coverage:** V56 delivery status and tenant-specific HMAC verification; V57 inbound STOP/UNSUBSCRIBE with consent/dispatch serialization; V58 monotonic template-status callbacks. M7b-13 adds the shared app-level router without removing the tenant-specific endpoint.
+- **Operational safety:** WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue guard remains fail-closed; homework reminder/dispatch gates remain false by default. V56–V59 have not been applied to production.
+- **Repository integrity:** changes remain on the dedicated audit branch and draft PR #10. Base branch is unchanged; no merge, production migration, data deletion or secret modification occurred. Remote GitHub operations did not touch the user's local checkout or uncommitted local work.
+- **Next:** finish M7b-13 CI, then complete the tenant/settings lifecycle and deployment-readiness audit. Keep production sending disabled until Meta app/WABA setup, approved templates, consent and operational controls are verified.
 
 Historical entries below remain chronological; this snapshot and the latest dated milestone sections are authoritative where earlier status notes differ.
 
@@ -2467,3 +2466,38 @@ M7b-13: verify Meta app-level webhook subscription and callback routing, impleme
 ### Next milestone
 
 M7b-13: verify Meta app-level callback/subscription topology, implement category lifecycle updates if supported by the configured Graph API version, and continue the tenant/setup deployment-readiness audit. Keep production sending disabled until Meta registration, approved templates, consent and operational controls are verified.
+
+
+## M7b-13 — shared Meta app-level callback routing
+
+**Status: Implemented; fresh push/PR CI pending.**
+
+- Added GET/POST /api/v1/whatsapp/webhook/meta while preserving the existing tenant-specific /{tenantId} callback.
+- Shared GET verification uses WHATSAPP_META_SHARED_WEBHOOK_VERIFY_TOKEN; it fails closed when unset. This is separate from the Meta App Secret used for POST HMAC validation.
+- Shared POST reads bounded original request bytes, parses only enough untrusted WABA metadata to locate active tenant settings, then validates X-Hub-Signature-256 against candidate encrypted tenant Meta App Secrets before any event processing.
+- Supports multiple WABAs and multiple Meta Apps on one app-level callback: the valid app secret selects only tenant settings belonging to the signed app. A mixed-app callback payload is rejected atomically.
+- Message/status/inbound changes are routed by the WABA + phone_number_id pair. WABA-level message_template_status_update events are routed to matching active tenant configurations using the verified app secret.
+- V59 adds a preflight duplicate check and unique index on (business_account_id, phone_number_id). If existing duplicate phone mappings are present, migration aborts with an actionable error; no rows are changed or deleted.
+- The existing tenant processor is reused after signature verification, preserving its tenant/WABA/phone validation, opt-out, delivery-status and template-status handling. No second webhook processing pipeline was added.
+- Tests added: WhatsAppSharedWebhookPostgresTest covers shared verification token, multi-WABA message routing, WABA-level template-status fan-out across tenants sharing a WABA, mixed Meta App Secret rejection before writes, and V59 duplicate-phone constraint. WhatsAppSharedWebhookControllerTest covers challenge response, body-size rejection and Retry-After behavior.
+- **CI status:** pending. Do not mark this milestone verified until push and PR workflows pass static, API/PostgreSQL and frontend checks.
+
+### Shared callback setup
+
+1. Configure WHATSAPP_META_SHARED_WEBHOOK_VERIFY_TOKEN in the API runtime secret manager. Use the same random verify token in each Meta App Dashboard that targets this shared callback. Do not commit the value.
+2. Each tenant continues to store its own encrypted Meta App Secret, WABA ID and Phone Number ID in tenant WhatsApp settings.
+3. Configure each Meta App callback URL as https://<api-host>/api/v1/whatsapp/webhook/meta, then subscribe the relevant WABAs to the required webhook fields.
+4. Preserve X-Hub-Signature-256 and the original raw body through the reverse proxy; enforce HTTPS and the 256 KiB request limit at the edge; redact hub.verify_token from access logs.
+5. Confirm each (WABA ID, Phone Number ID) maps to one tenant. Resolve any pre-existing duplicate mapping manually before V59 is applied.
+
+### Limitations and safety
+
+- The shared verification token must be configured and shared across Meta Apps using this one callback. The previous tenant-specific route remains available for tenants that use separate callback URLs/tokens.
+- A callback containing entries signed by different Meta Apps is rejected; Meta sends each App's callback independently.
+- Template-status events are WABA-level and are fanned out only to active tenant settings whose stored App Secret matches the verified callback. A tenant without a matching local template records the event as ignored through the existing processor.
+- V59 is only a forward migration tested by CI; it has not been applied to production. No live Meta callback, app subscription, credential, template approval or message delivery is claimed.
+- WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue remains fail-closed.
+
+### Next milestone
+
+Complete M7b-13 CI and test the shared callback with the configured reverse-proxy body/signature behavior. Then audit tenant suspension, WhatsApp settings changes, credential rotation and role permissions as one lifecycle slice. Category/quality/account webhook fields remain a separate follow-up after their exact Meta payload contracts are verified.
