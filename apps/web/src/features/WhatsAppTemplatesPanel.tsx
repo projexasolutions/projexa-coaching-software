@@ -17,6 +17,7 @@ export default function WhatsAppTemplatesPanel(){
  const tenantFence=useRef(createTenantRequestFence());
  const loadSequence=useRef(0);
  const [rows,setRows]=useState<any[]>([]);
+ const [viewTenantId,setViewTenantId]=useState<string|null>(null);
  const [loading,setLoading]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -46,6 +47,7 @@ export default function WhatsAppTemplatesPanel(){
 
  useEffect(()=>{
   const token=tenantFence.current.setTenant(tenantId);
+  setViewTenantId(tenantId);
   loadSequence.current+=1;
   setRows([]);setMappingDrafts({});setError('');setMessage('');setBusy(false);
   setLoading(Boolean(access&&tenantId));
@@ -55,6 +57,7 @@ export default function WhatsAppTemplatesPanel(){
  },[access,tenantId]);
 
  if(!access)return null;
+ if(viewTenantId!==tenantId)return <Card variant="outlined"><CardContent><CircularProgress size={24}/></CardContent></Card>;
 
  const sync=async()=>{
   const token=tenantFence.current.capture();
