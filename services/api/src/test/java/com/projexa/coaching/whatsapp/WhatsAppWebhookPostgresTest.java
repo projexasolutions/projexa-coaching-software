@@ -29,7 +29,7 @@ class WhatsAppWebhookPostgresTest {
     private final WhatsAppCredentialCipher cipher =
         new WhatsAppCredentialCipher(Base64.getEncoder().encodeToString(new byte[32]));
 
-    private record Fixture(DataSource source, JdbcTemplate db, WhatsAppWebhookService service) {}
+    private record Fixture(DataSource source, JdbcTemplate db, WhatsAppWebhookService service, WhatsAppConsentService consent) {}
 
     private Fixture fixture() {
         String url = System.getenv("PHASE1_TEST_DATABASE_URL");
@@ -41,7 +41,8 @@ class WhatsAppWebhookPostgresTest {
         DriverManagerDataSource source = new DriverManagerDataSource(url, user, password);
         Flyway.configure().dataSource(source).locations("classpath:db/migration").cleanDisabled(true).load().migrate();
         JdbcTemplate db = new JdbcTemplate(source);
-        return new Fixture(source, db, new WhatsAppWebhookService(db, cipher, new ObjectMapper()));
+        WhatsAppConsentService consent = new WhatsAppConsentService(db, cipher);
+        return new Fixture(source, db, new WhatsAppWebhookService(db, cipher, new ObjectMapper(), consent), consent);
     }
 
     private UUID tenant(JdbcTemplate db) {
@@ -88,6 +89,16 @@ class WhatsAppWebhookPostgresTest {
             """).formatted(waba, phone, messageId, status, timestamp, recipient).getBytes(StandardCharsets.UTF_8);
     }
 
+    private byte[] inboundPayload(String waba, String phone, String messageId, long timestamp,
+                                  String sender, String body) {
+        String json = """
+            {"object":"whatsapp_business_account","entry":[{"id":"%s","changes":[{"field":"messages",
+            "value":{"metadata":{"phone_number_id":"%s"},"messages":[{"from":"%s","id":"%s",
+            "timestamp":"%d","type":"text","text":{"body":"%s"}}]}}]}]}
+            """.formatted(waba, phone, sender, messageId, timestamp, body);
+        return json.getBytes(StandardCharsets.UTF_8);
+    }
+
     private String signature(byte[] body) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(APP_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
@@ -101,6 +112,7 @@ class WhatsAppWebhookPostgresTest {
     }
 
     private void cleanup(Fixture f, UUID tenant) {
+        f.db().update("delete from whatsapp_inbound_events where tenant_id=?", tenant);
         f.db().update("delete from whatsapp_webhook_events where tenant_id=?", tenant);
         f.db().update("delete from tenants where id=?", tenant);
     }
@@ -224,6 +236,96 @@ class WhatsAppWebhookPostgresTest {
             assertEquals(HttpStatus.FORBIDDEN, mismatch.getStatusCode());
             assertEquals(2, f.db().queryForObject(
                 "select count(*) from whatsapp_webhook_events where tenant_id=?", Integer.class, tenant));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void inboundStopRevokesConsentAndDuplicateDeliveryIsIdempotent() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        String recipient = "+919876543210";
+        byte[] body = inboundPayload("987654321","123456789","wamid.inbound.stop",
+            Instant.now().minusSeconds(2).getEpochSecond(),"919876543210","  stop  ");
+        try {
+            settings(f.db(), tenant);
+            f.consent().optIn(tenant, recipient, "WEB_FORM", "form-1234");
+            var first = process(f, tenant, body);
+            assertEquals(1, first.inboundOptOuts());
+            assertEquals("REVOKED", f.consent().status(tenant, recipient).get("status"));
+            assertEquals(1, f.db().queryForObject(
+                "select count(*) from whatsapp_consent_events where tenant_id=? and event_type='OPT_OUT' and source='INBOUND_KEYWORD'",
+                Integer.class, tenant));
+            assertEquals("STOP", f.db().queryForObject(
+                "select opt_out_keyword from whatsapp_inbound_events where tenant_id=?", String.class, tenant));
+            assertEquals(cipher.fingerprint(tenant, recipient), f.db().queryForObject(
+                "select sender_hash from whatsapp_inbound_events where tenant_id=?", String.class, tenant));
+
+            var duplicate = process(f, tenant, body);
+            assertEquals(1, duplicate.duplicates());
+            assertEquals(0, duplicate.inboundOptOuts());
+            assertEquals(1, f.db().queryForObject(
+                "select count(*) from whatsapp_consent_events where tenant_id=? and event_type='OPT_OUT'",
+                Integer.class, tenant));
+            assertEquals(1, f.db().queryForObject(
+                "select count(*) from whatsapp_inbound_events where tenant_id=?", Integer.class, tenant));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void unsubscribeFromUnknownSenderCreatesRevocationWithoutStoringMessageBody() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        String recipient = "+919111122222";
+        byte[] body = inboundPayload("987654321","123456789","wamid.inbound.unsubscribe",
+            Instant.now().minusSeconds(1).getEpochSecond(),"919111122222","UNSUBSCRIBE");
+        try {
+            settings(f.db(), tenant);
+            var result = process(f, tenant, body);
+            assertEquals(1, result.inboundOptOuts());
+            assertEquals("REVOKED", f.consent().status(tenant, recipient).get("status"));
+            assertFalse(f.db().queryForObject("""
+                select exists(select 1 from information_schema.columns
+                where table_schema='public' and table_name='whatsapp_inbound_events'
+                and column_name in ('message_body','raw_payload','sender_e164'))
+                """, Boolean.class));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void ordinaryInboundTextIsAcknowledgedWithoutCreatingConsentOrMessageRecords() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        byte[] body = inboundPayload("987654321","123456789","wamid.inbound.hello",
+            Instant.now().minusSeconds(1).getEpochSecond(),"919876543210","Hello Projexa");
+        try {
+            settings(f.db(), tenant);
+            var result = process(f, tenant, body);
+            assertEquals(1, result.ignored());
+            assertEquals(0, result.inboundOptOuts());
+            assertEquals(0, f.db().queryForObject(
+                "select count(*) from whatsapp_inbound_events where tenant_id=?", Integer.class, tenant));
+            assertEquals("NOT_RECORDED", f.consent().status(tenant, "+919876543210").get("status"));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void inboundOptOutRequiresTheConfiguredTenantPhoneNumber() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        byte[] body = inboundPayload("987654321","111111111","wamid.inbound.wrong-phone",
+            Instant.now().minusSeconds(1).getEpochSecond(),"919876543210","STOP");
+        try {
+            settings(f.db(), tenant);
+            ResponseStatusException mismatch = assertThrows(ResponseStatusException.class,
+                () -> process(f, tenant, body));
+            assertEquals(HttpStatus.FORBIDDEN, mismatch.getStatusCode());
+            assertEquals(0, f.db().queryForObject(
+                "select count(*) from whatsapp_inbound_events where tenant_id=?", Integer.class, tenant));
+            assertEquals("NOT_RECORDED", f.consent().status(tenant, "+919876543210").get("status"));
         } finally {
             cleanup(f, tenant);
         }

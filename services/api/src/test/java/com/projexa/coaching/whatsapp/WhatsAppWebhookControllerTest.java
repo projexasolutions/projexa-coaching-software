@@ -48,7 +48,7 @@ class WhatsAppWebhookControllerTest {
         request.setContentType(MediaType.APPLICATION_JSON_VALUE);
         request.setContent(body);
         when(service.process(eq(tenant), eq("sha256=signature"), any(byte[].class)))
-            .thenReturn(new WhatsAppWebhookService.ProcessingSummary(1, 0, 0, 0, 1));
+            .thenReturn(new WhatsAppWebhookService.ProcessingSummary(1, 0, 0, 0, 1, 0));
 
         var response = controller.receive(tenant, "sha256=signature", request);
 
@@ -66,7 +66,7 @@ class WhatsAppWebhookControllerTest {
         request.setContentType(MediaType.APPLICATION_JSON_VALUE);
         request.setContent(body);
         when(service.process(eq(tenant), eq("sha256=signature"), any(byte[].class)))
-            .thenReturn(new WhatsAppWebhookService.ProcessingSummary(1, 0, 1, 0, 0));
+            .thenReturn(new WhatsAppWebhookService.ProcessingSummary(1, 0, 1, 0, 0, 0));
 
         var response = controller.receive(tenant, "sha256=signature", request);
 

@@ -47,6 +47,14 @@ public class WhatsAppWebhookService {
         values(?,?,?,'MESSAGE_STATUS',?,?,?,?,?,?,'RECEIVED')
         on conflict (tenant_id,event_key) do nothing
         """;
+    private static final String INSERT_INBOUND_SQL = """
+        insert into whatsapp_inbound_events(
+            id,tenant_id,provider_message_id,event_key,sender_hash,opt_out_keyword,
+            provider_timestamp,payload_digest,consent_source_reference)
+        values(?,?,?,?,?,?,?,?,?)
+        on conflict (tenant_id,provider_message_id) do nothing
+        """;
+
     private static final String LOCK_EVENT_SQL = """
         select processing_status from whatsapp_webhook_events
         where tenant_id=? and event_key=? for update
@@ -77,16 +85,21 @@ public class WhatsAppWebhookService {
     private final JdbcTemplate db;
     private final WhatsAppCredentialCipher cipher;
     private final ObjectMapper mapper;
+    private final WhatsAppConsentService consent;
 
-    public WhatsAppWebhookService(JdbcTemplate db, WhatsAppCredentialCipher cipher, ObjectMapper mapper) {
+    public WhatsAppWebhookService(JdbcTemplate db, WhatsAppCredentialCipher cipher, ObjectMapper mapper,
+                                  WhatsAppConsentService consent) {
         this.db = db;
         this.cipher = cipher;
         this.mapper = mapper;
+        this.consent = consent;
     }
 
-    public record ProcessingSummary(int received, int duplicates, int applied, int ignored, int pending) {}
+    public record ProcessingSummary(int received, int duplicates, int applied, int ignored, int pending, int inboundOptOuts) {}
     private record StatusEvent(String messageId, String status, Instant timestamp,
                                String recipientHash, String errorCode, String eventKey, String payloadDigest) {}
+    private record InboundOptOutEvent(String messageId, String recipientE164, String keyword, Instant timestamp,
+                                      String senderHash, String eventKey, String payloadDigest, String sourceReference) {}
 
     public boolean verifyChallenge(UUID tenantId, String mode, String verifyToken, String challenge) {
         if (tenantId == null || !"subscribe".equals(mode)
@@ -142,7 +155,7 @@ public class WhatsAppWebhookService {
 
         String expectedWaba = value(setting, "business_account_id");
         String expectedPhone = value(setting, "phone_number_id");
-        int received = 0, duplicates = 0, applied = 0, ignored = 0, pending = 0, totalStatuses = 0;
+        int received = 0, duplicates = 0, applied = 0, ignored = 0, pending = 0, inboundOptOuts = 0, totalStatuses = 0;
 
         for (JsonNode entry : entries) {
             if (!expectedWaba.equals(entry.path("id").asText())) {
@@ -158,6 +171,32 @@ public class WhatsAppWebhookService {
                 if (!expectedPhone.equals(value.path("metadata").path("phone_number_id").asText())) {
                     throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Webhook phone number does not match this tenant.");
                 }
+                JsonNode inboundMessages = value.path("messages");
+                if (!inboundMessages.isMissingNode()) {
+                    if (!inboundMessages.isArray() || inboundMessages.size() > MAX_STATUSES_PER_CHANGE) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook inbound message list is invalid.");
+                    }
+                    for (JsonNode inboundNode : inboundMessages) {
+                        InboundOptOutEvent inbound = parseInboundOptOut(tenantId, inboundNode);
+                        if (inbound == null) {
+                            ignored++;
+                            continue;
+                        }
+                        received++;
+                        int insertedInbound = db.update(INSERT_INBOUND_SQL, UUID.randomUUID(), tenantId,
+                            inbound.messageId(), inbound.eventKey(), inbound.senderHash(), inbound.keyword(),
+                            Timestamp.from(inbound.timestamp()), inbound.payloadDigest(), inbound.sourceReference());
+                        if (insertedInbound == 0) {
+                            duplicates++;
+                            continue;
+                        }
+                        // Uses the same tenant+recipient advisory lock as final dispatch.
+                        // The inbound event and consent revocation commit or roll back together.
+                        consent.optOut(tenantId, inbound.recipientE164(), "INBOUND_KEYWORD", inbound.sourceReference());
+                        inboundOptOuts++;
+                    }
+                }
+
                 JsonNode statuses = value.path("statuses");
                 if (statuses.isMissingNode()) continue; // Inbound messages are a later milestone.
                 if (!statuses.isArray() || statuses.size() > MAX_STATUSES_PER_CHANGE) {
@@ -232,7 +271,54 @@ public class WhatsAppWebhookService {
                 }
             }
         }
-        return new ProcessingSummary(received, duplicates, applied, ignored, pending);
+        return new ProcessingSummary(received, duplicates, applied, ignored, pending, inboundOptOuts);
+    }
+
+    private InboundOptOutEvent parseInboundOptOut(UUID tenantId, JsonNode node) {
+        if (!"text".equals(node.path("type").asText())) return null;
+        String body = node.path("text").path("body").asText("");
+        String normalized = body.strip().toUpperCase(java.util.Locale.ROOT);
+        String keyword = switch (normalized) {
+            case "STOP" -> "STOP";
+            case "STOP ALL" -> "STOP_ALL";
+            case "UNSUBSCRIBE" -> "UNSUBSCRIBE";
+            case "CANCEL" -> "CANCEL";
+            case "END" -> "END";
+            case "QUIT" -> "QUIT";
+            default -> null;
+        };
+        if (keyword == null) return null;
+
+        String messageId = node.path("id").asText("");
+        String sender = node.path("from").asText("");
+        String digits = sender.startsWith("+") ? sender.substring(1) : sender;
+        String timestampText = node.path("timestamp").asText("");
+        if (messageId.isBlank() || messageId.length() > 128
+                || messageId.chars().anyMatch(Character::isISOControl)
+                || !digits.matches("[1-9][0-9]{7,14}")
+                || !timestampText.matches("[0-9]{1,12}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inbound opt-out fields are invalid.");
+        }
+        Instant timestamp;
+        try {
+            timestamp = Instant.ofEpochSecond(Long.parseLong(timestampText));
+        } catch (Exception invalidTimestamp) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inbound opt-out timestamp is invalid.");
+        }
+        if (timestamp.isAfter(Instant.now().plusSeconds(300))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inbound opt-out timestamp is in the future.");
+        }
+        String recipientE164 = "+" + digits;
+        String senderHash = cipher.fingerprint(tenantId, recipientE164);
+        String canonical = tenantId + "\n" + messageId + "\n" + senderHash + "\n" + keyword;
+        try {
+            return new InboundOptOutEvent(messageId, recipientE164, keyword, timestamp, senderHash,
+                sha256(canonical.getBytes(StandardCharsets.UTF_8)),
+                sha256(mapper.writeValueAsBytes(node)),
+                sha256(messageId.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception serializationFailure) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inbound opt-out could not be normalized.");
+        }
     }
 
     private StatusEvent parseStatus(UUID tenantId, JsonNode node) {
