@@ -66,6 +66,19 @@ class TimetableControllerTest {
     assertEquals(List.of("BATCH:"+BATCH,"CLASSROOM:"+ROOM,"TEACHER:"+TEACHER),keys);
   }
 
+  @Test void deleteUsesSingleTenantScopedStatementAndReportsConcurrentRemoval(){
+    when(db.update(contains("delete from timetable_entries where id=? and tenant_id=?"),eq(ENTRY),eq(TENANT))).thenReturn(0);
+    assertThrows(IllegalArgumentException.class,()->controller.delete(ENTRY));
+    verify(db).update(contains("delete from timetable_entries where id=? and tenant_id=?"),eq(ENTRY),eq(TENANT));
+    verify(db,never()).queryForObject(anyString(),eq(Integer.class),any(Object[].class));
+  }
+
+  @Test void deleteReturnsSuccessOnlyWhenOneTenantRowWasDeleted(){
+    when(db.update(contains("delete from timetable_entries where id=? and tenant_id=?"),eq(ENTRY),eq(TENANT))).thenReturn(1);
+    assertEquals(Boolean.TRUE,controller.delete(ENTRY).get("deleted"));
+    verify(db).update(contains("delete from timetable_entries where id=? and tenant_id=?"),eq(ENTRY),eq(TENANT));
+  }
+
   private TimetableController.EntryRequest request(UUID subject,UUID teacher,UUID classroom){
     return new TimetableController.EntryRequest(BATCH,subject,teacher,classroom,1,LocalTime.of(9,0),LocalTime.of(10,0));
   }
