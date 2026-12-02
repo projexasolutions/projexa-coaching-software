@@ -858,3 +858,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 - Removed the duplicate constructor and retained a single public constructor with the bounded lock-timeout argument. Tests call that constructor directly.
 - Correction commit: `de258f2d99892068438648d6f515907d5065c7cf`.
 - CI #920 was queued for the corrected commit. No M7b-5 verification is claimed until the API/PostgreSQL job passes.
+
+
+## Finance payment-confirmation linkage gap (2026-12-02)
+
+- The existing `finance.payment.confirmed` domain event includes invoice ID, student ID, payment amount, paid amount, remaining balance and invoice status.
+- The current automation queue helper only extracts invoice metadata when `reminderKind` is present. Payment-confirmation events do not carry DUE/OVERDUE reminder metadata, so their queued WhatsApp messages do not enter the new invoice-locked final-send path.
+- **Status: Not implemented/verified.** A separate payment-confirmation linkage/preflight contract is needed; it must re-read the current invoice and payment/receipt state and define whether the message describes the just-confirmed payment versus the latest outstanding balance. Do not reuse DUE/OVERDUE reminder offsets for payment confirmations.
+- This does not affect the M7b-5 due/overdue reminder boundary. Payment-confirmation automation remains source-event-ready only, not end-to-end verified.
