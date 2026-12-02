@@ -2775,3 +2775,14 @@ No WhatsApp dispatch/provider behavior changed in this milestone. The Institute 
 - PR CI #1441 (run 46881194866) had static/API passed and frontend job running at documentation time.
 - WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue remains fail-closed. No live Meta registration or delivery is claimed.
 - Next WhatsApp-specific work remains the exact-contract review for Meta category, quality and account webhook events, after M7b-17 finishes platform setup and backend-backed browser authorization.
+
+## M7b-17 — adjacent platform institute setup hardening (2026-12-02)
+
+- **Status:** in progress pending CI.
+- Removed the setup-profile insert from the platform setup GET endpoint; the read now uses a tenant-to-profile LEFT JOIN. Explicit transactional writes still create the profile when needed.
+- Platform setup UI now fences requests and saves by institute ID, clears prior-institute state during route changes, and exposes retry without showing editable empty data after a failed initial load.
+- Platform institute list now has loading/error/empty states, retry, client-side name/slug checks and mutation busy states.
+- Both platform pages hide create/status/profile/progress controls unless the session includes platform.institutes.manage; platform.institutes.read remains read-only.
+- Added a controller regression using mocked JdbcTemplate to ensure overview performs no writes, plus browser tests for read-only access, retry, A→B late response and empty list.
+- No WhatsApp provider/dispatch behavior changed; no migration, production Meta call or message delivery was performed.
+- **Next:** backend-authenticated browser fixture with actual Spring Security test users and isolated PostgreSQL tenants; then category/quality/account webhook payload contract audit.

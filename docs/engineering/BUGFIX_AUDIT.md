@@ -2632,3 +2632,23 @@ Reviewed the tenant-facing Institute Setup Center end to end: /owner/setup route
 ### Next milestone — M7b-17
 
 Finish Platform Institute Setup UI request sequencing/error retry; then build a backend-backed browser fixture with real CI PostgreSQL tenants/users to prove owner/admin/denied-user server authorization and cross-tenant isolation. Continue the remaining Meta category/quality/account webhook contract review separately.
+
+## Platform institute setup — M7b-17 (2026-12-02)
+
+- **Whole-flow scope reviewed:** platform institute list and setup routes; PlatformInstituteController and PlatformInstituteSetupController; platform-admin role and platform.institutes.read/manage authorities; setup profile migration V19; profile/progress writes and audit records; frontend route, API calls, loading/error/empty states and navigation between institute IDs.
+- **Finding — mutating GET:** GET /api/v1/platform/institutes/{tenantId}/setup called ensureProfile, inserting an institute_setup_profiles row during a read. Removed the insert from the GET path and changed the profile lookup to tenants LEFT JOIN institute_setup_profiles. Explicit profile/progress writes still create the row transactionally. Added a Mockito regression asserting overview performs no JDBC update and uses the left join.
+- **Finding — stale institute response:** PlatformInstituteSetupPage did not fence requests when the route ID changed. A delayed response for institute A could overwrite the page after navigation to institute B. Added tenant request fencing plus per-load and per-save sequence checks; stale completions cannot update state or trigger a reload under the new route ID.
+- **Finding — failed initial load exposed an editable empty form:** the previous page rendered the form after a failed GET because error made the loading guard false. The revised page shows a retryable error state and does not expose write controls until the selected institute has loaded successfully.
+- **Finding — platform read-only UI mismatch:** the platform setup and list pages displayed write controls to users with only platform.institutes.read, although backend writes require platform.institutes.manage. The revised UI hides management actions and disables fields for read-only platform administrators.
+- **Finding — list lifecycle gaps:** PlatformInstitutesPage had no visible loading/empty state, no retry action, no request-sequence cleanup, and no client-side duplicate-submit guard. Added loading, retryable error and empty states, request fencing, basic name/slug validation, and mutation busy states.
+- **Regression coverage:** PlatformInstituteSetupControllerTest.overviewIsReadOnlyAndDoesNotCreateSetupProfileAsGetSideEffect; new Playwright spec covers read-only platform admin, failed setup load/retry/no premature writes, late response after institute A→B navigation, and empty/read-only institute list.
+- **Migration:** no migration added or applied. Existing V19 schema remains unchanged.
+- **Limitations:** Playwright tests use mocked HTTP responses and a seeded PLATFORM_ADMIN session. They verify browser rendering and request behavior, not a live Spring Security session or real CI tenant database. The backend-authenticated browser fixture remains outstanding.
+- **WhatsApp impact:** no provider, dispatch, consent, webhook or automation behavior changed. Worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
+- **Verification:** awaiting CI for this commit; results will be recorded only after the push and PR workflows complete.
+
+### M7b-17 next steps
+
+1. Add a backend-authenticated browser fixture using isolated PostgreSQL tenants and actual platform-admin test users.
+2. Verify platform.institutes.read versus platform.institutes.manage against Spring Security at the HTTP boundary.
+3. Revisit Meta category/quality/account webhook payload contracts after the platform setup permission boundary is verified.

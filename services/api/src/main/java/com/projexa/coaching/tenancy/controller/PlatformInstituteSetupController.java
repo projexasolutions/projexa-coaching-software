@@ -30,17 +30,19 @@ public class PlatformInstituteSetupController {
     public ApiResponse<Map<String, Object>> overview(@PathVariable UUID tenantId, Authentication auth) {
         ensurePlatformAdmin(auth);
         ensureTenant(tenantId);
-        ensureProfile(tenantId);
 
+        // A GET must not create onboarding state. Tenants created after the V19
+        // backfill may not have a setup profile yet, so return tenant data with
+        // nullable profile fields and let an explicit write create the profile.
         Map<String, Object> profile = db.queryForMap("""
             select p.id,p.institute_type,p.setup_status,p.current_step,p.completed_steps,p.notes,
                    p.go_live_at,p.created_at,p.updated_at,
                    t.id tenant_id,t.name institute_name,t.slug,t.status tenant_status,
                    t.logo_url,t.primary_color,t.secondary_color,t.timezone,
                    t.contact_email,t.contact_phone,t.address
-            from institute_setup_profiles p
-            join tenants t on t.id=p.tenant_id
-            where p.tenant_id=?
+            from tenants t
+            left join institute_setup_profiles p on p.tenant_id=t.id
+            where t.id=?
         """, tenantId);
 
         Map<String, Object> counts = new LinkedHashMap<>();
