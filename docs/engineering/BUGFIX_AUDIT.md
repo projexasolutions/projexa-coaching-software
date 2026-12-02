@@ -3001,6 +3001,7 @@ Implementation commits on `audit/continuous-bugfix-loop-2026-11`:
 - `d804535b` — stale provider snapshot regression.
 - `e7f3d905` — scheduled-category regression for a newer snapshot that still reports the old active category.
 - `8caca9ba` — fresh migration test expects V60 and asserts new schema objects.
+- `adef38ad` — shared-WABA category callback fan-out regression.
 
 ### Coverage
 
@@ -3020,7 +3021,7 @@ Implementation commits on `audit/continuous-bugfix-loop-2026-11`:
 2. Unknown quality score rejected without ledger insert.
 3. Impending category remains pending until completed event.
 4. Stale category callback cannot restore an older pending category.
-5. Shared WABA quality signal reaches only tenants using the verified Meta App Secret.
+5. Shared WABA quality and category signals reach only tenants using the verified Meta App Secret.
 6. Provider sync ordering: older snapshot ignored, still-current category retains pending state, completed provider snapshot applies category, stale sync cannot revert it.
 
 `PhaseOnePostgresMigrationTest` now expects V60 and checks the signal ledger, quality/pending-category columns and unique provider event constraint.
