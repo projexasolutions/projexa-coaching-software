@@ -35,6 +35,7 @@ class PortalControllerTest {
     controller.submitHomework(STUDENT,ASSIGNMENT,auth);
     ArgumentCaptor<String> query=ArgumentCaptor.forClass(String.class);verify(db).queryForMap(query.capture(),any(Object[].class));
     assertTrue(query.getValue().contains("st.status='ACTIVE'"));
+    assertTrue(query.getValue().contains("for share of st,e"));
     assertTrue(query.getValue().contains("for update of a"));
     ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
     verify(db).update(sql.capture(),args.capture());
