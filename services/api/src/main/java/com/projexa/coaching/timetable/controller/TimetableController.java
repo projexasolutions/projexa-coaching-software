@@ -119,31 +119,32 @@ public class TimetableController {
 
   private void validateReferences(UUID t,EntryRequest r){
     if(r.subjectId()!=null){
-      if(count("select count(*) from subjects where id=? and tenant_id=? and active=true",r.subjectId(),t)==0)
+      if(db.queryForList("select id from subjects where id=? and tenant_id=? and active=true for share",UUID.class,r.subjectId(),t).isEmpty())
         throw new IllegalArgumentException("Subject is invalid for this institute");
-      if(count("""
-        select count(*) from batches b join class_subjects cs
-          on cs.tenant_id=b.tenant_id and cs.academic_year_id=b.academic_year_id
-          and cs.class_id=b.class_id and cs.subject_id=?
-        where b.id=? and b.tenant_id=? and b.status='ACTIVE'
-        """,r.subjectId(),r.batchId(),t)==0)
+      if(db.queryForList("""
+        select cs.id from class_subjects cs
+        join batches b on b.tenant_id=cs.tenant_id and b.academic_year_id=cs.academic_year_id and b.class_id=cs.class_id
+        where b.id=? and b.tenant_id=? and b.status='ACTIVE' and cs.subject_id=?
+        for share of cs
+        """,UUID.class,r.batchId(),t,r.subjectId()).isEmpty())
         throw new IllegalArgumentException("Subject is not assigned to this batch's class and academic year");
     }
-    if(r.teacherId()!=null && count("""
-      select count(*) from teacher_batch_assignments tba
-      join teachers te on te.id=tba.teacher_id and te.tenant_id=?
-      join batches b on b.id=tba.batch_id and b.tenant_id=?
-      where tba.teacher_id=? and tba.batch_id=? and te.status='ACTIVE' and b.status='ACTIVE'
-      """,t,t,r.teacherId(),r.batchId())==0)
-      throw new IllegalArgumentException("Teacher is not assigned to this active batch");
-    if(r.teacherId()!=null && r.subjectId()!=null && count("""
-      select count(*) from teacher_subjects ts
-      join teachers th on th.id=ts.teacher_id and th.tenant_id=?
-      join subjects s on s.id=ts.subject_id and s.tenant_id=?
-      where ts.teacher_id=? and ts.subject_id=? and th.status='ACTIVE' and s.active=true
-      """,t,t,r.teacherId(),r.subjectId())==0)
+    if(r.teacherId()!=null){
+      if(db.queryForList("select id from teachers where id=? and tenant_id=? and status='ACTIVE' for share",UUID.class,r.teacherId(),t).isEmpty())
+        throw new IllegalArgumentException("Teacher is not active for this institute");
+      if(db.queryForList("""
+        select teacher_id from teacher_batch_assignments
+        where teacher_id=? and batch_id=? for share
+        """,UUID.class,r.teacherId(),r.batchId()).isEmpty())
+        throw new IllegalArgumentException("Teacher is not assigned to this active batch");
+    }
+    if(r.teacherId()!=null && r.subjectId()!=null
+        && db.queryForList("""
+          select teacher_id from teacher_subjects where teacher_id=? and subject_id=? for share
+          """,UUID.class,r.teacherId(),r.subjectId()).isEmpty())
       throw new IllegalArgumentException("Teacher is not assigned to this subject");
-    if(r.classroomId()!=null && count("select count(*) from classrooms where id=? and tenant_id=? and active=true",r.classroomId(),t)==0)
+    if(r.classroomId()!=null
+        && db.queryForList("select id from classrooms where id=? and tenant_id=? and active=true for share",UUID.class,r.classroomId(),t).isEmpty())
       throw new IllegalArgumentException("Classroom is invalid for this institute");
   }
 
