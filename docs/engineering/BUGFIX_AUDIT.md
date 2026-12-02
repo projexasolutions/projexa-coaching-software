@@ -3063,3 +3063,15 @@ No V60 production migration, live Meta callback, credential change, worker activ
 - Added `conflictingSignalReusingProviderTemplateTimestampIsRejected` to prove a second quality callback with the same tenant/template/provider timestamp but a different score returns HTTP 409 and does not overwrite the original event or quality score.
 - Commit: `6afaf4e6916774d7c786a5a2350e1fec02369b9b`.
 - Total authored PostgreSQL signal scenarios: seven. Execution remains pending a full post-fix CI run.
+
+
+## M7b-20 post-correction verification checkpoint — 2026-12-02 23:39 IST
+
+- Confirmed PR #10 remains open, draft and unmerged; head is `6776c7e58086a260d5aacd9418e76300231a7255`, base is `feat/phase-1-auth-access` at `458fa5628e0cca60500046887c17be3011e731d4`.
+- GitHub compare confirms the test correction commit `ddd6b565deaf2fffcfca6b00f17bdde19b513061` is an ancestor of the current head. The follow-on replay-conflict test commit `6afaf4e6916774d7c786a5a2350e1fec02369b9b` is also in that history.
+- Re-fetched `services/api/src/test/java/com/projexa/coaching/whatsapp/WhatsAppTemplateSignalWebhookPostgresTest.java` from the audit branch (374 lines). The misplaced duplicate provider-sync block and unused `Timestamp` import are absent; the dedicated provider-sync ordering test remains, and the conflicting same-timestamp replay test is present.
+- Re-fetched V60 migration and confirmed the signal ledger's tenant/event and provider-template/timestamp/type uniqueness constraints plus normalized value and processing-state checks.
+- GitHub Actions lookup for the current head returned no push or pull-request runs. The earlier #1517/#1518 failures are pre-correction runs and cannot verify the corrected head.
+- The CI workflow is configured for pushes to `audit/**` and pull requests targeting `feat/phase-1-auth-access`. This documentation checkpoint is being committed on the audit branch to obtain a fresh full workflow run; it does not change application code or migration SQL.
+- M7b-20 remains **IN PROGRESS** until the new API/PostgreSQL, frontend, Playwright and backend-authenticated browser jobs pass. No Maven/PostgreSQL execution is claimed from this tool session.
+- Repository comparison remains 849 commits ahead / 0 behind at the inspected pre-checkpoint head. No base-branch change, merge, production migration, data deletion, secret change or live Meta send occurred.
