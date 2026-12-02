@@ -27,6 +27,7 @@ class WhatsAppMessageQueueServiceTest {
         row.put("recipient_ciphertext",cipher.encrypt(tenant,recipient));row.put("template_name",template);
         row.put("template_language",language);row.put("parameters_digest",digest);row.put("status",status);
         row.put("recipient_owner_type","PAYLOAD_PATH");row.put("recipient_student_id",null);row.put("recipient_parent_id",null);
+        row.put("assignment_id",null);row.put("assignment_batch_id",null);row.put("assignment_due_at",null);
         return row;
     }
     private Map<String,Object> existingLegacy(UUID id, String recipient, String template, String language,
@@ -180,5 +181,46 @@ class WhatsAppMessageQueueServiceTest {
         for (int i=0;i<21;i++) tooMany.put("v"+i, "value");
         assertThrows(IllegalArgumentException.class, () -> service.enqueue(tenant, request(tooMany)));
         verify(db, never()).queryForMap(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void homeworkAssignmentLinkageIsPersistedAndIncludedInIdempotency() throws Exception {
+        UUID id=UUID.randomUUID(),student=UUID.randomUUID(),assignment=UUID.randomUUID(),batch=UUID.randomUUID();
+        java.time.LocalDateTime dueAt=java.time.LocalDateTime.of(2026,12,5,18,30);
+        String json="{}";
+        Map<String,Object> existing=existingProtected(id,"+919876543210","homework_assigned","en",digest(json),"PENDING_POLICY");
+        existing.put("recipient_owner_type","STUDENT");existing.put("recipient_student_id",student);
+        existing.put("assignment_id",assignment);existing.put("assignment_batch_id",batch);existing.put("assignment_due_at",dueAt);
+        readyWithExisting(existing);when(db.update(anyString(),any(Object[].class))).thenReturn(1);
+        var request=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","homework_assigned","en",Map.of(),
+            "homework-idem-01",null,null,null,null,"STUDENT",student,null,assignment,batch,dueAt);
+        service.enqueue(tenant,request);
+        ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+        verify(db).update(anyString(),args.capture());
+        assertEquals(assignment,args.getValue()[15]);assertEquals(batch,args.getValue()[16]);assertEquals(dueAt,args.getValue()[17]);
+    }
+
+    @Test
+    void homeworkIdempotencyKeyCannotBeReusedForDifferentAssignment() throws Exception {
+        UUID student=UUID.randomUUID(),oldAssignment=UUID.randomUUID(),batch=UUID.randomUUID();
+        String json="{}";
+        Map<String,Object> existing=existingProtected(UUID.randomUUID(),"+919876543210","homework_assigned","en",digest(json),"PENDING_POLICY");
+        existing.put("recipient_owner_type","STUDENT");existing.put("recipient_student_id",student);
+        existing.put("assignment_id",oldAssignment);existing.put("assignment_batch_id",batch);existing.put("assignment_due_at",null);
+        readyWithExisting(existing);when(db.update(anyString(),any(Object[].class))).thenReturn(0);
+        var request=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","homework_assigned","en",Map.of(),
+            "homework-idem-02",null,null,null,null,"STUDENT",student,null,UUID.randomUUID(),batch,null);
+        assertThrows(IllegalArgumentException.class,()->service.enqueue(tenant,request));
+    }
+
+    @Test
+    void homeworkLinkageRequiresAssignmentBatchAndVerifiedStudentRecipient() {
+        var missingBatch=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","homework_assigned","en",Map.of(),
+            "homework-idem-03",null,null,null,null,"STUDENT",UUID.randomUUID(),null,UUID.randomUUID(),null,null);
+        var payloadPath=new WhatsAppMessageQueueService.EnqueueRequest("+919876543210","homework_assigned","en",Map.of(),
+            "homework-idem-04",null,null,null,null,"PAYLOAD_PATH",null,null,UUID.randomUUID(),UUID.randomUUID(),null);
+        assertThrows(IllegalArgumentException.class,()->service.enqueue(tenant,missingBatch));
+        assertThrows(IllegalArgumentException.class,()->service.enqueue(tenant,payloadPath));
+        verify(db,never()).queryForMap(anyString(),any(Object[].class));
     }
 }
