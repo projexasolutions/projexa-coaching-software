@@ -41,6 +41,11 @@ public class HomeworkReminderEventService {
           and e.batch_id=? and e.status='ACTIVE'
         for share of st,e
         """;
+    private static final String SUBMISSION_LOCK_SQL = """
+        select status from assignment_submissions
+        where tenant_id=? and assignment_id=? and student_id=?
+        for share
+        """;
     private static final String LEDGER_INSERT_SQL = """
         insert into homework_reminder_events(
             event_id,tenant_id,assignment_id,batch_id,student_id,
@@ -82,6 +87,11 @@ public class HomeworkReminderEventService {
         List<UUID> eligible=db.queryForList(ENROLLMENT_LOCK_SQL,UUID.class,
                 request.tenantId(),request.studentId(),request.batchId());
         if(eligible.isEmpty()) return false;
+
+        List<Map<String,Object>> submissions=db.queryForList(SUBMISSION_LOCK_SQL,
+                request.tenantId(),request.assignmentId(),request.studentId());
+        if(!submissions.isEmpty()
+                && !"PENDING".equals(String.valueOf(submissions.get(0).get("status")))) return false;
 
         UUID eventId=UUID.randomUUID();
         int inserted=db.update(LEDGER_INSERT_SQL,eventId,request.tenantId(),

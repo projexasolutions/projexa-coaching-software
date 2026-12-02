@@ -8,7 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.SQLException;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -131,6 +134,8 @@ public class FinanceInvoiceReminderFinalSendService {
             throw failure;
         }
         if (ownerDenial != null) return Result.denied(ownerDenial);
+        String homeworkSubmissionDenial=lockHomeworkSubmission(claim);
+        if(homeworkSubmissionDenial!=null)return Result.denied(homeworkSubmissionDenial);
 
         WhatsAppTenantRateLimitService.Reservation reservation;
         try {
@@ -241,15 +246,52 @@ public class FinanceInvoiceReminderFinalSendService {
             return "HOMEWORK_ASSIGNMENT_METADATA_INVALID";
         try {
             List<Map<String,Object>> assignments=db.queryForList("""
-                select id from assignments
-                where tenant_id=? and id=? and batch_id=? and due_at is not distinct from ?
-                for share
+                select a.id,t.timezone
+                from assignments a
+                join tenants t on t.id=a.tenant_id
+                where a.tenant_id=? and a.id=? and a.batch_id=? and a.due_at is not distinct from ?
+                for share of a
                 """,claim.tenantId(),assignmentId,batchId,dueAt);
             if(assignments.size()!=1)return "HOMEWORK_ASSIGNMENT_STALE";
+            if(dueAt!=null) {
+                try {
+                    ZoneId zone=ZoneId.of(String.valueOf(assignments.get(0).get("timezone")));
+                    LocalDateTime tenantNow=LocalDateTime.ofInstant(Instant.now(),zone);
+                    if(!dueAt.isAfter(tenantNow))return "HOMEWORK_ASSIGNMENT_PAST_DUE";
+                } catch(DateTimeException invalidTimezone) {
+                    return "HOMEWORK_TENANT_TIMEZONE_INVALID";
+                }
+            }
             List<Map<String,Object>> batches=db.queryForList("""
                 select id from batches where tenant_id=? and id=? and status='ACTIVE' for share
                 """,claim.tenantId(),batchId);
             return batches.size()==1?null:"HOMEWORK_ASSIGNMENT_STALE";
+        } catch(DataAccessException failure) {
+            if(isLockTimeout(failure))throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
+    }
+
+    /**
+     * Submission writers lock the assignment first, then student/enrollment, then the
+     * submission row. This check follows that order and holds an existing submission row
+     * through the bounded provider request.
+     */
+    private String lockHomeworkSubmission(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        if(claim.assignmentId()==null)return null;
+        if(claim.recipientStudentId()==null)return "HOMEWORK_ASSIGNMENT_METADATA_INVALID";
+        try {
+            List<Map<String,Object>> rows=db.queryForList("""
+                select status from assignment_submissions
+                where tenant_id=? and assignment_id=? and student_id=?
+                for share
+                """,claim.tenantId(),claim.assignmentId(),claim.recipientStudentId());
+            if(rows.isEmpty())return null;
+            String status=String.valueOf(rows.get(0).get("status"));
+            if("PENDING".equals(status))return null;
+            if("SUBMITTED".equals(status)||"GRADED".equals(status)||"LATE".equals(status))
+                return "HOMEWORK_ALREADY_SUBMITTED";
+            return "HOMEWORK_SUBMISSION_STATUS_INVALID";
         } catch(DataAccessException failure) {
             if(isLockTimeout(failure))throw new InvoiceLockTimeoutException();
             throw failure;

@@ -57,6 +57,7 @@ class HomeworkReminderEventPostgresTest {
         db.update("insert into enrollments(tenant_id,student_id,academic_year_id,class_id,batch_id,status) values(?,?,?,?,?,'ACTIVE')",
                 tenant,student,year,classId,batch);
         LocalDateTime dueAt=LocalDateTime.now().plusHours(23);
+        dueAt=dueAt.withNano((dueAt.getNano()/1000)*1000);
         UUID assignment=db.queryForObject(
                 "insert into assignments(tenant_id,batch_id,title,due_at) values(?,?,?,?) returning id",
                 UUID.class,tenant,batch,"Due soon assignment "+suffix,dueAt);
@@ -164,4 +165,25 @@ class HomeworkReminderEventPostgresTest {
             cleanup(db,f.tenant());
         }
     }
+
+    @Test void submittedHomeworkIsNotRecordedAsDueSoonReminder() {
+        Database database=database();
+        JdbcTemplate db=database.jdbc();
+        Fixture f=fixture(db);
+        try {
+            db.update("""
+                insert into assignment_submissions(id,tenant_id,assignment_id,student_id,submitted_at,status)
+                values(?,?,?,?,CURRENT_TIMESTAMP,'SUBMITTED')
+                """,UUID.randomUUID(),f.tenant(),f.assignment(),f.student());
+            HomeworkReminderEventService service=service(database,new JdbcDomainEventPublisher(db,new ObjectMapper()));
+            assertFalse(service.publishReminder(request(f)));
+            assertEquals(0,db.queryForObject("select count(*) from homework_reminder_events where tenant_id=?",
+                    Integer.class,f.tenant()));
+            assertEquals(0,db.queryForObject("select count(*) from outbox_events where tenant_id=? and event_type=?",
+                    Integer.class,f.tenant(),HomeworkReminderEventService.EVENT_TYPE));
+        } finally {
+            cleanup(db,f.tenant());
+        }
+    }
+
 }

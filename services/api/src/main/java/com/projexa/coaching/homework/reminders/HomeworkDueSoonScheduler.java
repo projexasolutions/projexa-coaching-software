@@ -45,6 +45,11 @@ public class HomeworkDueSoonScheduler {
                 and h.batch_id=a.batch_id and h.student_id=st.id
                 and h.reminder_offset_minutes=? and h.assignment_due_at=a.due_at
           )
+          and not exists(
+              select 1 from assignment_submissions s
+              where s.tenant_id=a.tenant_id and s.assignment_id=a.id
+                and s.student_id=st.id and s.status in ('SUBMITTED','GRADED','LATE')
+          )
         order by a.due_at,a.id,st.id
         limit 500
         """;

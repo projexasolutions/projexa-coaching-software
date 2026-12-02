@@ -88,10 +88,12 @@ No direct RabbitMQ publish and no provider call from the scheduler.
 - Tenant timezone and send-window boundaries.
 - Invalid tenant timezone isolation.
 - Offset window, delayed scheduler tick and dueAt already passed.
-- Multiple students in a batch and inactive student/enrollment exclusion.
+- Multiple students in a batch, inactive student/enrollment exclusion, and already-submitted homework suppression.
 - Duplicate scheduler ticks and duplicate outbox delivery.
 - Ledger rollback when outbox insertion fails.
 - Due-date change creates a new snapshot; old queued message is suppressed.
+- Submission-before-dispatch suppression and submission-vs-provider-send lock ordering.
+- A queued reminder whose assignment due time has already passed is cancelled before provider dispatch.
 - Batch move/deletion and V54 FK/trigger behavior.
 - Payment/attendance events unaffected by homework metadata discriminator.
 - Student/guardian consent, phone change and owner linkage revalidated at final-send.
@@ -114,3 +116,12 @@ No direct RabbitMQ publish and no provider call from the scheduler.
 - The scheduler only emits when an active automation rule contains SEND_WHATSAPP_TEMPLATE; it never creates or activates rules.
 - The event service validates and locks the current assignment/batch and student/enrollment before ledger insertion. Ledger plus outbox publication share one transaction.
 - CI verification is pending. No production migration or provider send has occurred.
+
+
+## 9. Submission and deadline safety correction — 2026-12-02
+
+- Candidate selection and the transactional reminder event service exclude students whose assignment submission is SUBMITTED, GRADED or LATE. PENDING remains eligible.
+- The shared final-send boundary rechecks the submission row under FOR SHARE after locking the student and active enrollment. A completed submission is denied as HOMEWORK_ALREADY_SUBMITTED before rate reservation/provider call.
+- Existing Portal submission and teacher grading paths lock the assignment first. The final-send path also locks assignment first, then owner/enrollment and submission, preserving the source lock order. A submission insert racing with a provider request waits behind the assignment lock; submission-first is observed and suppresses the reminder.
+- Final-send now also rejects a queued due-soon reminder after the assignment dueAt has passed in the tenant's IANA timezone. A null dueAt remains valid for non-deadline assignment notifications.
+- PostgreSQL tests cover submitted suppression, past-due suppression and submission-insert-vs-provider-send serialization.

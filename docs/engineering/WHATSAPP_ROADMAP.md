@@ -1185,3 +1185,12 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - **CI pending:** do not mark this milestone verified until push and PR workflows pass all static, API/PostgreSQL and frontend jobs.
 - Production V55 migration, live Meta credentials/WABA/template approval/delivery, worker enablement and controlled recipient tests remain outstanding.
 
+
+
+### M7b-8 safety correction — submission/deadline revalidation
+
+- The first push workflow (#46837876234) passed static and frontend jobs but failed one API unit test because its DST-gap instant was 03:00 local, outside the configured 09:00–20:00 send window. The test now runs at 09:00 after the gap and verifies the local wall-clock query bounds.
+- Candidate selection and the transactional event service now suppress students with SUBMITTED/GRADED/LATE homework submissions; PENDING remains eligible.
+- The shared final-send boundary locks and revalidates assignment_submissions after owner/enrollment locks. Completed submissions are denied before rate reservation/provider send. A PostgreSQL test proves a new submission waits behind an in-flight provider request because both paths lock the assignment first.
+- Final-send also suppresses due-soon messages after the assignment's dueAt in the tenant IANA timezone. Null dueAt remains valid for assignment-created notifications.
+- New PostgreSQL regressions cover submission-before-send, submission insert vs provider request, and past-due final-send suppression. Fresh push/PR CI required before verification.

@@ -2255,3 +2255,12 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - No rule is auto-created or activated. No production migration, worker enablement, live Meta call or delivery is claimed.
 - **Next:** verify push/PR CI, then review the complete due-soon rule/preview UX and operational deployment runbook before any controlled tenant opt-in. Keep finance DUE/OVERDUE guard fail-closed.
 
+
+
+### M7b-8 safety correction — submitted and past-due homework
+
+- First push CI #46837876234 passed static and frontend jobs but failed one API test: the DST-gap test expected a candidate query at 03:00 local, which was correctly outside the 09:00–20:00 send window. The test clock is moved to 09:00 local after the spring gap; the dueAt snapshot remains 02:30 and is therefore already past.
+- Whole-flow review identified that due-soon reminders must not reach students who have already submitted. Candidate SQL and the transactional event service now exclude SUBMITTED/GRADED/LATE submissions; PENDING remains eligible.
+- Shared final-send now revalidates and locks the assignment submission after the student/enrollment locks. A completed submission is denied before rate reservation/provider call. Existing Portal and grading writers lock assignment first, so submission-first is observed and dispatch-first holds the assignment lock until the bounded provider request returns.
+- Shared final-send also rejects a queued due-soon reminder after assignment dueAt has passed in the tenant IANA timezone. Assignment notifications with null dueAt remain unaffected.
+- Added PostgreSQL coverage for submitted suppression, past-due suppression, and a submission insert blocked behind an in-flight provider request. CI for these corrections is pending.

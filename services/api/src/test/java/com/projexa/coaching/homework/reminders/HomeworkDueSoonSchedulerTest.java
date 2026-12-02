@@ -100,11 +100,11 @@ class HomeworkDueSoonSchedulerTest {
         when(db.queryForObject(contains("automation_rules"),eq(Boolean.class),any(Object[].class)))
                 .thenReturn(true);
         when(db.queryForList(contains("from assignments a"),any(Object[].class))).thenReturn(List.of());
-        Instant afterSpringGap=Instant.parse("2026-03-08T07:00:00Z"); // 03:00 after the 02:00 gap
+        Instant afterSpringGap=Instant.parse("2026-03-08T13:00:00Z"); // 09:00 after the 02:00 gap; send window is open
         assertEquals(0,at(afterSpringGap,true,true,1440).runOnce());
         var args=org.mockito.ArgumentCaptor.forClass(Object[].class);
         verify(db).queryForList(contains("from assignments a"),args.capture());
-        assertEquals(LocalDateTime.of(2026,3,8,3,0),args.getValue()[1]);
+        assertEquals(LocalDateTime.of(2026,3,8,9,0),args.getValue()[1]);
     }
 
     @Test void rejectsInvalidLeadTimeAtConstruction() {
