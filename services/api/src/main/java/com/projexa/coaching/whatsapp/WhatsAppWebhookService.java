@@ -1,0 +1,324 @@
+package com.projexa.coaching.whatsapp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+public class WhatsAppWebhookService {
+    private static final int MAX_BODY_BYTES = 256 * 1024;
+    private static final int MAX_ENTRIES = 20;
+    private static final int MAX_CHANGES_PER_ENTRY = 20;
+    private static final int MAX_STATUSES_PER_CHANGE = 100;
+    private static final int MAX_TOTAL_STATUSES = 500;
+    private static final int MAX_PENDING_ATTEMPTS = 10;
+
+    private static final String VERIFY_SQL = """
+        select s.webhook_verify_token_ciphertext
+        from tenant_whatsapp_settings s
+        join tenants t on t.id=s.tenant_id and t.status='ACTIVE'
+        where s.tenant_id=?
+        """;
+    private static final String SETTINGS_SQL = """
+        select s.business_account_id,s.phone_number_id,s.app_secret_ciphertext
+        from tenant_whatsapp_settings s
+        join tenants t on t.id=s.tenant_id
+        where s.tenant_id=? and t.status='ACTIVE'
+        for share of t,s
+        """;
+    private static final String INSERT_EVENT_SQL = """
+        insert into whatsapp_webhook_events(
+            id,tenant_id,event_key,event_type,provider_message_id,provider_status,
+            provider_timestamp,recipient_hash,provider_error_code,payload_digest,processing_status)
+        values(?,?,?,'MESSAGE_STATUS',?,?,?,?,?,?,'RECEIVED')
+        on conflict (tenant_id,event_key) do nothing
+        """;
+    private static final String LOCK_EVENT_SQL = """
+        select processing_status from whatsapp_webhook_events
+        where tenant_id=? and event_key=? for update
+        """;
+    private static final String ATTEMPT_EVENT_SQL = """
+        update whatsapp_webhook_events
+        set attempt_count=attempt_count+1,last_attempt_at=now()
+        where tenant_id=? and event_key=? and processing_status='RECEIVED'
+        returning attempt_count
+        """;
+    private static final String LOCK_MESSAGE_SQL = """
+        select id,status,recipient_hash,provider_delivery_status,provider_delivery_status_at
+        from whatsapp_messages
+        where tenant_id=? and provider_message_id=?
+        for update
+        """;
+    private static final String UPDATE_MESSAGE_SQL = """
+        update whatsapp_messages
+        set provider_delivery_status=?,provider_delivery_status_at=?,updated_at=now()
+        where tenant_id=? and id=?
+        """;
+    private static final String COMPLETE_EVENT_SQL = """
+        update whatsapp_webhook_events
+        set processing_status=?,processing_reason=?,processed_at=now()
+        where tenant_id=? and event_key=? and processing_status='RECEIVED'
+        """;
+
+    private final JdbcTemplate db;
+    private final WhatsAppCredentialCipher cipher;
+    private final ObjectMapper mapper;
+
+    public WhatsAppWebhookService(JdbcTemplate db, WhatsAppCredentialCipher cipher, ObjectMapper mapper) {
+        this.db = db;
+        this.cipher = cipher;
+        this.mapper = mapper;
+    }
+
+    public record ProcessingSummary(int received, int duplicates, int applied, int ignored, int pending) {}
+    private record StatusEvent(String messageId, String status, Instant timestamp,
+                               String recipientHash, String errorCode, String eventKey, String payloadDigest) {}
+
+    public boolean verifyChallenge(UUID tenantId, String mode, String verifyToken, String challenge) {
+        if (tenantId == null || !"subscribe".equals(mode)
+                || verifyToken == null || verifyToken.isBlank() || verifyToken.length() > 256
+                || challenge == null || challenge.isBlank() || challenge.length() > 256) return false;
+        List<Map<String,Object>> rows = db.queryForList(VERIFY_SQL, tenantId);
+        if (rows.size() != 1) return false;
+        try {
+            String expected = cipher.decrypt(tenantId, value(rows.get(0), "webhook_verify_token_ciphertext"));
+            return constantEquals(expected, verifyToken);
+        } catch (RuntimeException unavailableCredential) {
+            return false;
+        }
+    }
+
+    @Transactional
+    public ProcessingSummary process(UUID tenantId, String signatureHeader, byte[] rawBody) {
+        if (tenantId == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tenant path is required.");
+        if (rawBody == null || rawBody.length == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook body is required.");
+        }
+        if (rawBody.length > MAX_BODY_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Webhook body exceeds the supported limit.");
+        }
+        List<Map<String,Object>> settings = db.queryForList(SETTINGS_SQL, tenantId);
+        if (settings.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Webhook tenant configuration was not found.");
+        }
+        Map<String,Object> setting = settings.get(0);
+        String appSecret;
+        try {
+            appSecret = cipher.decrypt(tenantId, value(setting, "app_secret_ciphertext"));
+        } catch (RuntimeException invalidCredential) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
+        }
+        if (!WhatsAppWebhookSignatureVerifier.isValid(rawBody, signatureHeader, appSecret)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
+        }
+
+        JsonNode root;
+        try {
+            root = mapper.readTree(rawBody);
+        } catch (Exception invalidJson) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook JSON is invalid.");
+        }
+        if (root == null || !"whatsapp_business_account".equals(root.path("object").asText())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported webhook object.");
+        }
+        JsonNode entries = root.path("entry");
+        if (!entries.isArray() || entries.size() > MAX_ENTRIES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook entry list is invalid.");
+        }
+
+        String expectedWaba = value(setting, "business_account_id");
+        String expectedPhone = value(setting, "phone_number_id");
+        int received = 0, duplicates = 0, applied = 0, ignored = 0, pending = 0, totalStatuses = 0;
+
+        for (JsonNode entry : entries) {
+            if (!expectedWaba.equals(entry.path("id").asText())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Webhook business account does not match this tenant.");
+            }
+            JsonNode changes = entry.path("changes");
+            if (!changes.isArray() || changes.size() > MAX_CHANGES_PER_ENTRY) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook changes are invalid.");
+            }
+            for (JsonNode change : changes) {
+                if (!"messages".equals(change.path("field").asText())) continue;
+                JsonNode value = change.path("value");
+                if (!expectedPhone.equals(value.path("metadata").path("phone_number_id").asText())) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Webhook phone number does not match this tenant.");
+                }
+                JsonNode statuses = value.path("statuses");
+                if (statuses.isMissingNode()) continue; // Inbound messages are a later milestone.
+                if (!statuses.isArray() || statuses.size() > MAX_STATUSES_PER_CHANGE) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook status list is invalid.");
+                }
+                totalStatuses += statuses.size();
+                if (totalStatuses > MAX_TOTAL_STATUSES) {
+                    throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Webhook contains too many status records.");
+                }
+                for (JsonNode statusNode : statuses) {
+                    StatusEvent event = parseStatus(tenantId, statusNode);
+                    if (event == null) {
+                        ignored++;
+                        continue;
+                    }
+                    received++;
+                    int inserted = db.update(INSERT_EVENT_SQL, UUID.randomUUID(), tenantId, event.eventKey(),
+                        event.messageId(), event.status(), Timestamp.from(event.timestamp()), event.recipientHash(),
+                        event.errorCode(), event.payloadDigest());
+                    if (inserted == 0) {
+                        List<Map<String,Object>> existing = db.queryForList(LOCK_EVENT_SQL, tenantId, event.eventKey());
+                        if (existing.isEmpty() || !"RECEIVED".equals(value(existing.get(0), "processing_status"))) {
+                            duplicates++;
+                            continue;
+                        }
+                        duplicates++;
+                    }
+
+                    Integer attempts = db.queryForObject(ATTEMPT_EVENT_SQL, Integer.class, tenantId, event.eventKey());
+                    if (attempts == null) {
+                        duplicates++;
+                        continue;
+                    }
+                    List<Map<String,Object>> messages = db.queryForList(LOCK_MESSAGE_SQL, tenantId, event.messageId());
+                    if (messages.isEmpty()) {
+                        if (attempts >= MAX_PENDING_ATTEMPTS) {
+                            completeEvent(tenantId, event.eventKey(), "IGNORED", "MESSAGE_NOT_FOUND_AFTER_RETRIES");
+                            ignored++;
+                        } else {
+                            pending++;
+                        }
+                        continue;
+                    }
+                    if (messages.size() != 1) {
+                        completeEvent(tenantId, event.eventKey(), "IGNORED", "MESSAGE_ID_AMBIGUOUS");
+                        ignored++;
+                        continue;
+                    }
+
+                    Map<String,Object> message = messages.get(0);
+                    if (!"SENT".equals(value(message, "status"))) {
+                        completeEvent(tenantId, event.eventKey(), "IGNORED", "MESSAGE_NOT_SENT");
+                        ignored++;
+                        continue;
+                    }
+                    if (!constantEquals(event.recipientHash(), value(message, "recipient_hash"))) {
+                        completeEvent(tenantId, event.eventKey(), "IGNORED", "RECIPIENT_MISMATCH");
+                        ignored++;
+                        continue;
+                    }
+                    String currentStatus = value(message, "provider_delivery_status");
+                    Instant currentAt = instant(message.get("provider_delivery_status_at"));
+                    if (!canAdvance(currentStatus, currentAt, event.status(), event.timestamp())) {
+                        completeEvent(tenantId, event.eventKey(), "IGNORED", "STALE_STATUS");
+                        ignored++;
+                        continue;
+                    }
+                    db.update(UPDATE_MESSAGE_SQL, event.status(), Timestamp.from(event.timestamp()),
+                        tenantId, message.get("id"));
+                    completeEvent(tenantId, event.eventKey(), "PROCESSED", "APPLIED");
+                    applied++;
+                }
+            }
+        }
+        return new ProcessingSummary(received, duplicates, applied, ignored, pending);
+    }
+
+    private StatusEvent parseStatus(UUID tenantId, JsonNode node) {
+        String rawStatus = node.path("status").asText("").toLowerCase(java.util.Locale.ROOT);
+        String status = switch (rawStatus) {
+            case "sent" -> "SENT";
+            case "delivered" -> "DELIVERED";
+            case "read" -> "READ";
+            case "failed" -> "FAILED";
+            default -> null;
+        };
+        if (status == null) return null;
+        String messageId = node.path("id").asText("");
+        String timestampText = node.path("timestamp").asText("");
+        String recipient = node.path("recipient_id").asText("");
+        if (messageId.isBlank() || messageId.length() > 128
+                || messageId.chars().anyMatch(Character::isISOControl)
+                || !timestampText.matches("[0-9]{1,12}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook status fields are invalid.");
+        }
+        String digits = recipient.startsWith("+") ? recipient.substring(1) : recipient;
+        if (!digits.matches("[1-9][0-9]{7,14}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook recipient identifier is invalid.");
+        }
+        Instant timestamp;
+        try {
+            timestamp = Instant.ofEpochSecond(Long.parseLong(timestampText));
+        } catch (Exception invalidTimestamp) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook timestamp is invalid.");
+        }
+        if (timestamp.isAfter(Instant.now().plusSeconds(300))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook timestamp is in the future.");
+        }
+        String errorCode = "";
+        JsonNode errors = node.path("errors");
+        if (errors.isArray() && errors.size() > 0) {
+            JsonNode code = errors.get(0).path("code");
+            if (code.isNumber() || code.isTextual()) errorCode = code.asText();
+            if (errorCode.length() > 64) errorCode = errorCode.substring(0, 64);
+        }
+        String recipientHash = cipher.fingerprint(tenantId, "+" + digits);
+        String canonical = tenantId + "\n" + messageId + "\n" + status + "\n"
+            + timestamp.getEpochSecond() + "\n" + recipientHash + "\n" + errorCode;
+        try {
+            return new StatusEvent(messageId, status, timestamp, recipientHash, errorCode,
+                sha256(canonical.getBytes(StandardCharsets.UTF_8)), sha256(mapper.writeValueAsBytes(node)));
+        } catch (Exception serializationFailure) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Webhook status could not be normalized.");
+        }
+    }
+
+    private void completeEvent(UUID tenantId, String eventKey, String status, String reason) {
+        db.update(COMPLETE_EVENT_SQL, status, reason, tenantId, eventKey);
+    }
+
+    private boolean canAdvance(String current, Instant currentAt, String incoming, Instant incomingAt) {
+        if (current == null) return true;
+        if (currentAt != null && incomingAt.isBefore(currentAt)) return false;
+        if (current.equals(incoming)) return true;
+        return switch (current) {
+            case "SENT" -> List.of("DELIVERED", "READ", "FAILED").contains(incoming);
+            case "DELIVERED" -> "READ".equals(incoming);
+            case "READ", "FAILED" -> false;
+            default -> false;
+        };
+    }
+
+    private Instant instant(Object value) {
+        if (value == null) return null;
+        if (value instanceof Instant instant) return instant;
+        if (value instanceof OffsetDateTime offset) return offset.toInstant();
+        if (value instanceof Timestamp timestamp) return timestamp.toInstant();
+        return null;
+    }
+
+    private String sha256(byte[] value) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value));
+    }
+
+    private boolean constantEquals(String left, String right) {
+        return left != null && right != null
+            && MessageDigest.isEqual(left.getBytes(StandardCharsets.UTF_8), right.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String value(Map<String,Object> row, String key) {
+        Object value = row.get(key);
+        return value == null ? null : value.toString();
+    }
+}

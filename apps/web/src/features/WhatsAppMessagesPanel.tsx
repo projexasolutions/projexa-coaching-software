@@ -48,6 +48,10 @@ export default function WhatsAppMessagesPanel(){
      <Typography fontWeight={800}>{x.template_name||'Template message'}</Typography><Chip size="small" label={x.status||'UNKNOWN'}/>
     </Stack>
     <Typography variant="body2">{x.template_language||'—'} · Created {x.created_at||'—'}</Typography>
+    {x.provider_delivery_status&&<Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+     <Chip size="small" color={x.provider_delivery_status==='READ'?'success':x.provider_delivery_status==='FAILED'?'warning':x.provider_delivery_status==='DELIVERED'?'info':'default'} label={'Delivery: '+x.provider_delivery_status}/>
+     <Typography variant="caption" color="text.secondary">Updated {x.provider_delivery_status_at||'—'}</Typography>
+    </Stack>}
     {x.next_attempt_at&&cancellable.has(String(x.status))&&<Typography variant="caption" color="text.secondary">Next attempt: {x.next_attempt_at}</Typography>}
     {x.provider_message_id&&<Typography variant="caption" color="text.secondary">Provider ID: {x.provider_message_id}</Typography>}
     {x.last_error&&<Typography variant="caption" color="text.secondary">Reason: {x.last_error}</Typography>}

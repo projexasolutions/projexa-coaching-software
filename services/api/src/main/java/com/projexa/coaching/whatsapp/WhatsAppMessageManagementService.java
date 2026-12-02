@@ -13,6 +13,7 @@ import java.util.UUID;
 public class WhatsAppMessageManagementService {
     private static final String LIST_SQL = """
         select id,template_name,template_language,status,provider_message_id,last_error,
+               provider_delivery_status,provider_delivery_status_at,
                next_attempt_at,created_at,updated_at
         from whatsapp_messages
         where tenant_id=?
