@@ -135,3 +135,8 @@ The migration is forward-only and does not delete records. It aborts on existing
 - Test commit: `79d7d3b8c6b29110b1d95f9df25beaa11a50ae6e`.
 - CI #1156 was still running at the last check: static passed; API and web jobs pending.
 - The relationship mutation is performed directly in the integration test because no dedicated parent/student-parent management controller or service exists in the active source tree. Any future mutation endpoint must retain the lock order student -> student_parents primary link -> parent and must be tested against concurrent final sends.
+
+### Guardian relationship regression verification — 2026-12-02
+
+- The initial guardian-link replacement and cross-tenant message-owner FK tests passed push CI #1156 and PR CI #1157 (static, API/PostgreSQL and web).
+- Follow-up test commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` now verifies an actual PostgreSQL lock wait through `pg_stat_activity` and `pg_blocking_pids`. This avoids a false-positive based only on a delayed future. Fresh CI is pending.
