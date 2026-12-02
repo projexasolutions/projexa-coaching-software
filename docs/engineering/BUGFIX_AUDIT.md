@@ -1621,3 +1621,40 @@ The worker performs policy preparation twice, including after rate reservation, 
 2. Continue the next complete vertical-slice audit (timetable/faculty) without repeating the already-reviewed attendance/finance/automation work.
 3. Keep admissions conversion/follow-up UI and program-configuration concurrency as explicit follow-up items.
 
+## Verification checkpoint and Timetable vertical-slice audit (2026-12-02)
+
+### Prior checkpoints now verified
+- Shared WhatsApp final-send boundary: CI #978 (push) and #979 (PR) passed static, API Maven/PostgreSQL and frontend unit/build jobs. The stale deferral expectation found in #969/#970 was corrected in commit 140ffca42243bec78069102a66860c1804d09421; the fresh runs passed.
+- Admissions CRM: CI #983/#984 passed all three jobs for the controller and regression-test fixes. Documentation CI #985/#986/#987 also completed successfully across the associated push/PR checkpoints.
+
+### Timetable vertical-slice audit
+**Status: two defects fixed; fresh CI #988–#992 pending at the last check.**
+
+Coverage:
+- API routes: list, resources, week, create, update and delete.
+- Authorization: timetable.manage for writes; timetable.manage/dashboard.read for reads.
+- Tenant scoping: timetable entries, batch, subject, teacher, classroom, class-subject, teacher-batch and teacher-subject validation.
+- Transaction/concurrency: create/update transactions; batch/year/class and stream/class-stream locks; sorted per-tenant advisory locks for batch/teacher/classroom overlap resources; overlap checks use start < requested end and end > requested start.
+- Schema: V11 indexes for tenant/day/time, batch/day, teacher/day and classroom/day; CHECK constraints enforce day 1–7 and end_time > start_time.
+- Frontend: TimetablePage filters, request sequence fencing, loading/error/retry/empty states, create/edit/delete UI; timetableLoadState helper and unit tests.
+
+Findings and fixes:
+1. **Delete TOCTOU race:** delete previously checked exists() and then issued a separate DELETE, returning deleted=true even if a concurrent request had already removed the row. It now relies on one tenant-scoped DELETE and requires exactly one affected row. Regression tests cover zero-row concurrent removal and successful one-row deletion.
+2. **Stale resource selectors after load failure:** TimetablePage cleared entries but retained old batch/subject/teacher/classroom arrays when the combined timetable/resources load failed. The failure state now clears all lists, so the Add action cannot continue with stale selectors. Unit tests assert all lists clear for API and fallback errors.
+
+Commits:
+- Backend fix: e8669cc179bd68b59d752d8cd6f29d67a58b546a.
+- Backend regressions: 880f48247756c5236fcae4f0e7a0e0538df076df.
+- Frontend failure-state helper: 5f463f3c56c5ce0f7fed7dcd20a77c3bf24a77b6.
+- Page state wiring: ab6122efb6400575e620770a3a11ede04a29616e.
+- Frontend regression tests: bf7bb3c9c22c4abd983b1184d5e9f36aa30af8ae.
+
+Remaining limitations:
+- Reference validation for subject, teacher, classroom and their assignment rows is read-based; concurrent deactivation/assignment changes are not yet serialized with timetable creation/update.
+- Existing tests verify advisory-lock key ordering with mocks; dedicated PostgreSQL concurrent create/update overlap tests remain outstanding.
+- Browser-level timetable create/edit/delete and failure/retry testing remains pending.
+- No timetable migration or existing data was changed.
+
+CI:
+- #988/#989 (backend delete fix), #990 (PR check), #991/#992 (frontend failure-state fix) were running/queued at the last check. Static checks had passed on the observed runs; no full pass is claimed yet.
+
