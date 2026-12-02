@@ -3,6 +3,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import java.net.URI;
@@ -23,6 +24,7 @@ public class MetaWhatsAppCloudApiClient implements MetaWhatsAppCloudApi {
     private static final int PAGE_LIMIT = 100, MAX_PAGES = 5, MAX_COMPONENTS = 10, MAX_BUTTONS = 10, MAX_COMPONENT_JSON = 16_384;
     private static final Pattern VARIABLE = Pattern.compile("\\{\\{([0-9]+)\\}\\}");
     private final HttpClient http; private final ObjectMapper mapper; private final String graphBaseUrl;
+    @Autowired
     public MetaWhatsAppCloudApiClient(@Value("$"+"{app.whatsapp.graph-base-url:https://graph.facebook.com}") String base) {
         this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(), new ObjectMapper(), base);
     }

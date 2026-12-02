@@ -2872,3 +2872,10 @@ The first full backend-browser startup exposed a real Spring bean-wiring defect 
 After the finance preflight constructor was fixed, the next full Spring Boot startup exposed the same constructor-selection defect in WhatsAppTenantRateLimitService: its production JdbcTemplate constructor and test-only limit-override constructor were both unannotated.
 
 **Correction in progress:** annotate the production JdbcTemplate constructor with @Autowired and retain the configurable constructor for tests. Added WhatsAppTenantRateLimitServiceSpringWiringTest using AnnotationConfigApplicationContext. Full application startup remains the integration gate; do not treat the isolated constructor tests as proof that the complete application context is healthy.
+
+
+### M7b-19 third full-context wiring finding
+
+A source-level constructor audit of the WhatsApp package identified another Spring component with a production configuration constructor plus a package-private test constructor: MetaWhatsAppCloudApiClient. Its @Value-configured production constructor was not explicitly selected. This would be the next application-context failure after the two previously corrected services.
+
+**Correction in progress:** annotate the production Graph API URL constructor with @Autowired and add MetaWhatsAppCloudApiClientSpringWiringTest using AnnotationConfigApplicationContext with an explicit official Graph API test URL. No HTTP request is made by the wiring test.

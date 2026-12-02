@@ -2899,3 +2899,6 @@ The first real Spring Boot startup exposed a constructor-selection defect in Fin
 
 
 A second full-context startup pass exposed the same constructor-selection defect in WhatsAppTenantRateLimitService (production JdbcTemplate constructor plus test-only limit override constructor). The production constructor is now explicitly selected with @Autowired and a focused Spring context wiring regression test has been added. M7b-19 remains in progress until the complete API context starts and the browser assertions pass.
+
+
+A third constructor-selection defect was found by source review before the next full-context run: MetaWhatsAppCloudApiClient had an @Value production constructor and a package-private HTTP-client test constructor without explicit injection selection. The production constructor is now annotated and a focused Spring context wiring test verifies bean creation without making a network request. M7b-19 remains in progress until full application startup and authenticated browser assertions pass.
