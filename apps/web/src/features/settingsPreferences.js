@@ -21,3 +21,7 @@ export function withStudentRanksEnabled(settings, enabled) {
   const ranking = current && typeof current === 'object' ? current : {};
   return { ...settings, ranking: { ...ranking, visibility: enabled ? 'STUDENT_PARENT' : 'HIDDEN' } };
 }
+
+export function settingsCanSave({ tenantId, ready, loading, saving }) {
+  return Boolean(tenantId && ready && !loading && !saving);
+}
