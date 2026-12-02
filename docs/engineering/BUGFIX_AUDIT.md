@@ -2397,3 +2397,40 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 ### Next milestone
 
 M7b-11: implement inbound STOP/UNSUBSCRIBE handling without storing message bodies, map the sender to a tenant-scoped consent fingerprint, persist a deduplicated consent-revocation event, and add PostgreSQL race tests proving that opt-out suppresses subsequent dispatch. Add template-status webhook handling separately after this consent safety milestone.
+
+
+## M7b-11 — inbound STOP/UNSUBSCRIBE consent revocation
+
+**Status: Verified in PR CI #1303 (run ID 46858399787).**
+
+### Implemented
+
+- The tenant-scoped signed webhook processor now recognizes text commands STOP, STOP ALL, UNSUBSCRIBE, CANCEL, END and QUIT.
+- Sender numbers are normalized to E.164 in memory and immediately converted to a tenant-keyed fingerprint for durable event storage. The raw sender number and inbound message body are not persisted.
+- V57 creates `whatsapp_inbound_events` with tenant-scoped uniqueness for provider message ID and event key, sender fingerprint, normalized keyword, provider timestamp, payload digest and a hashed consent evidence reference. The tenant FK does not cascade-delete the inbound audit evidence.
+- A recognized command inserts its inbound event and invokes `WhatsAppConsentService.optOut(..., "INBOUND_KEYWORD", ...)` in the same webhook transaction. A failure rolls back both.
+- Inbound opt-out and final dispatch use the same tenant + recipient-fingerprint PostgreSQL advisory transaction lock. If opt-out commits first, final preparation observes REVOKED and suppresses the provider request. If dispatch holds the lock first, inbound opt-out waits for the bounded provider request to finish, then commits.
+- Ordinary inbound text is acknowledged but not stored or processed as a conversation. Unsupported non-text message types are ignored.
+- Replay handling checks an existing provider message ID against the stored event key, sender fingerprint, normalized keyword and canonical payload digest. A conflicting reuse returns HTTP 409 instead of being silently counted as a duplicate.
+- The inbound webhook processor caps total inbound messages at 500 per callback across all entries/changes, in addition to the 256 KiB request cap and per-change limits. Exceeding the cap returns 413 and the whole transaction rolls back.
+- The opt-out payload digest is calculated from canonical non-content metadata (tenant, provider message ID, sender fingerprint, keyword and provider timestamp); raw message text is not hashed or persisted.
+
+### Regression coverage
+
+- `WhatsAppWebhookPostgresTest`: 12 tests, including STOP revocation, duplicate callback idempotency, unknown-sender revocation, ordinary-text non-storage, wrong phone-number rejection, conflicting provider-message-ID rejection and 600-message batch rejection with transaction rollback.
+- `FinanceInvoiceReminderFinalSendPostgresTest`: 37 tests, including an inbound STOP webhook suppressing a subsequent non-finance final send, and an inbound STOP webhook demonstrably waiting on the same PostgreSQL advisory lock while a provider request is in flight.
+- The concurrency test detects the waiting advisory-lock query through `pg_stat_activity` rather than relying on a sleep-only assertion.
+- PR CI #1303 (run ID 46858399787) passed static checks, API Maven/PostgreSQL tests and frontend unit/build. The API suite reported 418 tests, zero failures, zero errors and zero skips; Maven BUILD SUCCESS.
+
+### Limitations and operational safety
+
+- Only recognized text commands are handled. Inbound conversation matching, staff assignment/replies and inbound content storage remain Phase 2 and are not implemented.
+- Template-status webhook notifications are not yet processed; provider template sync remains the explicit settings/template-management workflow.
+- The callback remains tenant-specific because each tenant currently stores its own Meta app secret and verification token. A shared Meta app callback serving multiple tenants with one app secret is not claimed.
+- Webhook/inbound event retention has no automated purge job. No destructive retention process was added; define an approved retention schedule before production scale.
+- V57 and the preceding V56 webhook migration are verified against fresh CI PostgreSQL only and have not been applied to production.
+- No live Meta webhook registration, production app approval, credentials, approved production template or delivery is claimed. The WhatsApp worker remains default-disabled and the finance reminder queue remains fail-closed.
+
+### Next milestone
+
+M7b-12: process Meta template-status webhook notifications (APPROVED/REJECTED/PAUSED/disabled states) with tenant/WABA validation, deduplication, monotonic provider timestamps and the same tenant -> settings -> template lock order used by final dispatch. Add PostgreSQL tests proving stale template callbacks cannot reactivate a paused/rejected template. Keep sending disabled pending the complete deployment and compliance review.
