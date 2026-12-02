@@ -888,3 +888,23 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 3. Add PostgreSQL opt-out-first and dispatch-first tests for non-finance actions.
 4. Then add tenant/settings/template row-lock or advisory-lock coordination with deterministic lock ordering.
 5. Keep worker default-disabled and finance queue guard closed until the remaining races and operational limits are verified.
+
+## M7b-6b — shared final-send boundary for all WhatsApp message types (2026-12-02)
+
+**Status: In progress — code committed, final CI verification pending. Dispatch remains disabled.**
+
+- Production worker routes finance and non-finance messages through one proxied final-send transaction.
+- Lock order: ACTIVE tenant FOR SHARE → enabled/CONNECTED settings FOR SHARE → APPROVED tenant/template/language FOR SHARE → shared tenant/recipient consent advisory lock → optional invoice FOR UPDATE → fenced message claim FOR UPDATE.
+- Settings save/test-connection and template registration/mapping/provider-status writes use row locks compatible with that order. Provider template-list HTTP pagination stays outside DB locks; template status writes lock rows in a short transaction.
+- Added PostgreSQL tests for non-finance opt-out, tenant suspension, settings disable and template pause races, plus suppression when tenant/settings/template state is already ineligible.
+- Final-send lock timeout defaults to 2 seconds (50–5000 ms bound), supports app.whatsapp.dispatch.final-send-lock-timeout-ms with the previous finance property as fallback, and defers a fenced claim 15 seconds without consuming an attempt. Transaction timeout is 16 seconds; Meta send timeout is 10 seconds.
+- Code/test commits: 372c825, 78a2d71, 2424846, 07b3452, b214f98, 3658a77, 26cbca4, e084f8d, 238fa04, c3b06c3, e029895, 6b7273e, a7bb5fd.
+- CI #969 passed static checks while API and web jobs were still running at the last observation. A fresh CI run for the final timeout/provider-fetch commits is required; no full pass is claimed.
+- Limitations: non-finance student/guardian contact-linkage changes are not serialized; Meta may change template status before the next sync; HTTP remains inside a bounded transaction; payment-confirmation linkage/preflight is not implemented.
+- Finance reminder queue guard remains closed and worker default-disabled. No live Meta send, migration, secret change or production data mutation.
+
+### Next milestone
+1. Verify fresh CI for the final code head.
+2. Add tenant-scoped recipient-owner/contact-linkage metadata and dispatch-time revalidation for attendance and other non-finance events.
+3. Implement a separate payment-confirmation message linkage and live payment/receipt preflight.
+4. Re-run PostgreSQL opt-out, tenant/settings/template, payment and claim-fencing races before any guard or worker enablement.
