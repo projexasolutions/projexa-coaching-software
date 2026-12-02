@@ -103,8 +103,8 @@ public class TimetableController {
   @PreAuthorize("hasAuthority('timetable.manage')")
   public Map<String,Object> delete(@PathVariable UUID id){
     UUID t=TenantContextHolder.getRequired();
-    if(!exists(id,t)) throw new IllegalArgumentException("Timetable entry not found");
-    db.update("delete from timetable_entries where id=? and tenant_id=?",id,t);
+    int deleted=db.update("delete from timetable_entries where id=? and tenant_id=?",id,t);
+    if(deleted!=1) throw new IllegalArgumentException("Timetable entry not found");
     return Map.of("deleted",true);
   }
 
