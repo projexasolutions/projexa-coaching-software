@@ -52,6 +52,11 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         return new Database(ds,new JdbcTemplate(ds));
     }
 
+    private String phoneNumberId(UUID tenant) {
+        return "9" + String.format("%018d",
+            Long.remainderUnsigned(tenant.getLeastSignificantBits(), 1_000_000_000_000_000_000L));
+    }
+
     private UUID tenant(JdbcTemplate db) {
         String suffix=UUID.randomUUID().toString().replace("-","");
         UUID id=db.queryForObject("""
@@ -61,9 +66,9 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
         db.update("""
             insert into tenant_whatsapp_settings(tenant_id,phone_number_id,business_account_id,graph_api_version,
                 access_token_ciphertext,app_secret_ciphertext,webhook_verify_token_ciphertext,enabled,connection_status)
-            values(?, '12345678901','12345678902','v27.0','test-token-cipher','test-app-secret-cipher',
+            values(?, ?, '12345678902','v27.0','test-token-cipher','test-app-secret-cipher',
                 'test-verify-token-cipher',true,'CONNECTED')
-            """,id);
+            """,id,phoneNumberId(id));
         db.update("""
             insert into whatsapp_templates(tenant_id,template_name,template_language,category,
                 expected_variable_count,provider_status,components_json,variable_mapping_json)
@@ -261,13 +266,13 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             cipher.encrypt(tenant, "final-send-webhook-verification"), tenant);
     }
 
-    private byte[] inboundStopPayload(String providerMessageId) {
+    private byte[] inboundStopPayload(UUID tenant, String providerMessageId) {
         long timestamp = Instant.now().minusSeconds(1).getEpochSecond();
         return ("""
             {"object":"whatsapp_business_account","entry":[{"id":"12345678902","changes":[{"field":"messages",
-            "value":{"metadata":{"phone_number_id":"12345678901"},"messages":[{"from":"919876543210","id":"%s",
+            "value":{"metadata":{"phone_number_id":"%s"},"messages":[{"from":"919876543210","id":"%s",
             "timestamp":"%d","type":"text","text":{"body":"STOP"}}]}}]}]}
-            """).formatted(providerMessageId, timestamp).getBytes(StandardCharsets.UTF_8);
+            """).formatted(phoneNumberId(tenant), providerMessageId, timestamp).getBytes(StandardCharsets.UTF_8);
     }
 
     private String webhookSignature(byte[] body) throws Exception {
@@ -278,7 +283,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
 
     private WhatsAppWebhookService.ProcessingSummary processInboundWebhook(
             Database database, UUID tenant, WhatsAppConsentService consent, String providerMessageId) throws Exception {
-        byte[] body = inboundStopPayload(providerMessageId);
+        byte[] body = inboundStopPayload(tenant, providerMessageId);
         String signature = webhookSignature(body);
         WhatsAppWebhookService webhook = new WhatsAppWebhookService(
             database.jdbc(), cipher, new ObjectMapper(), consent);
