@@ -2044,3 +2044,24 @@ HAVING COUNT(*) > 1;
 
 ### Next milestone
 Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify owner-reference FK rejection on WhatsApp messages, then implement homework and exam/results outbox events only after their source transaction boundaries are audited.
+
+## WhatsApp recipient relationship concurrency — M7b-6d (2026-12-02)
+
+**Status: regression tests committed; CI #1156 pending at this checkpoint.**
+
+- Added `guardianLinkChangeWaitsForInFlightProviderRequest` to `FinanceInvoiceReminderFinalSendPostgresTest`. The test creates a current primary guardian, starts a final WhatsApp send and blocks the mocked provider request, then attempts to replace the `student_parents.parent_id` relationship. The relationship update must remain blocked while the final-send transaction holds the current primary-link row `FOR SHARE`; after the provider request completes, the update commits and the new guardian is visible.
+- Added `whatsappMessageOwnerForeignKeysRejectCrossTenantReferences`. It verifies that a WhatsApp message tenant cannot reference a student from another tenant or a parent from another tenant through the V53 composite owner FKs.
+- Test commit: `79d7d3b8c6b29110b1d95f9df25beaa11a50ae6e`.
+- CI #1156 (push) was in progress at the last check: static checks passed; API Maven/PostgreSQL and frontend jobs were still running. Do not treat this milestone as verified until all jobs pass.
+- The concurrency test exercises the database relationship mutation directly because the active source tree has no dedicated parent/student-parent management controller or service. Any future relationship write path must preserve the same lock order: student row, primary student-parent relationship row, then parent row. A relationship API must be added with explicit authorization and tests before enabling UI-based guardian management.
+- No production migration or live provider send was performed.
+
+## Homework and Exams/Results transactional event-source audit — 2026-12-02
+
+**Status: source audit complete; event implementation not started.**
+
+- `HomeworkController.create/update/grade` are transactional, but the current implementation does not inject or call `DomainEventPublisher`. `PortalController.submitHomework` also has no transactional outbox publication. Homework WhatsApp reminders must not be triggered from a post-commit-only or synthetic event.
+- `ResultsAnalyticsController.generate/publish` are transactional and lock the exam row, but currently do not publish domain events. The publish transaction updates draft results to PUBLISHED and marks the exam COMPLETED; a per-student `results.published` event can be inserted in this same transaction after the final result state is persisted.
+- `JdbcDomainEventPublisher.publish` inserts into `outbox_events` and participates in the caller transaction. `OutboxPublisher` uses claim tokens, publisher confirms, bounded retries and stale-claim recovery. `AutomationExecutionService.consume` passes the event ID, tenant ID, event type and payload into the existing rule engine; no duplicate automation engine is needed.
+- Proposed next source-event milestone: add assignment-created/updated event(s) in the Homework source transaction with tenant, assignment, batch and due-date context; define student fan-out explicitly and cap/batch the fan-out rather than inventing a scheduler. Then add per-student `results.published` events inside the Results publication transaction. Test rollback of source write + outbox insert, tenant payload boundaries, duplicate event delivery and action idempotency before enabling any WhatsApp rule.
+- Do not wire homework due-soon reminders until a durable scheduler/outbox event is designed. No event is currently published by these source paths.
