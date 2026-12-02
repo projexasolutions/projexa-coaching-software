@@ -2803,3 +2803,19 @@ No WhatsApp dispatch/provider behavior changed in this milestone. The Institute 
 - Source review found that tenant and platform progress endpoints enforce readiness counts but do not require the persisted setup state to be READY_FOR_REVIEW before accepting GO_LIVE.
 - Next: lock the setup profile row, require READY_FOR_REVIEW (while allowing idempotent already-GO_LIVE retries), retain readiness checks, and add controller/browser regression coverage.
 - No WhatsApp behavior or production data changed.
+
+## M7b-18 — adjacent Institute Setup state-machine prerequisite
+
+**Status: implementation committed; code CI in progress. No WhatsApp provider/dispatch behavior changed.**
+
+- Tenant and platform setup progress endpoints now require persisted READY_FOR_REVIEW before the first GO_LIVE transition.
+- Both endpoints lock the setup profile row before evaluating or changing progress. Profile writes use the same row lock so institute identity/type changes serialize with readiness evaluation.
+- Repeated GO_LIVE requests are idempotent and do not rewrite go_live_at. A live setup cannot be downgraded through the progress endpoint.
+- Tenant setup overview GET no longer inserts a setup profile; it uses a tenant LEFT JOIN. Explicit write paths retain transactional profile creation.
+- Platform Go Live UI now requires READY_FOR_REVIEW in addition to completed prior steps. Tenant UI already had the status gate.
+- Added tenant/platform controller regression tests and two platform Playwright tests. The unit tests verify the FOR UPDATE query is used; a dedicated PostgreSQL concurrency test remains outstanding.
+- No WhatsApp code, credentials, worker flags, production migration or live Meta delivery changed.
+- CI #1460 (run 46906951421): static passed; API/PostgreSQL and web jobs were in progress at documentation time. Final CI pass is not claimed.
+
+### Next milestone
+Complete CI #1460; add PostgreSQL lock-contention coverage for setup profile update versus GO_LIVE; build a real Spring-authenticated browser fixture. After setup lifecycle is verified, resume exact-contract review of Meta category, quality and account webhook events. Keep the WhatsApp worker default-disabled and finance DUE/OVERDUE queue fail-closed.
