@@ -2285,3 +2285,11 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - Added unit regressions for a missing approved template and invalid provider components. Provider failures remain non-mutating. CI pending.
 - No credentials, provider templates or tenant settings were changed; no live Meta call was made by this audit.
 
+
+
+### WhatsApp template-sync tenant lifecycle guard
+
+- Source audit found that template synchronization was tenant-scoped but did not join the tenant lifecycle row. A suspended tenant with an enabled/CONNECTED WhatsApp settings row could still initiate an external Meta template-list request.
+- The settings lookup now requires an ACTIVE tenant before decrypting credentials or calling Meta. Missing/suspended tenant returns the existing not-configured denial; no provider call or template update occurs.
+- Added a regression test for missing/inactive tenant settings and the active-tenant join. CI pending.
+

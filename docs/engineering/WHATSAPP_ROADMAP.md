@@ -1213,3 +1213,10 @@ Push CI #46835678484 and PR CI #46835687331 passed static, API Maven/PostgreSQL,
 - Fixed a concrete stale-approval defect: after a successful complete provider sync, previously APPROVED local templates not present as valid provider templates are now PAUSED with a check timestamp/reason. New local PENDING_SYNC templates remain pending. Invalid returned component metadata also causes a prior approval to be paused.
 - Added unit tests for missing approved templates and invalid provider components. CI pending. No live Meta sync or approval is claimed.
 
+
+
+### Template sync tenant lifecycle
+
+- Template sync now joins the tenant row and requires status ACTIVE before decrypting the tenant access token or calling Meta. Suspended/missing tenants cannot initiate external template sync.
+- Added regression coverage for the missing/inactive tenant path. CI pending.
+

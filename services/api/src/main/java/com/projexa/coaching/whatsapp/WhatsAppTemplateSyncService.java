@@ -10,8 +10,10 @@ public class WhatsAppTemplateSyncService {
     public WhatsAppTemplateSyncService(JdbcTemplate db,WhatsAppCredentialCipher cipher,MetaWhatsAppCloudApi provider,WhatsAppTemplateService templates){this.db=db;this.cipher=cipher;this.provider=provider;this.templates=templates;}
     public WhatsAppTemplateService.SyncSummary synchronize(UUID tenantId){
         List<Map<String,Object>> rows=db.queryForList("""
-            select business_account_id,graph_api_version,access_token_ciphertext,enabled,connection_status
-            from tenant_whatsapp_settings where tenant_id=?
+            select s.business_account_id,s.graph_api_version,s.access_token_ciphertext,s.enabled,s.connection_status
+            from tenant_whatsapp_settings s
+            join tenants t on t.id=s.tenant_id and t.status='ACTIVE'
+            where s.tenant_id=?
             """,tenantId);
         if(rows.isEmpty())throw new IllegalArgumentException("WhatsApp is not configured for this tenant.");
         Map<String,Object> setting=rows.get(0);
