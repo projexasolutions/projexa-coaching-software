@@ -983,3 +983,8 @@ Complete the student/parent schema and update lock-order review, then implement 
 - Production commit `80f1ad454272e528e996564421c431b272c79b9f`; tests `119a1f7d363142c59048816d350adfabb7efcd94`.
 - CI #1137 (push) and #1136 (PR) are running; static checks have passed, API and frontend jobs are still running.
 - Tests use a mocked Meta provider. No live Meta credentials, WABA approval, connection verification or message send is claimed.
+### Connection-check lock-scope verification — CI #1139/#1138 (2026-12-02)
+
+- CI #1139 (push) and #1138 (PR) passed all three jobs: static, API Maven/PostgreSQL and frontend unit/build for production commit `80f1ad454272e528e996564421c431b272c79b9f` plus regression tests `119a1f7d363142c59048816d350adfabb7efcd94`.
+- The earlier #1137/#1136 runs on the production-only commit failed because the existing success-path unit test had not yet stubbed the conditional update's affected-row count. The test commit adds the success-path update result and stale-result regression; both subsequent workflows passed. No assertions were weakened.
+- The connection-check lock-scope hardening is verified at code/test/CI level. Meta provider behavior remains mocked; live connection/credentials/delivery are not verified.
