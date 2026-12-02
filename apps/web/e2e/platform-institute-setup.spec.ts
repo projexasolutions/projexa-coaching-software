@@ -10,8 +10,8 @@ async function seedPlatformAdmin(page:Page,permissions?:string[]){
   localStorage.setItem('projexa_access_token',value.accessToken);localStorage.setItem('projexa_refresh_token',value.refreshToken);
  },session);
 }
-function setupPayload(id:string){
- return {data:{profile:{tenant_id:id,institute_name:'Institute '+id,slug:id,institute_type:'SCHOOL_COACHING',setup_status:'CONFIGURING',current_step:'INSTITUTE_PROFILE',completed_steps:'[]',timezone:'Asia/Kolkata',contact_email:'admin@'+id+'.test'},counts:{academicYears:1,classes:2,streams:0,subjects:4,programs:1,batches:2,teachers:3,classrooms:1,students:25}}};
+function setupPayload(id:string,status='CONFIGURING',completedSteps:string[]=[]){
+ return {data:{profile:{tenant_id:id,institute_name:'Institute '+id,slug:id,institute_type:'SCHOOL_COACHING',setup_status:status,current_step:'INSTITUTE_PROFILE',completed_steps:JSON.stringify(completedSteps),timezone:'Asia/Kolkata',contact_email:'admin@'+id+'.test'},counts:{academicYears:1,classes:2,streams:0,subjects:4,programs:1,batches:2,teachers:3,classrooms:1,students:25}}};
 }
 test('platform read-only administrators can inspect setup but cannot edit or activate it',async({page})=>{
  const writes:string[]=[];
@@ -94,3 +94,36 @@ test('platform administrators without institute read permission do not request p
  expect(requests).toEqual([]);
 });
 
+
+
+test('platform Go Live stays disabled until the persisted setup status is READY_FOR_REVIEW',async({page})=>{
+ const reviewSteps=['INSTITUTE_PROFILE','ACADEMIC_STRUCTURE','PROGRAMS_EXAMS','SUBJECTS','BATCHES','FACULTY','FEE_PLANS','DATA_IMPORT'];
+ await page.route('http://localhost:8080/api/v1/**',async route=>{
+  const request=route.request(),url=new URL(request.url()),path=url.pathname.slice('/api/v1'.length);
+  if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers:CORS_HEADERS});return;}
+  if(path==='/platform/institutes/tenant-draft/setup'&&request.method()==='GET'){
+   await route.fulfill({status:200,headers:CORS_HEADERS,contentType:'application/json',body:JSON.stringify(setupPayload('tenant-draft','DRAFT',reviewSteps))});return;
+  }
+  await route.fulfill({status:200,headers:CORS_HEADERS,contentType:'application/json',body:JSON.stringify({data:null})});
+ });
+ await seedPlatformAdmin(page);await page.goto('/admin/institutes/tenant-draft');
+ await expect(page.getByText('Institute tenant-draft',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'9. Review & Go Live',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Go Live',exact:true})).toBeDisabled();
+});
+
+test('platform Go Live becomes available only after READY_FOR_REVIEW and all preceding steps are complete',async({page})=>{
+ const reviewSteps=['INSTITUTE_PROFILE','ACADEMIC_STRUCTURE','PROGRAMS_EXAMS','SUBJECTS','BATCHES','FACULTY','FEE_PLANS','DATA_IMPORT'];
+ await page.route('http://localhost:8080/api/v1/**',async route=>{
+  const request=route.request(),url=new URL(request.url()),path=url.pathname.slice('/api/v1'.length);
+  if(request.method()==='OPTIONS'){await route.fulfill({status:204,headers:CORS_HEADERS});return;}
+  if(path==='/platform/institutes/tenant-review/setup'&&request.method()==='GET'){
+   await route.fulfill({status:200,headers:CORS_HEADERS,contentType:'application/json',body:JSON.stringify(setupPayload('tenant-review','READY_FOR_REVIEW',reviewSteps))});return;
+  }
+  await route.fulfill({status:200,headers:CORS_HEADERS,contentType:'application/json',body:JSON.stringify({data:null})});
+ });
+ await seedPlatformAdmin(page);await page.goto('/admin/institutes/tenant-review');
+ await expect(page.getByText('Institute tenant-review',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'9. Review & Go Live',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Go Live',exact:true})).toBeEnabled();
+});
