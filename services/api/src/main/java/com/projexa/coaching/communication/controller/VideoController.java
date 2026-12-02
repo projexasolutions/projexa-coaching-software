@@ -47,7 +47,11 @@ public class VideoController {
   @Transactional
   public Map<String,Object> participant(@PathVariable UUID id,@RequestBody Map<String,String> req,Authentication auth){
     UUID t=TenantContextHolder.getRequired(),caller=UUID.fromString(auth.getName());
-    requireHost(t,id,caller);requireActiveUser(t,caller);
+    Map<String,Object> session=requireHost(t,id,caller);
+    String sessionStatus=String.valueOf(session.get("status")).toUpperCase(Locale.ROOT);
+    if(!Set.of("SCHEDULED","LIVE").contains(sessionStatus))
+      throw new IllegalArgumentException("Participants cannot be added to a closed video session");
+    requireActiveUser(t,caller);
     if(req==null||req.get("userId")==null||req.get("userId").isBlank())throw new IllegalArgumentException("Participant user ID is required");
     UUID u=UUID.fromString(req.get("userId"));requireActiveUser(t,u);
     String role=clean(req.get("role"));if(role==null)role="PARTICIPANT";
