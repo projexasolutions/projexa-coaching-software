@@ -1,6 +1,7 @@
 package com.projexa.coaching.whatsapp;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Instant;
 import java.util.List;
 
 public interface MetaWhatsAppCloudApi {
@@ -14,7 +15,12 @@ public interface MetaWhatsAppCloudApi {
         public static ConnectionResult failure(String error) { return new ConnectionResult(false, null, null, error); }
     }
     record ProviderTemplate(String id, String name, String language, String category, String status,
-                           int variableCount, String componentsJson) {}
+                           int variableCount, String componentsJson, Instant lastUpdatedAt) {
+        public ProviderTemplate(String id, String name, String language, String category, String status,
+                                int variableCount, String componentsJson) {
+            this(id, name, language, category, status, variableCount, componentsJson, null);
+        }
+    }
     record TemplateSyncResult(boolean successful, List<ProviderTemplate> templates, String error) {
         public TemplateSyncResult { templates = templates == null ? List.of() : List.copyOf(templates); }
         public static TemplateSyncResult success(List<ProviderTemplate> templates) { return new TemplateSyncResult(true, templates, null); }
