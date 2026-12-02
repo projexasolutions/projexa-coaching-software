@@ -2151,3 +2151,13 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - Final commit `86da84bd89fbab1fead0736f56482ca962e6cadf` passed push CI #1183 and PR CI #1184: static checks, API Maven/PostgreSQL tests, frontend unit tests and production build all passed.
 - PostgreSQL tests verified per-result event persistence with result/exam state, full rollback when the second outbox insert fails, and repeat publication suppression after the exam reaches COMPLETED.
 - M7b-7b source-event implementation is verified. Result WhatsApp rule activation and live Meta delivery remain disabled/unverified.
+
+
+## Homework/results event-to-automation integration — M7b-7c (2026-12-02)
+
+**Status: Implemented; CI verification pending.**
+
+- Added a PostgreSQL integration test that creates a homework assignment and publishes exam results through the actual controller/outbox paths, reads the persisted event payloads, then feeds the event IDs/payloads into the existing `AutomationExecutionService`.
+- Uses the existing `SEND_WHATSAPP_TEMPLATE` action and a mocked `WhatsAppMessageQueueService`; verifies homework routes to the current primary guardian and results routes to the current student, with student-name and event variables mapped.
+- Simulates Rabbit redelivery with the same outbox event IDs and verifies no duplicate queue calls; automation run idempotency remains in the existing engine.
+- No Meta network request, live provider delivery, worker enablement or production migration.

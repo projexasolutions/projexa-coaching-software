@@ -1094,3 +1094,13 @@ A follow-up compile check also identified the checked `NoSuchMethodException` fr
 - Push CI #1183 and PR CI #1184 both passed static checks, API Maven/PostgreSQL tests, frontend unit tests and production build.
 - PostgreSQL tests verify atomic result/exam/outbox commit, rollback of result/exam status when outbox publication fails, and no duplicate events after exam completion.
 - No WhatsApp rule was activated; worker remains default-disabled. No live Meta send or production migration.
+
+
+## M7b-7c — Mock-provider event-to-automation integration
+
+**Status: Implemented; CI verification pending.**
+
+- New PostgreSQL integration test exercises actual homework assignment and results publication outbox events, then passes persisted event payloads/IDs to the existing AutomationExecutionService.
+- Uses a mocked WhatsApp queue boundary; verifies student/primary-guardian recipient resolution, variable mapping, event idempotency under simulated redelivery and successful automation runs.
+- No real Meta API call. Production worker remains default-disabled; finance reminder guard remains fail-closed.
+- Next: verify CI, then review durable due-soon homework scheduling and exam-results delivery policy separately.
