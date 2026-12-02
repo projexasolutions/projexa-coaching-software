@@ -2329,3 +2329,14 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - Added regressions for attacker-controlled hosts, host suffix tricks, loopback, custom ports, path/query overrides and invalid API inputs. No network call is made for rejected settings.
 - The provider component validation and template-sync finalization code passed PR CI #46843607497 (static, API/PostgreSQL and web all successful). The egress restriction is awaiting fresh CI.
 - No live Meta request or credential was used.
+
+
+### WhatsApp template/provider audit — CI verification checkpoint
+
+- Template-sync configuration snapshot finalization passed PR CI #1251 (run ID 46842883899): static, API Maven/PostgreSQL and web unit/build all successful.
+- Provider component validation passed PR CI #1265 (run ID 46843607497): all three jobs successful. This covers missing/empty Meta components, required BODY metadata, parsed slot-count equality and pausing previously approved templates on invalid metadata.
+- Meta Graph API egress restriction passed PR CI #1268 (run ID 46843893357): all three jobs successful. The client now sends bearer credentials only to the official HTTPS `graph.facebook.com` host and validates identifiers/API version before requests.
+- Test-only CI failures were corrected without weakening assertions: #1249 caught a missing ArgumentCaptor import (fixed in `8825504ecfb34c5b6ebae1ab375b8bd7bd552b39`, then #1251 passed); #1263 caught over-escaped JSON literals in new test fixtures (fixed in `5a8419af29ed3f919ef968bb4f7b7058d887e1fc`, then #1265 passed).
+- Template registration, provider pagination/fail-closed behavior, component parsing, variable mapping, UI loading/error/preview behavior, tenant lifecycle, stale-configuration rejection and Graph API destination validation have now been audited together.
+- No live Meta request, production credential, approved live template, production migration or delivery is claimed. The WhatsApp worker remains default-disabled; finance reminder queueing remains fail-closed.
+- **Next WhatsApp milestone:** webhook verification/signature validation and idempotent delivery-status processing. The audited WhatsApp package currently has no webhook controller/service or webhook-event migration; this remains not started.
