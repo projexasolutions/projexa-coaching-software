@@ -1,6 +1,6 @@
 # Finance reminder dispatch synchronization design
 
-**Status:** M7b-5 implementation committed; CI verification pending; finance queue guard remains closed  
+**Status:** M7b-5 implementation verified in CI #925–#928; finance queue guard remains closed  
 **Date:** 2026-12-02  
 **Scope:** Serialize invoice payment verification with the final provider side effect for finance DUE/OVERDUE reminders.
 
@@ -59,9 +59,12 @@ The candidate invoice-lock boundary is now implemented on the audit branch:
 - It locks the invoice by `tenant_id + invoice_id`, then locks the queue message by `message_id + tenant_id + PROCESSING + claim_token`.
 - It reruns dispatch preparation after the invoice lock, reserves tenant rate capacity only after the locks are acquired, and calls the Meta client inside the bounded transaction.
 - The worker routes invoice-linked claims through this service. Lock contention defers the claim for 15 seconds and restores the attempt count; stale claim ownership suppresses the send.
+- The final claim-row lock also requires the persisted `invoice_id`, `reminder_kind`, `reminder_date` and `days_overdue` to match the claimed snapshot. A changed invoice linkage is treated as a lost claim and suppresses send.
+- Rate-limit reservation occurs only after invoice and message locks. Lock contention in the invoice, message or rate-reservation lock path is deferred without consuming a provider attempt.
+
 - Added PostgreSQL tests for payment-first suppression, dispatch-first serialization, stale claim token, and lock timeout, plus worker and deferral tests.
 
-**Verification:** CI is pending for the implementation/test commits. The behavior is not marked verified until the API/PostgreSQL job completes successfully.
+**Verification:** CI #925 (push), #926 (PR), #927 (push with invoice-linkage regression) and #928 (PR) passed static checks, API Maven/PostgreSQL tests, frontend unit tests and frontend production build. CI #919/#920 also passed after the constructor correction.
 
 **Still not solved by this invoice lock:** consent opt-out, tenant suspension, settings disable, template approval/mapping changes, and student/guardian contact-linkage changes can still race the external request. Those require additional coordinated locks or a cancellation barrier with deterministic lock ordering and dedicated PostgreSQL tests.
 
