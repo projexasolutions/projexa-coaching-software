@@ -2320,3 +2320,12 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - Added Meta-client regressions for missing/empty components, service regressions for empty components and variable-count mismatch, and updated valid provider fixtures to include BODY metadata.
 - The template-sync snapshot finalization implementation passed PR CI #46842883899 after correcting a test-only missing `ArgumentCaptor` import (initial CI #46842590679 failed at test compilation; static and web jobs passed). The component-validation correction is awaiting fresh CI.
 - No live Meta response, approved production template, credential change, production migration or delivery is claimed.
+
+
+### Meta Graph API egress restriction — corrected
+
+- **Finding:** the Cloud API client accepted any HTTPS base URL. Because it sends the tenant's decrypted bearer token to that configured host, an incorrect or malicious `WHATSAPP_GRAPH_BASE_URL` could exfiltrate credentials or target an internal HTTPS service.
+- **Correction:** the client now allows only `https://graph.facebook.com` (optionally port 443 and a root path), rejecting user-info, alternate hosts, custom ports, path prefixes, query strings and fragments. Connection-check and template-list inputs also validate phone/WABA IDs, non-blank tokens and the supported Graph API version format before any HTTP request.
+- Added regressions for attacker-controlled hosts, host suffix tricks, loopback, custom ports, path/query overrides and invalid API inputs. No network call is made for rejected settings.
+- The provider component validation and template-sync finalization code passed PR CI #46843607497 (static, API/PostgreSQL and web all successful). The egress restriction is awaiting fresh CI.
+- No live Meta request or credential was used.
