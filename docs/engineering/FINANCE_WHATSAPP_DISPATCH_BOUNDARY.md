@@ -1,6 +1,6 @@
 # Finance reminder dispatch synchronization design
 
-**Status:** Design checkpoint — not implemented or verified  
+**Status:** M7b-5 implementation committed; CI verification pending; finance queue guard remains closed  
 **Date:** 2026-12-02  
 **Scope:** Serialize invoice payment verification with the final provider side effect for finance DUE/OVERDUE reminders.
 
@@ -49,3 +49,22 @@ The invoice lock is the serialization point shared with `FinanceController.verif
 ## Limitations
 
 This candidate boundary serializes payment verification and the finance provider send, but it does **not** yet serialize consent opt-out, tenant suspension, settings disable, or template changes with the provider side effect. Those cancellation races remain separately documented and must not be described as eliminated. No code, schema, or live provider change has been made from this design checkpoint.
+
+
+## Implementation checkpoint — 2026-12-02
+
+The candidate invoice-lock boundary is now implemented on the audit branch:
+
+- `FinanceInvoiceReminderFinalSendService` is a separate proxied Spring bean with a 12-second transaction timeout and a configurable PostgreSQL lock timeout (default 2 seconds).
+- It locks the invoice by `tenant_id + invoice_id`, then locks the queue message by `message_id + tenant_id + PROCESSING + claim_token`.
+- It reruns dispatch preparation after the invoice lock, reserves tenant rate capacity only after the locks are acquired, and calls the Meta client inside the bounded transaction.
+- The worker routes invoice-linked claims through this service. Lock contention defers the claim for 15 seconds and restores the attempt count; stale claim ownership suppresses the send.
+- Added PostgreSQL tests for payment-first suppression, dispatch-first serialization, stale claim token, and lock timeout, plus worker and deferral tests.
+
+**Verification:** CI is pending for the implementation/test commits. The behavior is not marked verified until the API/PostgreSQL job completes successfully.
+
+**Still not solved by this invoice lock:** consent opt-out, tenant suspension, settings disable, template approval/mapping changes, and student/guardian contact-linkage changes can still race the external request. Those require additional coordinated locks or a cancellation barrier with deterministic lock ordering and dedicated PostgreSQL tests.
+
+**Operational caution:** the provider HTTP request executes while an invoice row lock and database transaction are held. The HTTP timeout is 10 seconds, transaction timeout 12 seconds, and lock acquisition timeout is bounded; nevertheless, connection-pool and throughput impact must be assessed before any operational enablement.
+
+The finance queue guard remains fail-closed, the worker remains default-disabled, and no live Meta delivery is claimed.
