@@ -2117,3 +2117,15 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - The follow-up passed push CI #1175 and PR CI #1176 across all three jobs. PostgreSQL tests cover concurrent different-student events passing independently, same-student in-flight suppression, and successful-run suppression scoped to the same student.
 - Homework source event, per-active-student outbox fan-out and cooldown behavior are verified in CI. Due-soon scheduler, assignment update/grade/Portal submission events remain separate work.
 - No WhatsApp automation rule was activated; worker remains default-disabled and finance reminder guard remains fail-closed.
+
+
+## Results publication transactional events — M7b-7b (2026-12-02)
+
+**Status: Implemented; CI verification pending.**
+
+- `ResultsAnalyticsController.publish` now snapshots the tenant/exam-scoped DRAFT result IDs and student IDs while holding the existing exam row lock.
+- After publishing those result rows and marking the exam COMPLETED, it emits one minimal `results.published` event per result within the same transaction.
+- Payload contains resultId, examId, studentId, publishedAt and a per-student automation cooldown key; marks/grades and contact data are intentionally excluded.
+- Reuses `DomainEventPublisher` and the existing outbox/Rabbit/AutomationExecutionService path. No migration, new queue or duplicate automation engine.
+- Added unit coverage and PostgreSQL tests for atomic result/exam/outbox commit, rollback when the second outbox event fails, and duplicate publication suppression.
+- No result WhatsApp rule is activated; worker remains default-disabled.

@@ -1,7 +1,10 @@
 package com.projexa.coaching.results.controller;
 
+import com.projexa.coaching.common.events.DomainEvent;
+import com.projexa.coaching.common.events.DomainEventPublisher;
 import com.projexa.coaching.common.security.ResourceAccess;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,7 +19,12 @@ import java.util.*;
 public class ResultsAnalyticsController {
   private final JdbcTemplate db;
   private final ResourceAccess access;
-  public ResultsAnalyticsController(JdbcTemplate db,ResourceAccess access){this.db=db;this.access=access;}
+  private final DomainEventPublisher events;
+
+  @Autowired
+  public ResultsAnalyticsController(JdbcTemplate db,ResourceAccess access,DomainEventPublisher events){this.db=db;this.access=access;this.events=events;}
+
+  public ResultsAnalyticsController(JdbcTemplate db,ResourceAccess access){this(db,access,null);}
 
   @GetMapping("/exams/{examId}/dashboard")
   @PreAuthorize("hasAuthority('results.read') or hasAuthority('results.manage') or hasAuthority('dashboard.read')")
@@ -132,10 +140,27 @@ public class ResultsAnalyticsController {
     if(endsAt instanceof LocalDateTime dt && LocalDateTime.now().isBefore(dt)) throw new IllegalArgumentException("Exam has not ended yet");
     if(endsAt instanceof java.sql.Timestamp ts && LocalDateTime.now().isBefore(ts.toLocalDateTime())) throw new IllegalArgumentException("Exam has not ended yet");
     if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=? and status='IN_PROGRESS'",t,examId)>0) throw new IllegalArgumentException("Results cannot be published while attempts are in progress");
-    int draft=count("select count(*) from results where tenant_id=? and exam_id=? and status='DRAFT'",t,examId);
-    if(draft==0) throw new IllegalArgumentException("No generated draft results to publish");
-    int n=db.update("update results set status='PUBLISHED',published_at=? where tenant_id=? and exam_id=? and status='DRAFT'",LocalDateTime.now(),t,examId);
+    List<Map<String,Object>> drafts=db.queryForList(
+      "select id,student_id from results where tenant_id=? and exam_id=? and status='DRAFT' order by student_id",
+      t,examId);
+    if(drafts.isEmpty()) throw new IllegalArgumentException("No generated draft results to publish");
+    LocalDateTime publishedAt=LocalDateTime.now();
+    int n=db.update("update results set status='PUBLISHED',published_at=? where tenant_id=? and exam_id=? and status='DRAFT'",publishedAt,t,examId);
+    if(n!=drafts.size()) throw new IllegalStateException("Result publication count changed while the exam was locked");
     db.update("update exams set status='COMPLETED' where tenant_id=? and id=?",t,examId);
+    if(events!=null){
+      for(Map<String,Object> draft:drafts){
+        UUID resultId=(UUID)draft.get("id");
+        UUID studentId=(UUID)draft.get("student_id");
+        Map<String,Object> payload=new LinkedHashMap<>();
+        payload.put("resultId",resultId);
+        payload.put("examId",examId);
+        payload.put("studentId",studentId);
+        payload.put("publishedAt",publishedAt.toString());
+        payload.put("_automationCooldownKey",studentId.toString());
+        events.publish(new DomainEvent(null,t,"EXAM_RESULT","results.published",resultId,payload));
+      }
+    }
     return Map.of("published",n);
   }
 

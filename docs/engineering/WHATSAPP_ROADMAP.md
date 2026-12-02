@@ -1067,3 +1067,14 @@ A source-level integration review found that per-student assignment events would
 - Tests cover active-student fan-out, inactive-student exclusion, transactional rollback on outbox failure, concurrent different-student cooldown independence and same-student in-flight suppression.
 - This verifies the source event and mock/test automation path only. No rule activation, worker enablement, live Meta send or production migration.
 - Next: add `results.published` per-student events in the same transaction that publishes results and completes the exam; add rollback, duplicate and tenant-isolation tests before wiring result automations.
+
+
+## M7b-7b — Results publication source event
+
+**Status: Implemented; CI verification pending.**
+
+- `results.published` is emitted once per DRAFT result changed to PUBLISHED, after the exam is marked COMPLETED, inside the same transaction and while the existing exam row lock is held.
+- Payload is minimal (resultId, examId, studentId, publishedAt) and uses a per-student cooldown key; no grades or contact PII are included.
+- PostgreSQL tests cover commit, outbox failure rollback, duplicate publish suppression and event payload/tenant linkage.
+- Uses the existing transactional outbox and automation consumer; no new schema or queue.
+- Do not activate result WhatsApp automations until CI and mock-provider event-to-action verification pass. No live Meta delivery is claimed.
