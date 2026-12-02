@@ -11,7 +11,7 @@ public class WhatsAppSettingsService {
  public record SettingsRequest(String phoneNumberId,String businessAccountId,String graphApiVersion,String accessToken,String appSecret,String webhookVerifyToken,boolean enabled){}
  @Transactional(readOnly=true) public Map<String,Object> get(UUID tenant){List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=?",tenant);return rows.isEmpty()?emptySummary():summary(rows.get(0));}
  @Transactional public Map<String,Object> save(UUID tenant,SettingsRequest r){
-  validate(r);List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=?",tenant);Map<String,Object> current=rows.isEmpty()?null:rows.get(0);boolean initial=current==null;
+  validate(r);List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=? for update",tenant);Map<String,Object> current=rows.isEmpty()?null:rows.get(0);boolean initial=current==null;
   if(initial&&(blank(r.accessToken())||blank(r.appSecret())||blank(r.webhookVerifyToken())))throw new IllegalArgumentException("All three credentials are required for initial configuration.");
   boolean changed=initial||!Objects.equals(r.phoneNumberId(),value(current,"phone_number_id"))||!Objects.equals(r.businessAccountId(),value(current,"business_account_id"))||!Objects.equals(r.graphApiVersion(),value(current,"graph_api_version"))||!blank(r.accessToken())||!blank(r.appSecret())||!blank(r.webhookVerifyToken());
   if(changed&&r.enabled())throw new IllegalArgumentException("Test the updated configuration before enabling it.");
@@ -34,7 +34,7 @@ public class WhatsAppSettingsService {
   Map<String,Object> saved=new HashMap<>();saved.put("phone_number_id",r.phoneNumberId());saved.put("business_account_id",r.businessAccountId());saved.put("graph_api_version",r.graphApiVersion());saved.put("enabled",enabled);saved.put("connection_status",status);saved.put("verified_phone_number",phone);saved.put("verified_name",name);saved.put("connection_error",error);saved.put("last_checked_at",checked);saved.put("access_token_ciphertext",tokenCipher);saved.put("app_secret_ciphertext",appCipher);saved.put("webhook_verify_token_ciphertext",verifyCipher);return summary(saved);
  }
  @Transactional public Map<String,Object> testConnection(UUID tenant){
-  List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=?",tenant);if(rows.isEmpty())throw new IllegalArgumentException("WhatsApp is not configured.");
+  List<Map<String,Object>> rows=db.queryForList("select * from tenant_whatsapp_settings where tenant_id=? for update",tenant);if(rows.isEmpty())throw new IllegalArgumentException("WhatsApp is not configured.");
   Map<String,Object> current=rows.get(0);String token=cipher.decrypt(tenant,value(current,"access_token_ciphertext"));
   MetaWhatsAppCloudApi.ConnectionResult result=provider.testConnection(value(current,"phone_number_id"),token,value(current,"graph_api_version"));
   String status=result.connected()?"CONNECTED":"FAILED";boolean enabled=result.connected()&&Boolean.TRUE.equals(current.get("enabled"));
