@@ -2663,3 +2663,62 @@ Finish Platform Institute Setup UI request sequencing/error retry; then build a 
 - Both tenant and platform setup progress controllers check required data counts before GO_LIVE, but neither currently requires the persisted setup status to be READY_FOR_REVIEW. A caller with the relevant manage authority can skip the review state by sending GO_LIVE directly when readiness counts are satisfied.
 - The tenant-facing UI currently gates this transition, but frontend gating is not an authorization/state-machine boundary. The platform setup UI also needs to mirror the backend transition rule.
 - **Status:** finding confirmed by source review; implementation and regression tests are the next milestone. No GO_LIVE state or production tenant data was changed in this run.
+
+## M7b-18 — Go-live state transition enforcement and setup read purity
+
+**Status: implementation committed; CI verification in progress.**
+
+### Coverage checklist
+- [x] Tenant setup controller progress endpoint.
+- [x] Platform setup controller progress endpoint.
+- [x] Setup profile row locking for progress writes.
+- [x] Setup profile row locking for profile writes, serializing profile changes with go-live evaluation.
+- [x] Tenant setup overview GET no longer inserts a setup profile.
+- [x] Tenant setup overview uses a tenant LEFT JOIN so a tenant without a setup profile remains readable.
+- [x] Existing readiness-count checks retained for first GO_LIVE transition.
+- [x] Existing READY_FOR_REVIEW prerequisite enforced by the server.
+- [x] GO_LIVE retry is idempotent and does not rewrite go_live_at.
+- [x] A GO_LIVE setup cannot be downgraded through the progress endpoint.
+- [x] Platform setup Go Live button requires READY_FOR_REVIEW.
+- [x] Tenant setup UI already enforced READY_FOR_REVIEW; rechecked and retained.
+- [x] Tenant and platform controller regression tests added.
+- [x] Platform browser tests added for DRAFT-disabled and READY_FOR_REVIEW-enabled Go Live action.
+- [ ] Real PostgreSQL concurrency integration for simultaneous profile update and go-live transition.
+- [ ] Backend-authenticated browser fixture with real Spring Security users and isolated tenant records.
+
+### Findings and fixes
+- **Finding — state transition bypass:** both tenant and platform progress endpoints previously checked readiness counts but accepted GO_LIVE without checking the persisted setup status. A caller with manage authority could bypass READY_FOR_REVIEW by calling the API directly. Both endpoints now lock the setup profile row and require persisted READY_FOR_REVIEW before the first GO_LIVE transition.
+- **Finding — concurrent progress/profile writes:** both setup profile update and progress update now lock the same setup profile row in the transaction. This serializes profile fields that feed readiness checks with the go-live transition, and serializes competing progress transitions.
+- **Finding — live-state downgrade:** a live setup cannot be changed back to DRAFT, CONFIGURING or READY_FOR_REVIEW through the progress endpoint. A repeated GO_LIVE request returns successfully without rewriting go_live_at or reapplying progress fields.
+- **Finding — tenant GET side effect:** tenant setup overview previously called ensureProfile() and inserted a setup row on GET. The GET now uses tenants LEFT JOIN institute_setup_profiles, matching the platform read-only behavior. Explicit profile/progress writes still create the profile transactionally.
+- **Finding — platform UI mismatch:** PlatformInstituteSetupPage could enable Go Live based on completed-step count while the persisted status was still DRAFT/CONFIGURING. The action now additionally requires READY_FOR_REVIEW. The tenant-facing UI already had this guard and was retained.
+- **Readiness:** the original required profile/academic-year/class/subject/batch/faculty checks remain in place for the first transition. No readiness check is bypassed.
+- **Schema:** no migration was required; existing setup_status and go_live_at fields are used. No migration was applied.
+
+### Regression coverage
+- Tenant controller: read-only overview, direct GO_LIVE from CONFIGURING rejected, READY_FOR_REVIEW transition retains readiness checks, already-live retry does not rewrite timestamp, and downgrade rejected.
+- Platform controller: direct GO_LIVE from CONFIGURING rejected, READY_FOR_REVIEW transition retains readiness checks, already-live retry is idempotent, and downgrade rejected.
+- Playwright: DRAFT with all preceding steps complete still has Go Live disabled; READY_FOR_REVIEW with preceding steps complete enables Go Live.
+- The new controller unit tests assert the SELECT ... FOR UPDATE guard is used. A dedicated PostgreSQL lock-contention test is still outstanding and is not claimed as complete.
+
+### Commits
+- Tenant controller: 6ff424c7e8a361cce064e51e2446cb55b01b27ce
+- Platform controller: 8633f16f8d4dce38605b790d31782b4f54fd8cff
+- Tenant controller regression tests: c454b8ded1e65f7bbd738b44c929fa4d606d2c1e
+- Platform controller regression tests: e64e049549f13cec47697d8db53beeab5bdc85af
+- Platform UI gate: de211a3e40297e4f034070ccf649dfa0c6a51ae8
+- Platform Playwright coverage: 9136d44d04d144ab6fe0b15b3702edede2bc7b35
+
+### Verification
+- Push/PR workflow associated with head 9136d44d04d144ab6fe0b15b3702edede2bc7b35: CI #1460 (run 46906951421) was in progress when this section was written.
+- Static job passed. API PostgreSQL and frontend jobs were still running; no final pass is claimed.
+- Previous M7b-17 baseline remains: API 444 tests, frontend unit 38/38, Playwright 21/21, TypeScript/Vite build passed.
+
+### Limitations and next steps
+1. Complete CI #1460 and correct any test failures without relaxing assertions.
+2. Add PostgreSQL concurrency tests proving setup-profile row locking serializes updateProfile and progress/GO_LIVE requests.
+3. Build the backend-authenticated browser fixture with actual Spring Security users and isolated PostgreSQL tenants.
+4. Continue platform setup role and tenant-isolation audit.
+5. Resume WhatsApp category/quality/account webhook payload contract review only after setup lifecycle verification.
+
+No GO_LIVE state was changed in production. No data was deleted, no secret was altered, and no migration was applied.
