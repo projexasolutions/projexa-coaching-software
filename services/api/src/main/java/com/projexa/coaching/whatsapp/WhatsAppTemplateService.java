@@ -24,7 +24,7 @@ public class WhatsAppTemplateService {
             """,tenantId,request.templateName(),request.language(),category,request.expectedVariableCount());
         List<Map<String,Object>> rows=db.queryForList("""
             select id,template_name,template_language,category,expected_variable_count,provider_status,
-                provider_template_id,provider_status_checked_at,provider_status_reason,
+                provider_template_id,provider_status_checked_at,provider_status_event_at,provider_status_reason,provider_status_event_key,
                 components_json::text as components_json,variable_mapping_json::text as variable_mapping_json
             from whatsapp_templates where tenant_id=? and template_name=? and template_language=? for update
             """,tenantId,request.templateName(),request.language());
@@ -35,7 +35,7 @@ public class WhatsAppTemplateService {
     }
     @Transactional(readOnly=true) public List<Map<String,Object>> list(UUID tenantId){return db.queryForList("""
         select id,template_name,template_language,category,expected_variable_count,provider_status,
-            provider_template_id,provider_status_checked_at,provider_status_reason,components_json::text as components_json,
+            provider_template_id,provider_status_checked_at,provider_status_event_at,provider_status_reason,provider_status_event_key,components_json::text as components_json,
             variable_mapping_json::text as variable_mapping_json,created_at,updated_at
         from whatsapp_templates where tenant_id=? order by template_name,template_language
         """,tenantId);}
@@ -134,17 +134,42 @@ public class WhatsAppTemplateService {
             String reason=recognizedStatus(item.status())?null:"Provider status was not recognized; mapped to PENDING_SYNC.";
             db.update("""
                 insert into whatsapp_templates(tenant_id,template_name,template_language,category,expected_variable_count,
-                    provider_status,provider_template_id,provider_status_checked_at,provider_status_reason,components_json)
-                values(?,?,?,?,?,?,?,?,?,?::jsonb)
+                    provider_status,provider_template_id,provider_status_checked_at,provider_status_reason,provider_status_event_at,components_json)
+                values(?,?,?,?,?,?,?,?,?,?,?::jsonb)
                 on conflict(tenant_id,template_name,template_language) do update set
                     category=excluded.category,expected_variable_count=excluded.expected_variable_count,
-                    provider_status=excluded.provider_status,provider_template_id=excluded.provider_template_id,
+                    provider_status=case
+                        when excluded.provider_status_event_at is null and whatsapp_templates.provider_status_event_at is not null
+                            then whatsapp_templates.provider_status
+                        when excluded.provider_status_event_at is not null and whatsapp_templates.provider_status_event_at is not null
+                             and excluded.provider_status_event_at<=whatsapp_templates.provider_status_event_at
+                            then whatsapp_templates.provider_status
+                        else excluded.provider_status end,
+                    provider_template_id=excluded.provider_template_id,
                     provider_status_checked_at=excluded.provider_status_checked_at,
-                    provider_status_reason=excluded.provider_status_reason,
+                    provider_status_reason=case
+                        when excluded.provider_status_event_at is null and whatsapp_templates.provider_status_event_at is not null
+                            then whatsapp_templates.provider_status_reason
+                        when excluded.provider_status_event_at is not null and whatsapp_templates.provider_status_event_at is not null
+                             and excluded.provider_status_event_at<=whatsapp_templates.provider_status_event_at
+                            then whatsapp_templates.provider_status_reason
+                        else excluded.provider_status_reason end,
+                    provider_status_event_at=case
+                        when excluded.provider_status_event_at is not null
+                             and (whatsapp_templates.provider_status_event_at is null
+                                  or excluded.provider_status_event_at>whatsapp_templates.provider_status_event_at)
+                            then excluded.provider_status_event_at
+                        else whatsapp_templates.provider_status_event_at end,
+                    provider_status_event_key=case
+                        when excluded.provider_status_event_at is not null
+                             and (whatsapp_templates.provider_status_event_at is null
+                                  or excluded.provider_status_event_at>whatsapp_templates.provider_status_event_at)
+                            then null
+                        else whatsapp_templates.provider_status_event_key end,
                     variable_mapping_json=case when whatsapp_templates.components_json is distinct from excluded.components_json
                         then '{}'::jsonb else whatsapp_templates.variable_mapping_json end,
                     components_json=excluded.components_json,updated_at=now()
-                """,tenantId,item.name(),item.language(),category,item.variableCount(),status,item.id(),Timestamp.from(checkedAt),reason,item.componentsJson());synced++;
+                """,tenantId,item.name(),item.language(),category,item.variableCount(),status,item.id(),Timestamp.from(checkedAt),reason,item.lastUpdatedAt()==null?null:Timestamp.from(item.lastUpdatedAt()),item.componentsJson());synced++;
         }
         String missingReason="Template was not present in the latest complete provider sync or returned invalid metadata; sending is paused.";
         for(Map<String,Object> existing:previouslyApproved) {
