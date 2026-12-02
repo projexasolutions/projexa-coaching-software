@@ -1541,3 +1541,10 @@ The worker performs policy preparation twice, including after rate reservation, 
 - Corrected by keeping one public constructor with the configurable lock-timeout parameter; tests instantiate that same constructor directly. No production behavior or test assertions were weakened.
 - **Correction commit:** `de258f2d99892068438648d6f515907d5065c7cf`.
 - **Verification:** CI #920 was queued for the corrected commit at the time of this update. M7b-5 remains unverified until the API/PostgreSQL and frontend jobs complete successfully.
+
+
+### Finance payment-confirmation scope boundary
+
+- Source audit confirms `finance.payment.confirmed` publishes invoice ID, student ID, payment amount, paid amount, remaining balance and invoice status.
+- The current WhatsApp queue helper attaches V52 invoice linkage only for payloads containing DUE/OVERDUE `reminderKind`; payment-confirmation events do not enter the M7b invoice-locked final-send path.
+- Payment-confirmation WhatsApp messages therefore remain **source-event-ready only**. Live invoice/payment/receipt revalidation and a dedicated message linkage contract are not implemented or verified. Do not describe payment confirmations as covered by M7b-5.
