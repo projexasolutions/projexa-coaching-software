@@ -2764,3 +2764,14 @@ M7b-15: add/enable an authenticated browser test harness for the WhatsApp settin
 ### Next milestone — M7b-16
 
 Build an isolated CI PostgreSQL browser fixture that creates real test tenants and owner/admin/denied users, logs in through the actual API, and verifies server-side authorization plus cross-tenant settings/template/message isolation. Then resume Meta category/quality/account webhook lifecycle review.
+
+
+## M7b-16 — adjacent Institute Setup hardening
+
+No WhatsApp dispatch/provider behavior changed in this milestone. The Institute Setup Center route, read-only role behavior, tenant request fencing and transactional onboarding writes were hardened because setup permissions and tenant lifecycle are prerequisites for safe institute administration.
+
+- Push CI #1440 (run 46881179084) passed static, API/PostgreSQL and frontend jobs.
+- API suite: 443 tests, zero failures/errors/skips. Frontend unit: 38 passed. Chromium browser suite: 16 passed. TypeScript/Vite build passed.
+- PR CI #1441 (run 46881194866) had static/API passed and frontend job running at documentation time.
+- WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue remains fail-closed. No live Meta registration or delivery is claimed.
+- Next WhatsApp-specific work remains the exact-contract review for Meta category, quality and account webhook events, after M7b-17 finishes platform setup and backend-backed browser authorization.
