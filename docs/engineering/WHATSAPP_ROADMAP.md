@@ -2976,3 +2976,41 @@ Official Meta references:
 - https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_alerts
 
 No V60/V61 migration or live Meta callback has been applied. Production delivery remains blocked and the worker remains default-disabled.
+
+
+## M7b-20 — template quality/category webhooks — IMPLEMENTED; VERIFICATION PENDING
+
+Code is committed on the dedicated audit branch, but this milestone is not marked verified until full CI runs against the current head.
+
+### Implemented
+
+- V60 adds `provider_quality_score`, quality event timestamp/key, pending category/scheduled timestamp, category event timestamp/key, provider category-sync timestamp and a normalized tenant-scoped event ledger.
+- Shared and tenant webhook paths now process `message_template_quality_update` and `template_category_update`.
+- Quality scores accepted: GREEN, YELLOW, RED, UNKNOWN. Quality remains separate from approval and phone-number throughput.
+- Impending category event stores `correct_category` as pending while `new_category` remains the active category. Completed event applies `previous_category` → `new_category` after monotonic and state checks.
+- Event dedupe/conflict protection uses tenant + provider template + timestamp + event type. Conflicting reuse returns 409.
+- Shared WABA routing fans out only after raw-body HMAC validation selects the verified Meta App Secret.
+- Graph API sync uses provider `last_updated_time` to avoid stale category overwrite and does not apply a scheduled change while a newer snapshot still reports the old active category.
+- Template manager shows quality and pending category as separate metadata.
+
+### Commits
+
+`15800b6f`, `0c3d6143`, `d804535b`, `e7f3d905`, `8caca9ba`.
+
+### Tests authored
+
+`WhatsAppTemplateSignalWebhookPostgresTest` — six PostgreSQL cases for quality, duplicate/stale callbacks, unknown score rejection, pending/completed category lifecycle, shared-WABA tenant routing and Graph API snapshot ordering.
+
+`PhaseOnePostgresMigrationTest` now asserts Flyway version 60 and the new schema objects.
+
+### Verification limitation
+
+Only source-level delimiter checks, schema presence checks and SQL placeholder-count checks were completed in this run. Maven/PostgreSQL tests, frontend tests/build and Playwright have not been run for this head. GitHub Actions currently has no run associated with `8caca9ba`; earlier successful runs are from the prior commit and are not evidence for V60. Keep this milestone IN PROGRESS until a full push and PR workflow passes.
+
+### Safety
+
+No production migration, Meta credential change, live callback, provider send, worker activation or production data mutation. WhatsApp dispatch remains default-disabled and finance reminders remain fail-closed.
+
+### Next milestone
+
+First verify V60 in full CI. Then M7b-21: phone-number throughput signals using `max_daily_conversations_per_business` (not deprecated `current_limit`) and WABA account lifecycle restrictions/alerts, with normalized metadata and explicit final-dispatch policy.
