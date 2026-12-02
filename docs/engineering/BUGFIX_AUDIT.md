@@ -1658,3 +1658,10 @@ Remaining limitations:
 CI:
 - #988/#989 (backend delete fix), #990 (PR check), #991/#992 (frontend failure-state fix) were running/queued at the last check. Static checks had passed on the observed runs; no full pass is claimed yet.
 
+### Timetable frontend type-check correction
+
+- CI #992/#993 and the later documentation/PR runs #994–#997 failed only at TypeScript production build. The JavaScript load-state helper returned the new batches/subjects/teachers/classrooms arrays, but timetableLoadState.d.ts still described only entries/pageError. All 26 frontend unit tests passed; API/PostgreSQL and static jobs passed.
+- Updated the declaration to include the four resource arrays using TimetableResource. No runtime behavior or test assertion was weakened.
+- Correction commit: c097e197bbc3bb13bed561b989f73b788410a34c.
+- Fresh CI #999 was queued for the declaration correction; full verification is pending.
+
