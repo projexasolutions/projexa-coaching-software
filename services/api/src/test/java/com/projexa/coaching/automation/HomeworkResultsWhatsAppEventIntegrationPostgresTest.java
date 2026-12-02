@@ -165,7 +165,7 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
             var captured=org.mockito.ArgumentCaptor.forClass(WhatsAppMessageQueueService.EnqueueRequest.class);
             verify(queue,times(2)).enqueue(eq(f.tenant()),captured.capture());
             Map<String,WhatsAppMessageQueueService.EnqueueRequest> byTemplate=new HashMap<>();
-            for(var request:captured.getAllValues())byTemplate.put(request.templateName(),request.getValue());
+            for(var request:captured.getAllValues())byTemplate.put(request.templateName(),request);
             var homeworkRequest=byTemplate.get("homework_assigned");
             var resultsRequest=byTemplate.get("results_published");
             assertNotNull(homeworkRequest);
