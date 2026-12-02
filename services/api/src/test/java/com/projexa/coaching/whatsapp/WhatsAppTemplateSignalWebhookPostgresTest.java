@@ -289,6 +289,16 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
                 "select provider_quality_score from whatsapp_templates where id=?", String.class, templateB));
             assertNull(f.db().queryForObject(
                 "select provider_quality_score from whatsapp_templates where id=?", String.class, templateC));
+
+            var categoryResult = processShared(f,
+                pendingCategoryPayload("UTILITY", "MARKETING", timestamp + 1, timestamp + 86_401));
+            assertEquals(2, categoryResult.applied());
+            assertEquals("MARKETING", f.db().queryForObject(
+                "select pending_category from whatsapp_templates where id=?", String.class, templateA));
+            assertEquals("MARKETING", f.db().queryForObject(
+                "select pending_category from whatsapp_templates where id=?", String.class, templateB));
+            assertNull(f.db().queryForObject(
+                "select pending_category from whatsapp_templates where id=?", String.class, templateC));
         } finally {
             cleanup(f, tenantA, tenantB, tenantC);
         }
