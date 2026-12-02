@@ -1002,3 +1002,24 @@ Tests cover stale student phone, inactive student, changed guardian, changed gua
 **Limitations:** no production migration or live Meta send was performed. Non-finance payload-path contacts remain explicitly unowned and rely on consent/policy checks. Worker remains default-disabled.
 
 **Next:** add guardian-link concurrency and WhatsApp owner-FK regression tests, then audit and implement transactional homework/exam-results source events.
+
+## M7b-6d — Guardian-link concurrency and owner-FK regressions (2026-12-02)
+
+**Status: committed; CI pending.**
+
+- Added a PostgreSQL concurrency test proving a primary-guardian replacement waits while the bounded provider request holds the current `student_parents` relationship row lock.
+- Added PostgreSQL tests proving V53 WhatsApp message owner composite FKs reject a student or parent reference belonging to another tenant.
+- Commit: `79d7d3b8c6b29110b1d95f9df25beaa11a50ae6e`.
+- CI #1156 push: static passed; API Maven/PostgreSQL and web jobs were in progress at the last check.
+- Current lock order for guardian sends is student `FOR SHARE`, current primary `student_parents` row `FOR SHARE`, then parent `FOR SHARE`. Any future guardian-link mutation service must be reviewed against this order and must not introduce reverse-order locking.
+- The current repository source tree has no dedicated parent/student-parent management controller/service; the concurrency test changes the relationship directly in PostgreSQL. A future relationship API requires its own permission and tenant-scope audit.
+
+## Homework and exam/results event source readiness (2026-12-02)
+
+**Status: BLOCKED — source events do not yet exist.**
+
+- Homework assignment create/update/grade and Portal homework submission currently do not publish a transactional domain event.
+- Exam result generation/publication currently does not publish a transactional domain event. The publication transaction already locks the exam, updates PUBLISHED result rows and marks the exam COMPLETED, so per-student result events can be inserted in the same transaction after those updates.
+- Reuse `DomainEventPublisher` and the existing outbox/Rabbit/AutomationExecutionService path. Do not create a second automation engine or emit events after commit.
+- Next: implement Homework assignment source events with bounded student fan-out and transactional rollback tests; then implement per-student `results.published` events in the Results publication transaction. Due-soon homework reminders require a separately designed durable scheduler.
+- No homework/exam WhatsApp automation is active or wired. The worker remains default-disabled and finance reminder guard remains fail-closed.
