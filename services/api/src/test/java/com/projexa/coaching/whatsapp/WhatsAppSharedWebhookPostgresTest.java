@@ -236,8 +236,9 @@ class WhatsAppSharedWebhookPostgresTest {
                 "987654322", "123456780", "wamid.shared.b", Instant.now().minusSeconds(5).getEpochSecond());
 
             TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(f.source()));
+            String signed = signature(body, APP_SECRET);
             ResponseStatusException error = assertThrows(ResponseStatusException.class,
-                () -> tx.execute(status -> f.shared().process(signature(body, APP_SECRET), body)));
+                () -> tx.execute(status -> f.shared().process(signed, body)));
 
             assertEquals(HttpStatus.UNAUTHORIZED, error.getStatusCode());
             assertEquals(0, f.db().queryForObject(
