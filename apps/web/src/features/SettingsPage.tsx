@@ -18,6 +18,7 @@ function SettingsPageContent(){
  const session=useAuth(x=>x.session);
  const tenantId=session?.tenantId??null;
  const wAccess=Boolean(session?.permissions?.includes('whatsapp.settings.manage'));
+ const settingsAccess=Boolean(session?.permissions?.includes('settings.manage'));
  const tenantFence=useRef(createTenantRequestFence());
  const settingsRequest=useRef(0);
  const whatsappRequest=useRef(0);
@@ -77,16 +78,15 @@ function SettingsPageContent(){
   setS({});setE('');setOk(false);setSettingsReady(false);setSettingsLoading(Boolean(tenantId));setSettingsSaving(false);
   setW(defaultWhatsAppSettings);setWError('');setWOk('');setWDirty(false);
   setWBusy(false);setWTestBusy(false);setWLoading(Boolean(tenantId&&wAccess));
-  if(tenantId){
-   void loadSettings(token);
-   if(wAccess)void loadWhatsApp(token);
-   else setWLoading(false);
-  }else {setWLoading(false);setSettingsLoading(false);}
+  if(tenantId&&settingsAccess)void loadSettings(token);
+  else setSettingsLoading(false);
+  if(tenantId&&wAccess)void loadWhatsApp(token);
+  else setWLoading(false);
   return ()=>{
    tenantFence.current.invalidate();
    settingsRequest.current+=1;whatsappRequest.current+=1;
   };
- },[tenantId,wAccess]);
+ },[tenantId,settingsAccess,wAccess]);
 
  const set=(k:string,v:any)=>setS((x:any)=>({...x,[k]:v}));
  async function save(){
@@ -151,10 +151,10 @@ function SettingsPageContent(){
  }
 
  return <Stack spacing={2.5}>
-  {e&&<Alert severity="error">{e}{!settingsReady&&<Button size="small" onClick={()=>void loadSettings()}>Retry</Button>}</Alert>}{ok&&<Alert severity="success">Settings saved.</Alert>}
+  {settingsAccess&&e&&<Alert severity="error">{e}{!settingsReady&&<Button size="small" onClick={()=>void loadSettings()}>Retry</Button>}</Alert>}{ok&&<Alert severity="success">Settings saved.</Alert>}
   {!tenantId&&<Alert severity="info">Select an institute to manage settings.</Alert>}
-  {tenantId&&settingsLoading&&<CircularProgress size={24}/>}
-  {tenantId&&!settingsLoading&&settingsReady&&<Card variant="outlined"><CardContent><Typography sx={{fontWeight:900,fontSize:20,mb:2}}>Institute Settings</Typography><Stack spacing={2}>
+  {settingsAccess&&tenantId&&settingsLoading&&<CircularProgress size={24}/>}
+  {settingsAccess&&tenantId&&!settingsLoading&&settingsReady&&<Card variant="outlined"><CardContent><Typography sx={{fontWeight:900,fontSize:20,mb:2}}>Institute Settings</Typography><Stack spacing={2}>
    <TextField label="Institute display name" value={s.instituteName||''} onChange={e=>set('instituteName',e.target.value)} fullWidth/>
    <TextField label="Support email" value={s.supportEmail||''} onChange={e=>set('supportEmail',e.target.value)} fullWidth/>
    <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Fee-based attendance restriction</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Block student self check-in when configured fees are overdue.</Typography></div><Switch checked={feeAttendanceRestrictionEnabled(s)} onChange={e=>setS((x:any)=>withFeeAttendanceRestrictionEnabled(x,e.target.checked))}/></Stack>

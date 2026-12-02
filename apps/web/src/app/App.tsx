@@ -82,6 +82,7 @@ function Shell({children}:{children:ReactNode}){
  const visibleNavGroups=navGroups.map(group=>({...group,items:group.items.filter((item:any)=>{
    const path=String(item[0]);
    if(path.startsWith('/admin/')) return session?.roles?.includes('PLATFORM_ADMIN');
+   if(path==='/owner/settings') return session?.permissions?.some((permission:string)=>['settings.manage','whatsapp.settings.manage','whatsapp.templates.manage','whatsapp.messages.manage'].includes(permission));
    if(path==='/owner/roles') return session?.permissions?.includes('roles.manage');
    if(path==='/owner/users') return session?.permissions?.includes('users.manage')||session?.permissions?.includes('settings.manage');
    if(path==='/owner/homework') return session?.permissions?.some(permission=>['homework.manage','dashboard.read'].includes(permission));
@@ -140,7 +141,7 @@ function Shell({children}:{children:ReactNode}){
       <Typography noWrap sx={{fontSize:10.5,color:'#94a3b8'}}>Academic workspace</Typography>
      </Box>
      <Button size="small" variant="outlined" sx={{display:{xs:'none',sm:'inline-flex'},borderColor:'#e2e8f0',color:'#475569',borderRadius:2,textTransform:'none',fontWeight:700}}>Help</Button>
-     <IconButton onClick={e=>setAnchor(e.currentTarget)} sx={{p:.35}}>
+     <IconButton aria-label="Open account menu" onClick={e=>setAnchor(e.currentTarget)} sx={{p:.35}}>
       <Avatar sx={{width:34,height:34,bgcolor:'#0f766e',fontSize:12,fontWeight:800}}>OP</Avatar>
      </IconButton>
      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={()=>setAnchor(null)} PaperProps={{sx:{mt:1,borderRadius:2.5,minWidth:150}}}>
@@ -216,7 +217,7 @@ export default function App(){return <BrowserRouter><Routes>
  <Route path="/owner/admissions" element={<Guard><PermissionGuard permission="admissions.manage"><Shell><Page title="Admissions CRM" subtitle="Manage enquiries, counselling, demos, follow-ups and conversions."><AdmissionsPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/reports" element={<Guard><Shell><Page title="Reports" subtitle="Institute performance, collections and attendance reporting."><ReportsPage/></Page></Shell></Guard>}/>
  <Route path="/owner/support" element={<Guard><Shell><Page title="Support" subtitle="Track institute support requests and operational issues."><SupportPage/></Page></Shell></Guard>}/>
- <Route path="/owner/settings" element={<Guard><Shell><Page title="Settings" subtitle="Configure institute-level operational policies."><SettingsPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/settings" element={<Guard><PermissionGuard anyOf={["settings.manage","whatsapp.settings.manage","whatsapp.templates.manage","whatsapp.messages.manage"]}><Shell><Page title="Settings" subtitle="Configure institute-level operational policies."><SettingsPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/setup" element={<Guard><Shell><Page title="Institute Setup Center" subtitle="Configure the institute structure, onboarding progress and go-live readiness."><InstituteSetupPage/></Page></Shell></Guard>}/>
  <Route path="/admin/institutes" element={<PlatformGuard><Shell><Page title="Platform Institutes" subtitle="Manage Projexa customer institutes and onboarding readiness."><PlatformInstitutesPage/></Page></Shell></PlatformGuard>}/>
  <Route path="/admin/institutes/:id" element={<PlatformGuard><Shell><Page title="Institute Setup" subtitle="Configure a customer institute before go-live."><PlatformInstituteSetupPage/></Page></Shell></PlatformGuard>}/>
