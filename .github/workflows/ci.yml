@@ -90,6 +90,9 @@ jobs:
           --health-retries 10
       rabbitmq:
         image: rabbitmq:4-management
+        env:
+          RABBITMQ_DEFAULT_USER: projexa_e2e
+          RABBITMQ_DEFAULT_PASS: e2e-rabbit-only
         ports:
           - 5672:5672
         options: >-
@@ -126,8 +129,8 @@ jobs:
           REDIS_PORT: '6379'
           RABBITMQ_HOST: 127.0.0.1
           RABBITMQ_PORT: '5672'
-          RABBITMQ_USERNAME: guest
-          RABBITMQ_PASSWORD: guest
+          RABBITMQ_USERNAME: projexa_e2e
+          RABBITMQ_PASSWORD: e2e-rabbit-only
           FRONTEND_URL: http://127.0.0.1:4173
           WHATSAPP_DISPATCH_ENABLED: 'false'
           HOMEWORK_REMINDERS_ENABLED: 'false'

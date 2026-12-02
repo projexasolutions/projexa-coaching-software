@@ -2886,3 +2886,8 @@ Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/
 - Do not mark M7b-19 verified until the new backend-browser job passes on push and PR workflows.
 
 No production Meta delivery is claimed. Next: verify CI, then continue account/category/quality webhook contract review and authenticated browser checks for consent/settings mutations.
+
+
+### M7b-19 CI service hardening
+
+The backend-browser job provisions a dedicated non-guest RabbitMQ user for the API connection. This avoids the default guest user's loopback-only access restriction through service-container port mapping. Credentials are test-only and confined to the disposable CI service.

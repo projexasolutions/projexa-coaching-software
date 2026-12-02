@@ -2853,3 +2853,8 @@ Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/
 2. If CI exposes a schema/permission or app-startup dependency mismatch, correct the fixture/job without bypassing filters or weakening authorization.
 3. Add tenant-B denial checks for remaining consent and setup write endpoints where the existing API contract supports them.
 4. Continue the exact-contract audit for Meta account/category/quality webhook payloads only after backend-authenticated tenant isolation is verified.
+
+
+### M7b-19 CI hardening — RabbitMQ test credentials
+
+The disposable backend-browser service now provisions a dedicated non-guest RabbitMQ account and configures the API with that account. This avoids RabbitMQ's loopback-only restriction on the built-in guest user when the API connects through the GitHub Actions service port mapping. The username/password are fixed test-only service credentials scoped to the disposable job container; no production or repository secret is used.
