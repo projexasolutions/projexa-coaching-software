@@ -651,7 +651,7 @@ public class WhatsAppWebhookService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number throughput tier is invalid.");
         }
 
-        String fingerprint = WhatsAppPhoneNumberIdentity.fingerprint(tenantId, normalizedPhone);
+        String fingerprint = cipher.fingerprint(tenantId, "+" + normalizedPhone);
         String canonical = tenantId + "\n" + fingerprint + "\n" + eventType + "\n" + timestamp.getEpochSecond();
         try {
             return new PhoneSignalEvent(fingerprint, eventType, limitTier, timestamp,
