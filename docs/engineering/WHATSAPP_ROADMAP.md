@@ -2650,3 +2650,23 @@ This callback path is per tenant because the current settings model stores app s
 ### Next milestone — M7b-11
 
 Implement inbound STOP/UNSUBSCRIBE consent revocation first, with no raw message-body persistence, tenant-scoped sender fingerprint matching, webhook deduplication and PostgreSQL race tests against dispatch. Template status-update webhook handling follows as a separate milestone.
+
+
+## M7b-11 — inbound opt-out and consent revocation
+
+**Status: Verified in PR CI #1303 (run ID 46858399787).**
+
+- Added inbound text STOP, STOP ALL, UNSUBSCRIBE, CANCEL, END and QUIT handling to the existing signed tenant webhook. No separate webhook pipeline or automation engine was introduced.
+- V57 persists only deduplicated opt-out evidence: tenant, provider message ID, tenant-keyed sender fingerprint, normalized keyword, provider timestamp, canonical payload digest and hashed consent source reference. Raw sender E.164 and message body are not persisted.
+- Inbound event insertion and consent revocation are one transaction. The same tenant/recipient advisory lock is used by final dispatch and inbound opt-out, giving deterministic opt-out-first suppression and dispatch-first serialization.
+- Added conflict detection when an existing provider message ID is reused with a different sender, keyword, event key or timestamp digest; conflicting reuse returns 409.
+- Added a 500-total-inbound-message cap across the webhook payload. Over-limit callbacks return 413 and roll back earlier events/consent writes in that callback.
+- Tests: `WhatsAppWebhookPostgresTest` 12/12 and `FinanceInvoiceReminderFinalSendPostgresTest` 37/37; full API suite 418 tests, 0 failures/errors/skips. The tests cover duplicate inbound delivery, conflicting provider IDs, unknown senders, no message-body persistence, excessive batch rollback, opt-out-first send suppression and inbound STOP waiting behind an in-flight provider request.
+- PR CI #1303 (run ID 46858399787) passed static, API Maven/PostgreSQL and web unit/build jobs.
+- No live Meta registration or delivery, production migration, credential change or worker enablement is claimed.
+
+**Remaining limitations:** non-text inbound messages and conversations are not processed; template-status webhooks are pending; tenant-specific callback configuration is required; no automatic webhook-event retention/purge job exists. V57 remains fresh-CI-only and has not been applied to production. Worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
+
+### Next: M7b-12 — provider template-status webhook
+
+Implement tenant/WABA-safe template status callbacks, dedupe and monotonic timestamp transitions. Ensure stale callbacks cannot reactivate templates that were later paused/rejected. Add PostgreSQL concurrency tests using the final-send template lock order. Keep production dispatch disabled pending rollout and compliance review.
