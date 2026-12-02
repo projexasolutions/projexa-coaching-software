@@ -119,7 +119,7 @@ class WhatsAppMessageClaimPostgresTest {
         } finally { db.update("delete from tenants where id=?",tenant); }
     }
 
-    @Test void financeLockDeferralReleasesClaimWithoutConsumingAttemptBudget() throws Exception {
+    @Test void finalSendLockDeferralReleasesClaimWithoutConsumingAttemptBudget() throws Exception {
         JdbcTemplate db=database();UUID tenant=tenant(db);
         try {
             UUID id=message(db,tenant);
@@ -129,7 +129,7 @@ class WhatsAppMessageClaimPostgresTest {
             assertTrue(claims.deferFinanceLockContention(id,tenant,claimed.claimToken(),retry));
             assertEquals("RETRY_WAIT",db.queryForObject("select status from whatsapp_messages where id=?",String.class,id));
             assertEquals(0,db.queryForObject("select attempt_count from whatsapp_messages where id=?",Integer.class,id));
-            assertEquals("FINANCE_INVOICE_LOCK_TIMEOUT",db.queryForObject("select last_error from whatsapp_messages where id=?",String.class,id));
+            assertEquals("FINAL_SEND_LOCK_TIMEOUT",db.queryForObject("select last_error from whatsapp_messages where id=?",String.class,id));
             assertNull(db.queryForObject("select claim_token from whatsapp_messages where id=?",UUID.class,id));
             assertFalse(claims.isClaimCurrent(id,tenant,claimed.claimToken()));
         } finally { db.update("delete from tenants where id=?",tenant); }
