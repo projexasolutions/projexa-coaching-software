@@ -1036,3 +1036,18 @@ Tests cover stale student phone, inactive student, changed guardian, changed gua
 - The relationship test uses `pg_stat_activity` and `pg_blocking_pids` to prove the guardian-link UPDATE is blocked by the final-send row lock.
 - PR CI #1164 remains in progress; final PR verification is pending.
 - Documentation CI #1165–#1169 passed. The M7b-6d code change is push-verified; keep PR verification status separate.
+
+
+## M7b-7a — Homework assignment source event
+
+**Status: Implemented; CI pending.**
+
+- `homework.assignment.assigned` is emitted per distinct ACTIVE enrolled student from the same transaction that creates the assignment.
+- Payload includes assignmentId, studentId, batchId and optional teacherId/dueAt; contact data is resolved later by the existing tenant-scoped WhatsApp recipient resolver.
+- Uses the existing transactional outbox and AutomationExecutionService. No duplicate engine or new migration.
+- PostgreSQL coverage verifies active-student fan-out, inactive-student exclusion and rollback of the assignment plus already-inserted outbox rows if fan-out publication fails.
+- Due-soon reminder scheduling is a separate, not-started milestone. Assignment update, grade and Portal submission events are not yet wired.
+- Finance reminder guard remains fail-closed; WhatsApp worker remains default-disabled; no live Meta delivery is claimed.
+
+### Next milestone — results.published source event
+Publish one minimal event per student in the same transaction that changes DRAFT results to PUBLISHED and marks the exam COMPLETED. Add rollback, duplicate-publication and tenant-isolation PostgreSQL tests before wiring result WhatsApp automations.

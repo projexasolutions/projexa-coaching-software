@@ -1,5 +1,7 @@
 package com.projexa.coaching.homework.controller;
 
+import com.projexa.coaching.common.events.DomainEvent;
+import com.projexa.coaching.common.events.DomainEventPublisher;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.mockito.ArgumentCaptor;
 
 import java.lang.reflect.Method;
+import java.time.LocalDateTime;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,9 +27,10 @@ class HomeworkControllerTest {
   private static final UUID OTHER_BATCH=UUID.fromString("50000000-0000-0000-0000-000000000002");
   private static final UUID STUDENT=UUID.fromString("60000000-0000-0000-0000-000000000001");
   private JdbcTemplate db;
+  private DomainEventPublisher events;
   private HomeworkController controller;
 
-  @BeforeEach void setUp(){TenantContextHolder.set(TENANT);db=mock(JdbcTemplate.class);controller=new HomeworkController(db);}
+  @BeforeEach void setUp(){TenantContextHolder.set(TENANT);db=mock(JdbcTemplate.class);events=mock(DomainEventPublisher.class);controller=new HomeworkController(db,events);}
   @AfterEach void tearDown(){TenantContextHolder.clear();}
 
   @Test void gradeUsesEightInsertParametersAndTenantGuardedUpsert(){
@@ -100,6 +104,36 @@ class HomeworkControllerTest {
     }
   }
 
+
+
+  @Test void createPublishesOneAssignmentEventPerActiveEnrolledStudent(){
+    UUID secondStudent=UUID.fromString("60000000-0000-0000-0000-000000000002");
+    LocalDateTime dueAt=LocalDateTime.now().plusDays(2);
+    when(db.queryForList(contains("from batches"),eq(UUID.class),any(Object[].class))).thenReturn(List.of(BATCH));
+    when(db.queryForList(contains("from enrollments e"),eq(UUID.class),any(Object[].class))).thenReturn(List.of(STUDENT,secondStudent));
+    when(db.update(contains("insert into assignments"),any(Object[].class))).thenReturn(1);
+    when(db.queryForMap(contains("select id,batch_id"),any(Object[].class))).thenReturn(assignmentRow(BATCH));
+
+    controller.create(new HomeworkController.HomeworkRequest(BATCH,null,"Assigned homework",null,dueAt));
+
+    ArgumentCaptor<Object[]> insertArgs=ArgumentCaptor.forClass(Object[].class);
+    verify(db).update(contains("insert into assignments"),insertArgs.capture());
+    UUID assignmentId=(UUID)insertArgs.getValue()[0];
+    ArgumentCaptor<DomainEvent> published=ArgumentCaptor.forClass(DomainEvent.class);
+    verify(events,times(2)).publish(published.capture());
+    assertEquals(Set.of(STUDENT,secondStudent),published.getAllValues().stream()
+      .map(event->(UUID)((Map<?,?>)event.payload()).get("studentId")).collect(java.util.stream.Collectors.toSet()));
+    for(DomainEvent event:published.getAllValues()){
+      assertEquals(TENANT,event.tenantId());
+      assertEquals("HOMEWORK_ASSIGNMENT",event.aggregateType());
+      assertEquals("homework.assignment.assigned",event.eventType());
+      assertEquals(assignmentId,event.aggregateId());
+      Map<?,?> payload=(Map<?,?>)event.payload();
+      assertEquals(assignmentId,payload.get("assignmentId"));
+      assertEquals(BATCH,payload.get("batchId"));
+      assertEquals(dueAt.toString(),payload.get("dueAt"));
+    }
+  }
 
   @Test void createLocksActiveBatchAndTeacherBeforeCheckingAssignmentAndWriting(){
     when(db.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenAnswer(invocation->{

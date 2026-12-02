@@ -2077,3 +2077,23 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - The hardened test now confirms the tagged guardian relationship UPDATE is actually waiting on a PostgreSQL lock via `pg_stat_activity` and `pg_blocking_pids`, rather than inferring a wait from elapsed time.
 - PR CI #1164 is still in progress at this audit checkpoint; the API job has not yet completed. Do not claim the final PR workflow has passed until it finishes.
 - Documentation verification workflows #1165–#1169 passed. The audit branch remains ahead of the unchanged base by 644 commits and the draft PR remains open/unmerged.
+
+
+## Homework transactional assignment events — M7b-7a (2026-12-02)
+
+**Status: Implemented; CI verification pending.**
+
+- `HomeworkController.create` now publishes one `homework.assignment.assigned` domain event for each distinct ACTIVE student with an ACTIVE enrollment in the assigned batch.
+- Event payload is minimal: assignmentId, studentId, batchId, and optional teacherId/dueAt. It contains no phone number or other contact data.
+- Events are published through the existing `DomainEventPublisher` after the assignment insert, inside the same `@Transactional` source operation. The existing outbox → RabbitMQ → `AutomationExecutionService` path is reused; no new queue, engine or migration is introduced.
+- Existing `SEND_WHATSAPP_TEMPLATE` recipient mapping can resolve `STUDENT_PHONE` or `PRIMARY_GUARDIAN_PHONE` from the event's studentId. Final-send consent and current-owner/contact checks remain mandatory.
+- Added unit coverage for per-active-student event payloads and a PostgreSQL integration test for event persistence and rollback when a later fan-out publication fails. The PostgreSQL test also verifies inactive students are excluded.
+- No assignment update, grade, or Portal submission events are emitted in this milestone.
+- **Not included:** due-soon reminders require a durable scheduler and are not implied by assignment-created events.
+- No WhatsApp rule is activated, no worker enablement changed, no production migration or live Meta send occurred.
+
+### Next
+1. Verify push and PR CI for the homework source-event implementation.
+2. Add a dedicated results-published event per student inside the existing result publication transaction.
+3. Add PostgreSQL rollback/idempotency tests for results publication.
+4. Only then wire the verified source events to mock-provider WhatsApp automation tests.

@@ -1,6 +1,9 @@
 package com.projexa.coaching.homework.controller;
 
+import com.projexa.coaching.common.events.DomainEvent;
+import com.projexa.coaching.common.events.DomainEventPublisher;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,7 +17,12 @@ import java.util.*;
 @RequestMapping("/api/v1/homework")
 public class HomeworkController {
   private final JdbcTemplate db;
-  public HomeworkController(JdbcTemplate db){this.db=db;}
+  private final DomainEventPublisher events;
+
+  @Autowired
+  public HomeworkController(JdbcTemplate db, DomainEventPublisher events){this.db=db;this.events=events;}
+
+  public HomeworkController(JdbcTemplate db){this(db,null);}
 
   @GetMapping
   @PreAuthorize("hasAuthority('homework.manage') or hasAuthority('dashboard.read')")
@@ -49,6 +57,7 @@ public class HomeworkController {
     UUID id=UUID.randomUUID();
     db.update("insert into assignments(id,tenant_id,batch_id,teacher_id,title,description,due_at) values(?,?,?,?,?,?,?)",
       id,t,r.batchId(),r.teacherId(),r.title().trim(),trim(r.description()),r.dueAt());
+    publishAssignmentAssignedEvents(t,id,r.batchId(),r.teacherId(),r.dueAt());
     return get(t,id);
   }
 
@@ -125,6 +134,26 @@ public class HomeworkController {
       "batches",db.queryForList("select id,name,code from batches where tenant_id=? and status='ACTIVE' order by name",t),
       "teachers",db.queryForList("select id,first_name,last_name from teachers where tenant_id=? and status='ACTIVE' order by first_name,last_name",t)
     );
+  }
+
+  private void publishAssignmentAssignedEvents(UUID tenant,UUID assignmentId,UUID batchId,UUID teacherId,LocalDateTime dueAt){
+    if(events==null)return;
+    List<UUID> students=db.queryForList("""
+      select distinct e.student_id
+      from enrollments e
+      join students st on st.id=e.student_id and st.tenant_id=e.tenant_id
+      where e.tenant_id=? and e.batch_id=? and e.status='ACTIVE' and st.status='ACTIVE'
+      order by e.student_id
+      """,UUID.class,tenant,batchId);
+    for(UUID studentId:students){
+      Map<String,Object> payload=new LinkedHashMap<>();
+      payload.put("assignmentId",assignmentId);
+      payload.put("studentId",studentId);
+      payload.put("batchId",batchId);
+      if(teacherId!=null)payload.put("teacherId",teacherId);
+      if(dueAt!=null)payload.put("dueAt",dueAt.toString());
+      events.publish(new DomainEvent(null,tenant,"HOMEWORK_ASSIGNMENT","homework.assignment.assigned",assignmentId,payload));
+    }
   }
 
   private Map<String,Object> get(UUID t,UUID id){try{return db.queryForMap("select id,batch_id,teacher_id,title,description,due_at,created_at from assignments where id=? and tenant_id=?",id,t);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Homework not found");}}
