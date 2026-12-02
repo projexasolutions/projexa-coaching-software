@@ -141,9 +141,12 @@ public class WhatsAppTemplateService {
                 values(?,?,?,?,?,?,?,?,?,?,?,?::jsonb)
                 on conflict(tenant_id,template_name,template_language) do update set
                     category=case
-                        when whatsapp_templates.provider_category_event_at is not null
-                             and (excluded.provider_category_sync_at is null
-                                  or excluded.provider_category_sync_at<=whatsapp_templates.provider_category_event_at)
+                        when (whatsapp_templates.provider_category_event_at is not null
+                              and (excluded.provider_category_sync_at is null
+                                   or excluded.provider_category_sync_at<=whatsapp_templates.provider_category_event_at))
+                             or (whatsapp_templates.provider_category_sync_at is not null
+                              and (excluded.provider_category_sync_at is null
+                                   or excluded.provider_category_sync_at<=whatsapp_templates.provider_category_sync_at))
                             then whatsapp_templates.category
                         else excluded.category end,
                     provider_category_sync_at=case
@@ -156,11 +159,15 @@ public class WhatsAppTemplateService {
                         when excluded.provider_category_sync_at is not null
                              and (whatsapp_templates.provider_category_event_at is null
                                   or excluded.provider_category_sync_at>whatsapp_templates.provider_category_event_at)
+                             and (whatsapp_templates.provider_category_sync_at is null
+                                  or excluded.provider_category_sync_at>whatsapp_templates.provider_category_sync_at)
                             then null else whatsapp_templates.pending_category end,
                     pending_category_at=case
                         when excluded.provider_category_sync_at is not null
                              and (whatsapp_templates.provider_category_event_at is null
                                   or excluded.provider_category_sync_at>whatsapp_templates.provider_category_event_at)
+                             and (whatsapp_templates.provider_category_sync_at is null
+                                  or excluded.provider_category_sync_at>whatsapp_templates.provider_category_sync_at)
                             then null else whatsapp_templates.pending_category_at end,
                     expected_variable_count=excluded.expected_variable_count,
                     provider_status=case
