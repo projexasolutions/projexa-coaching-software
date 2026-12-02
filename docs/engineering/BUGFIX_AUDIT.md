@@ -2556,3 +2556,37 @@ M7b-14: finish the browser-level tenant-switch/role matrix for WhatsApp settings
 ### Next milestone
 
 M7b-15: complete a browser-level role/tenant matrix for settings, template manager and message history when a browser test harness is available; then implement Meta category/quality/account webhook lifecycle fields only after confirming their exact supported Graph API payload contracts.
+
+
+## M7b-15 — browser authorization matrix and Settings API read protection
+
+**Status: Verified in PR CI #1411 (run 46879197876); matching push CI #1410 (run 46879186818) was still running when this documentation commit was prepared.**
+
+### Findings and corrections
+
+- The institute Settings route and sidebar item were previously available to every authenticated user. The page also requested GET /settings regardless of whether the user had institute-settings permission.
+- SettingsController.get() had no method-level authorization even though PUT already required INSTITUTE_OWNER or settings.manage. Since SecurityConfig permits any authenticated principal to reach controller methods, a tenant user without settings-management permission could read the entire tenant settings JSON.
+- Added the same method-security expression to GET: INSTITUTE_OWNER or settings.manage. SettingsControllerTest now verifies the GET and PUT method annotations.
+- Added a SettingsGuard and matching sidebar visibility rule. The route is available to INSTITUTE_OWNER or users with one of the specific settings/WhatsApp permissions. General institute settings are fetched/rendered only for INSTITUTE_OWNER or settings.manage; WhatsApp settings, templates and message history are requested independently only for their corresponding permissions.
+- Preserved the backend owner-role fallback explicitly, so a legacy owner session without a redundant settings.manage authority still sees the settings form and matches the API's authorization expression.
+
+### Browser harness and coverage
+
+- Added pinned @playwright/test 1.65.1, apps/web/playwright.config.ts, an npm run test:e2e script and Chromium installation/browser execution to the web CI job.
+- The browser suite uses representative persisted sessions and deterministic mocked API responses. It exercises actual Chromium navigation, route guards, panel visibility, request scoping, error/retry, sign-out/sign-in and tenant A → tenant B transitions. It does **not** claim a live authenticated backend session or real provider calls.
+- 11 browser tests cover: anonymous redirect; owner access; owner-role fallback; institute-admin WhatsApp grants; template-only access; message-history-only access; WhatsApp-settings-only access; institute-settings-only access; no-permission redirect/navigation; settings-load failure/retry with no premature save; and sign-out/login across two tenants without prior-tenant settings/template/message data appearing.
+- Secret inputs remain blank after settings load; mocked settings responses expose only configured flags, not credential values.
+- Frontend unit suite: **38 tests passed**. Playwright Chromium suite: **11 tests passed**. TypeScript project build and Vite production build passed.
+- API Maven/PostgreSQL suite: **437 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS**.
+- PR CI #1411 (run 46879197876) passed static checks, API/PostgreSQL tests and frontend unit/E2E/build jobs.
+- Initial E2E iterations #1404–#1409 exposed test-harness assumptions rather than production regressions: React StrictMode replays effects in Vite development, and the template title appears in more than one rendered node. Assertions now compare unique requested resource paths, model both initial failed reads before explicit retry, and select the intended visible heading. No production assertions or security gates were weakened.
+
+### Remaining limitations
+
+- Browser API calls are mocked; there is not yet a browser test that starts the real Spring API, creates test tenants/users, logs in against the real auth endpoint and proves server-side 403/tenant isolation through the browser.
+- API read authorization is enforced by @PreAuthorize and its method annotation is covered by unit reflection tests, but a dedicated MockMvc method-security integration test remains a follow-up.
+- No production migration, live Meta app/WABA registration, credentials, approved production template or message delivery is claimed. WhatsApp worker remains default-disabled; finance DUE/OVERDUE queueing remains fail-closed.
+
+### Next milestone
+
+M7b-16: add a backend-backed authenticated browser fixture using isolated CI PostgreSQL tenant/user records; verify real owner/admin/denied-user API responses and cross-tenant data isolation. Then continue the exact-contract review for Meta category, quality and account webhook events. Keep production dispatch disabled.
