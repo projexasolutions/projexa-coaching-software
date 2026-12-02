@@ -82,7 +82,7 @@ public class WhatsAppSettingsService {
  private void addPhoneSignalSummary(Map<String,Object> out,UUID tenant,String verifiedPhone){
   String normalized=WhatsAppPhoneNumberIdentity.normalizeDisplayPhone(verifiedPhone);
   if(normalized==null)return;
-  String fingerprint=WhatsAppPhoneNumberIdentity.fingerprint(tenant,normalized);
+  String fingerprint=cipher.fingerprint(tenant,"+"+normalized);
   List<Map<String,Object>> signals=db.queryForList("""
    select event_type,limit_tier,provider_timestamp
    from whatsapp_phone_signal_webhook_events
