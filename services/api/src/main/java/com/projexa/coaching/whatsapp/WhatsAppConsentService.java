@@ -18,6 +18,7 @@ public class WhatsAppConsentService {
     public Map<String,Object> optIn(UUID tenantId,String rawRecipient,String rawSource,String rawReference) {
         String recipient=recipient(rawRecipient), source=source(rawSource,OPT_IN_SOURCES), reference=reference(rawReference,true);
         String hash=cipher.fingerprint(tenantId,recipient), encrypted=cipher.encrypt(tenantId,recipient);
+        lockRecipientConsent(tenantId,hash);
         db.update("""
             insert into whatsapp_consents(tenant_id,recipient_hash,recipient_ciphertext,consent_status,consented_at,consent_source,consent_reference,revoked_at)
             values(?,?,?,'CONSENTED',now(),?,?,null)
@@ -33,6 +34,7 @@ public class WhatsAppConsentService {
     public Map<String,Object> optOut(UUID tenantId,String rawRecipient,String rawSource,String rawReference) {
         String recipient=recipient(rawRecipient), source=source(rawSource,OPT_OUT_SOURCES), reference=reference(rawReference,false);
         String hash=cipher.fingerprint(tenantId,recipient), encrypted=cipher.encrypt(tenantId,recipient);
+        lockRecipientConsent(tenantId,hash);
         db.update("""
             insert into whatsapp_consents(tenant_id,recipient_hash,recipient_ciphertext,consent_status,revoked_at)
             values(?,?,?,'REVOKED',now())
@@ -41,6 +43,16 @@ public class WhatsAppConsentService {
             """,tenantId,hash,encrypted);
         db.update("insert into whatsapp_consent_events(tenant_id,recipient_hash,event_type,source,source_reference) values(?,?, 'OPT_OUT',?,?)",tenantId,hash,source,reference);
         return response("REVOKED",recipient,null,null,Instant.now().toString());
+    }
+
+    /**
+     * Shared transaction-level lock used by the final dispatch boundary. An opt-out that
+     * acquires this lock first is visible to the sender; an in-flight bounded send that
+     * acquires it first completes before the opt-out transaction can commit.
+     */
+    private void lockRecipientConsent(UUID tenantId,String recipientHash) {
+        db.queryForList("select pg_advisory_xact_lock(hashtext(?::text),hashtext(?::text))",
+            tenantId.toString(),recipientHash);
     }
 
     @Transactional(readOnly=true)
