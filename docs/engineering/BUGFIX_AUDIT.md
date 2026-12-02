@@ -1973,3 +1973,13 @@ Remaining:
 
 - Both corrected runs passed all three jobs: static checks, API Maven/PostgreSQL tests (including SettingsControllerTest), and frontend unit tests/production build (including settingsPreferences.test.js).
 - Institute Settings response-shape and nested preference mapping corrections are now verified in CI. The test-only source-formatting failure in #1125/#1126 is closed by the corrected runs.
+## WhatsApp settings connection-test lock scope — 2026-12-02
+
+**Status: implementation committed; CI verification pending.**
+
+- Finding: WhatsAppSettingsService.testConnection held a tenant_whatsapp_settings `FOR UPDATE` lock while MetaWhatsAppCloudApiClient performed a network request with a 5-second connect timeout and 10-second request timeout. This could block tenant configuration saves for the duration of the HTTP call.
+- Fix: testConnection now reads a configuration snapshot without a row lock, performs the provider check outside a database transaction, and applies the result with a conditional update matching tenant, phone-number ID, WABA ID, Graph version, all three credential ciphertexts, enabled flag, prior connection status and prior last_checked_at. A stale test result cannot overwrite newer settings or re-enable a changed configuration.
+- Tests: success path verifies no initial `FOR UPDATE` and checks the compare-and-set predicates; stale-result test verifies a changed configuration (zero-row conditional update) fails safely. The provider is mocked; no live Meta call.
+- Production commit `80f1ad454272e528e996564421c431b272c79b9f`; test commit `119a1f7d363142c59048816d350adfabb7efcd94`.
+- CI #1137/#1136 are pending at this checkpoint: static passed; API Maven/PostgreSQL and frontend unit/build were running.
+- No credential, secret, tenant data or migration was changed. The operation still only checks connection and sends no message.
