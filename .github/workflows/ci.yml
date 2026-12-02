@@ -149,8 +149,10 @@ jobs:
 
           trap 'kill "$API_PID" 2>/dev/null || true' EXIT
           ready=0
+          http_code=000
           for attempt in $(seq 1 120); do
-            if curl --fail --silent http://127.0.0.1:8080/actuator/health >/dev/null; then
+            http_code="$(curl --silent --output "$RUNNER_TEMP/projexa-health.json" --write-out '%{http_code}' http://127.0.0.1:8080/actuator/health || true)"
+            if [ "$http_code" = "200" ] || [ "$http_code" = "503" ]; then
               ready=1
               break
             fi
@@ -163,6 +165,9 @@ jobs:
           if [ "$ready" -ne 1 ]; then
             cat "$RUNNER_TEMP/projexa-api.log"
             exit 1
+          fi
+          if [ "$http_code" = "503" ]; then
+            echo "Actuator reports a non-UP dependency; continuing to mandatory real login and Redis rate-limit assertions."
           fi
 
           PGPASSWORD="$DATABASE_PASSWORD" psql \

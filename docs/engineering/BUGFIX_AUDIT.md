@@ -2903,3 +2903,8 @@ The rate limiter must run after Spring Security's CorsFilter so a 429 response t
 ### M7b-19 final filter-chain ordering refinement
 
 The final custom-filter order now uses only standard Spring Security anchors: CorsFilter runs first, AuthRateLimitFilter runs immediately after CORS (so browser-visible 429 responses retain CORS headers), and JwtAuthenticationFilter runs before UsernamePasswordAuthenticationFilter (after CORS and SecurityContextHolder initialization). Both filters are disabled for outer servlet-container registration and execute only once inside the security chain.
+
+
+### M7b-19 readiness probe isolation
+
+The backend-browser job now distinguishes HTTP application startup from aggregate dependency health: it accepts an Actuator health HTTP response of 200 or 503 as proof that the API server is listening, while the real browser login, protected-route and Redis rate-limit assertions remain mandatory. This prevents an unrelated optional health contributor from holding the fixture in a ten-minute readiness loop; an unavailable database/Redis still causes the actual API tests to fail. The job logs a concise warning when aggregate health is 503 and does not print environment values or secrets.

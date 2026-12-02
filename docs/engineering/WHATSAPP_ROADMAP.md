@@ -2913,3 +2913,6 @@ The auth rate-limit filter is positioned after the standard CorsFilter (so 429 r
 
 
 Final auth filter order uses standard anchors only: CorsFilter, then AuthRateLimitFilter, then JwtAuthenticationFilter before UsernamePasswordAuthenticationFilter. This preserves CORS headers on throttled responses and ensures JWT processing runs after CORS and SecurityContextHolder setup. Container-level registration remains disabled for both custom filters.
+
+
+The backend-browser readiness probe accepts HTTP 200 or 503 only as proof that the API HTTP stack is listening. Real Spring login, protected endpoint, and Redis throttling assertions remain mandatory; an unavailable authentication dependency therefore still fails the job. A 503 warning is recorded without dumping health details or environment values.
