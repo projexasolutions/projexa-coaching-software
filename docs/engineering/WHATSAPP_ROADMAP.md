@@ -850,3 +850,11 @@ Build durable asynchronous claiming with claim-token fencing, bounded retry/back
 3. Coordinate consent opt-out and settings/tenant disable operations with the final-send boundary so a completed revocation/disable wins before any subsequent provider request.
 4. Add PostgreSQL races for opt-out-first, dispatch-first, tenant suspension, settings disable and template pause/rejection.
 5. Reassess the finance queue guard only after the payment and policy-state synchronization tests pass.
+
+
+### M7b-5 CI correction checkpoint
+
+- CI #911/#912 exposed a duplicate Java constructor signature in the new final-send service. The Spring-injected constructor and package-private test constructor had the same signature; compilation stopped before tests.
+- Removed the duplicate constructor and retained a single public constructor with the bounded lock-timeout argument. Tests call that constructor directly.
+- Correction commit: `de258f2d99892068438648d6f515907d5065c7cf`.
+- CI #920 was queued for the corrected commit. No M7b-5 verification is claimed until the API/PostgreSQL job passes.
