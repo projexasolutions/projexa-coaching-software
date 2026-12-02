@@ -48,9 +48,10 @@ async function seedSession(
   await page.goto('/owner/settings');
 }
 
-async function installApiMock(page: Page, options: { settingsFailures?: number } = {}) {
+async function installApiMock(page: Page, options: { settingsFailures?: number; setupFailures?: number } = {}) {
   const requests: Array<{ path: string; method: string; authorization: string }> = [];
   let settingsFailuresRemaining = options.settingsFailures ?? 0;
+  let setupFailuresRemaining = options.setupFailures ?? 0;
 
   await page.route('http://localhost:8080/api/v1/**', async (route) => {
     const request = route.request();
@@ -131,6 +132,33 @@ async function installApiMock(page: Page, options: { settingsFailures?: number }
           provider_delivery_status_at: '2026-12-02T10:01:00Z'
         }]
       };
+    }
+
+    if (path === '/institute-setup' && method === 'GET') {
+      if (setupFailuresRemaining > 0) {
+        setupFailuresRemaining -= 1;
+        status = 503;
+        payload = { message: 'Temporary setup outage' };
+      } else {
+        payload = {
+          data: {
+            profile: {
+              institute_name: 'Institute ' + tenantId,
+              slug: tenantId,
+              institute_type: 'SCHOOL_COACHING',
+              setup_status: 'CONFIGURING',
+              current_step: 'INSTITUTE_PROFILE',
+              completed_steps: '[]',
+              timezone: 'Asia/Kolkata',
+              contact_email: 'support@' + tenantId + '.test'
+            },
+            counts: { academicYears: 0, classes: 0, streams: 0, subjects: 0, programs: 0, batches: 0, teachers: 0, classrooms: 0, students: 0 },
+            readiness: { ready: false, checks: [] }
+          }
+        };
+      }
+    } else if (path.startsWith('/institute-setup/') && method === 'PUT') {
+      payload = { data: null };
     }
 
     await route.fulfill({
@@ -284,4 +312,72 @@ test('signing out of one tenant and into another never carries the previous tena
   expect(requests.some((request) => request.path === '/settings' && request.authorization === 'Bearer token-tenant-b')).toBe(true);
   expect(requests.some((request) => request.path === '/whatsapp/templates' && request.authorization === 'Bearer token-tenant-b')).toBe(true);
   expect(requests.some((request) => request.path === '/whatsapp/messages' && request.authorization === 'Bearer token-tenant-b')).toBe(true);
+});
+
+test('dashboard readers can view institute setup without write controls', async ({ page }) => {
+  const requests = await installApiMock(page);
+  await seedSession(page, 'tenant-a', ['dashboard.read'], ['INSTITUTE_ADMIN']);
+  await page.goto('/owner/setup');
+
+  await expect(page.getByText('Institute Setup Center', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Institute name')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save & continue' }).first()).toBeDisabled();
+  await expect(page.getByText(/Read-only setup view/)).toBeVisible();
+  expect(requests.some((request) => request.path === '/institute-setup' && request.method === 'GET')).toBe(true);
+  expect(requests.some((request) => request.path.startsWith('/institute-setup/') && request.method === 'PUT')).toBe(false);
+});
+
+test('setup managers can update the institute profile', async ({ page }) => {
+  const requests = await installApiMock(page);
+  await seedSession(page, 'tenant-a', ['setup.manage'], ['INSTITUTE_ADMIN']);
+  await page.goto('/owner/setup');
+
+  await expect(page.getByLabel('Institute name')).toHaveValue('Institute tenant-a');
+  await expect(page.getByRole('button', { name: 'Save profile' })).toBeEnabled();
+  await page.getByLabel('Institute name').fill('Updated Institute A');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect.poll(() => requests.some((request) => request.path === '/institute-setup/profile' && request.method === 'PUT')).toBe(true);
+});
+
+test('users without institute setup read permissions cannot open or navigate to setup', async ({ page }) => {
+  const requests = await installApiMock(page);
+  await seedSession(page, 'tenant-a', [], ['TEACHER']);
+  await page.goto('/owner/setup');
+
+  await expect(page).toHaveURL(/\\/owner$/);
+  await expect(page.getByRole('link', { name: 'Setup Center' })).toHaveCount(0);
+  expect(requests.some((request) => request.path === '/institute-setup')).toBe(false);
+});
+
+test('setup load failures show retry instead of an indefinite progress indicator', async ({ page }) => {
+  const requests = await installApiMock(page, { setupFailures: 2 });
+  await seedSession(page, 'tenant-a', ['dashboard.read'], ['INSTITUTE_ADMIN']);
+  await page.goto('/owner/setup');
+
+  await expect(page.getByText('Temporary setup outage')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('Institute Setup Center', { exact: true })).toBeVisible();
+  expect(requests.filter((request) => request.path === '/institute-setup' && request.method === 'GET').length).toBeGreaterThanOrEqual(3);
+});
+
+test('setup profile is reloaded for the next tenant after sign-out and sign-in', async ({ page }) => {
+  const requests = await installApiMock(page);
+  await seedSession(page, 'tenant-a', ['dashboard.read'], ['INSTITUTE_ADMIN']);
+  await page.goto('/owner/setup');
+  await expect(page.getByLabel('Institute name')).toHaveValue('Institute tenant-a');
+
+  await page.getByRole('button', { name: 'Open account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\\/login$/);
+  await page.getByLabel('Institute slug').fill('tenant-b');
+  await page.getByLabel('Email').fill('owner@tenant-b.test');
+  await page.getByLabel('Password').fill('test-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\\/owner$/);
+  await page.goto('/owner/setup');
+
+  await expect(page.getByLabel('Institute name')).toHaveValue('Institute tenant-b');
+  expect(requests.some((request) => request.path === '/institute-setup' && request.authorization === 'Bearer token-tenant-b')).toBe(true);
 });
