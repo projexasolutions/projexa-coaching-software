@@ -24,6 +24,9 @@ function SettingsPageContent(){
  const [s,setS]=useState<any>({});
  const [e,setE]=useState('');
  const [ok,setOk]=useState(false);
+ const [settingsLoading,setSettingsLoading]=useState(true);
+ const [settingsReady,setSettingsReady]=useState(false);
+ const [settingsSaving,setSettingsSaving]=useState(false);
  const [w,setW]=useState<any>(defaultWhatsAppSettings);
  const [wError,setWError]=useState('');
  const [wOk,setWOk]=useState('');
@@ -34,11 +37,20 @@ function SettingsPageContent(){
 
  const loadSettings=async(token=tenantFence.current.capture())=>{
   const requestId=++settingsRequest.current;
+  setSettingsLoading(true);setSettingsReady(false);setE('');
   try{
    const r=await api.get('/settings');
-   if(tenantFence.current.isCurrent(token)&&requestId===settingsRequest.current)setS(r?.data?.data??r?.data??{});
+   if(tenantFence.current.isCurrent(token)&&requestId===settingsRequest.current){
+    setS(r?.data?.data??r?.data??{});
+    setSettingsReady(true);
+   }
   }catch(x:any){
-   if(tenantFence.current.isCurrent(token)&&requestId===settingsRequest.current)setE(x?.response?.data?.message||'Unable to load settings');
+   if(tenantFence.current.isCurrent(token)&&requestId===settingsRequest.current){
+    setSettingsReady(false);
+    setE(x?.response?.data?.message||'Unable to load settings');
+   }
+  }finally{
+   if(tenantFence.current.isCurrent(token)&&requestId===settingsRequest.current)setSettingsLoading(false);
   }
  };
 
@@ -62,14 +74,14 @@ function SettingsPageContent(){
  useEffect(()=>{
   const token=tenantFence.current.setTenant(tenantId);
   settingsRequest.current+=1;whatsappRequest.current+=1;
-  setS({});setE('');setOk(false);
+  setS({});setE('');setOk(false);setSettingsReady(false);setSettingsLoading(Boolean(tenantId));setSettingsSaving(false);
   setW(defaultWhatsAppSettings);setWError('');setWOk('');setWDirty(false);
   setWBusy(false);setWTestBusy(false);setWLoading(Boolean(tenantId&&wAccess));
   if(tenantId){
    void loadSettings(token);
    if(wAccess)void loadWhatsApp(token);
    else setWLoading(false);
-  }else setWLoading(false);
+  }else {setWLoading(false);setSettingsLoading(false);}
   return ()=>{
    tenantFence.current.invalidate();
    settingsRequest.current+=1;whatsappRequest.current+=1;
@@ -78,16 +90,18 @@ function SettingsPageContent(){
 
  const set=(k:string,v:any)=>setS((x:any)=>({...x,[k]:v}));
  async function save(){
-  if(!tenantId)return;
+  if(!tenantId||!settingsReady||settingsLoading||settingsSaving)return;
   const token=tenantFence.current.capture();
   const requestId=++settingsRequest.current;
-  setE('');
+  setSettingsSaving(true);setE('');setOk(false);
   try{
    await api.put('/settings',s);
    if(tenantFence.current.isCurrent(token)&&requestId===settingsRequest.current)setOk(true);
   }catch(x:any){
    if(tenantFence.current.isCurrent(token)&&requestId===settingsRequest.current)
     setE(x?.response?.data?.message||'Unable to save settings');
+  }finally{
+   if(tenantFence.current.isCurrent(token)&&requestId===settingsRequest.current)setSettingsSaving(false);
   }
  }
  const changeWhatsApp=(k:string,v:any)=>{setW((x:any)=>({...x,[k]:v}));setWDirty(true);setWError('');setWOk('');};
@@ -137,14 +151,16 @@ function SettingsPageContent(){
  }
 
  return <Stack spacing={2.5}>
-  {e&&<Alert severity="error">{e}</Alert>}{ok&&<Alert severity="success">Settings saved.</Alert>}
-  <Card variant="outlined"><CardContent><Typography sx={{fontWeight:900,fontSize:20,mb:2}}>Institute Settings</Typography><Stack spacing={2}>
+  {e&&<Alert severity="error">{e}{!settingsReady&&<Button size="small" onClick={()=>void loadSettings()}>Retry</Button>}</Alert>}{ok&&<Alert severity="success">Settings saved.</Alert>}
+  {!tenantId&&<Alert severity="info">Select an institute to manage settings.</Alert>}
+  {tenantId&&settingsLoading&&<CircularProgress size={24}/>}
+  {tenantId&&!settingsLoading&&settingsReady&&<Card variant="outlined"><CardContent><Typography sx={{fontWeight:900,fontSize:20,mb:2}}>Institute Settings</Typography><Stack spacing={2}>
    <TextField label="Institute display name" value={s.instituteName||''} onChange={e=>set('instituteName',e.target.value)} fullWidth/>
    <TextField label="Support email" value={s.supportEmail||''} onChange={e=>set('supportEmail',e.target.value)} fullWidth/>
    <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Fee-based attendance restriction</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Block student self check-in when configured fees are overdue.</Typography></div><Switch checked={feeAttendanceRestrictionEnabled(s)} onChange={e=>setS((x:any)=>withFeeAttendanceRestrictionEnabled(x,e.target.checked))}/></Stack>
    <Stack direction="row" sx={{alignItems:'center',justifyContent:'space-between'}}><div><Typography sx={{fontWeight:800}}>Show student ranks</Typography><Typography sx={{fontSize:12,color:'#64748b'}}>Controls rank visibility in published results.</Typography></div><Switch checked={studentRanksEnabled(s)} onChange={e=>setS((x:any)=>withStudentRanksEnabled(x,e.target.checked))}/></Stack>
-   <Button variant="contained" onClick={save} disabled={!tenantId}>Save Settings</Button>
-  </Stack></CardContent></Card>
+   <Button variant="contained" onClick={save} disabled={!tenantId||!settingsReady||settingsLoading||settingsSaving}>{settingsSaving?'Saving…':'Save Settings'}</Button>
+  </Stack></CardContent></Card>}
   {wAccess&&<Card variant="outlined"><CardContent><Stack spacing={2}>
    <Typography sx={{fontWeight:900,fontSize:20}}>WhatsApp Business Cloud API</Typography>
    <Alert severity="info">M1 settings only. This screen does not send messages. Credentials are encrypted server-side and never returned. Leave secret fields blank to retain saved values.</Alert>
