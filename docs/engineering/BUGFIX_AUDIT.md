@@ -1872,3 +1872,37 @@ Remaining:
 - CI #1075 passed all three jobs: static source/migration checks, API Maven/PostgreSQL tests, and frontend unit tests plus production build.
 - The new support request-fence unit test is included in the existing `npm run test:unit` script. The SupportPage build/type-check also passed.
 - The list request race correction is therefore verified in CI. No backend schema/controller change or migration was made.
+## Portal — whole-module audit and lifecycle hardening (2026-12-02)
+
+**Status: implementation committed; CI verification pending.**
+
+### Coverage
+
+- Backend: PortalController `/me`, `/student/{studentId}` and homework submission; ResourceAccess student/parent/teacher/staff scoping; TenantContext predicates; PortalGuard role gate; V16 student/parent identity-link columns and tenant/user unique indexes; joins to attendance, invoices, published results, assignments/submissions, timetable, exams and notifications.
+- Frontend: PortalPage parent child selection, student detail fetch, tabs, homework submit/refresh, loading/error/empty states and retry behavior; route `/portal` and STUDENT/PARENT PortalGuard.
+
+### Findings and fixes
+
+- **Broad exception masking in portal homework submission:** the assignment eligibility lookup caught every Exception and converted database outages/SQL failures into an ordinary “Homework is not assigned” validation response. Narrowed this to `EmptyResultDataAccessException`; database resource failures now propagate. Added unit regressions for missing/inactive assignment mapping and DataAccessResourceFailureException propagation.
+- **Student/enrollment eligibility TOCTOU:** portal homework submission locked the assignment row but did not lock the active student/enrollment rows used by the batch eligibility subquery. Added `FOR SHARE OF st,e` to that subquery while retaining `FOR UPDATE OF a`, so deactivation or enrollment mutation serializes with submission. Added a PostgreSQL concurrency test where student deactivation holds the student row; submission waits, observes the committed inactive state and writes no submission.
+- **Parent child-switch stale response/data race:** PortalPage did not fence `/portal/me` or selected-student requests. A slow prior child request could overwrite the newly selected child, and the previous child's data remained visible while the new request loaded. Added independent request fences for child-list and student-detail requests, clear student data before each selection load, invalidate requests on effect cleanup, and expose a Retry action for list/detail errors.
+
+### Regression coverage and commits
+
+- Backend production: `234d01462a77f61cd51398721c55545ee02768d6` (narrow missing-row handling); `a367b422166374b61af55cb96b19a69408ca7fae` (student/enrollment shared locks).
+- Backend tests: `b6c2f5b898bee9bc119f6ea9fce7769027bb69a6` (database failure propagation and missing assignment); `f22f98e1a622a873331f820d55c7dd7653eeab7c` (assert shared eligibility lock); `4e54f0f72120b7a54691a582809ad8af8fed9e14` (PostgreSQL deactivation/submission race).
+- Frontend request fence: `ae65e40863808e35ea2af7f420570e1ac3aa31d7` (helper); `2dfa158103c85b70ae19a7f1a06dfa64c3f6d3ca` (declaration); `f23c910b18556557fef5bb1f3329dc08b9933f4f` (sequence/cleanup tests); `197fcf5e751c63e82698eaa206c7fe913624e24f` (unit-test script); `23c98e453202c550dcb2f5ab0fdb7bb7f1893aac` (PortalPage integration).
+
+### Verification and limitations
+
+- CI has not yet reported for the latest Portal commits at this checkpoint; do not mark the Portal milestone verified until static, API/PostgreSQL and frontend unit/build jobs pass.
+- No browser session or production database was used. The PostgreSQL concurrency test runs only when the CI test database environment is configured.
+- V16 identity-link schema was rechecked; no migration was required. Existing Portal endpoints remain tenant-scoped, with student/parent identity checks and teacher batch assignment checks in ResourceAccess. Staff owner/admin access remains tenant-bounded.
+- Portal homework submission currently publishes no transactional outbox event. Do not wire WhatsApp homework reminders to this endpoint until a source event is defined and inserted in the same transaction as the submission state.
+- Existing product scope limitations remain: portal exposes current learning/fee/result data but no parent messaging/inbox; no WhatsApp event or live provider delivery is claimed.
+
+### Next
+
+1. Verify Portal CI, including the PostgreSQL student-deactivation/submission test and frontend request-fence tests/build.
+2. If the Portal milestone passes, audit the remaining Settings/tenant configuration vertical slice before adding any WhatsApp homework or exam-result triggers.
+3. Keep WhatsApp homework/results automations NOT STARTED until source outbox events and recipient owner/contact linkage are implemented and verified.
