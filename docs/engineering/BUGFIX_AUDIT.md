@@ -2065,3 +2065,8 @@ Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify 
 - `JdbcDomainEventPublisher.publish` inserts into `outbox_events` and participates in the caller transaction. `OutboxPublisher` uses claim tokens, publisher confirms, bounded retries and stale-claim recovery. `AutomationExecutionService.consume` passes the event ID, tenant ID, event type and payload into the existing rule engine; no duplicate automation engine is needed.
 - Proposed next source-event milestone: add assignment-created/updated event(s) in the Homework source transaction with tenant, assignment, batch and due-date context; define student fan-out explicitly and cap/batch the fan-out rather than inventing a scheduler. Then add per-student `results.published` events inside the Results publication transaction. Test rollback of source write + outbox insert, tenant payload boundaries, duplicate event delivery and action idempotency before enabling any WhatsApp rule.
 - Do not wire homework due-soon reminders until a durable scheduler/outbox event is designed. No event is currently published by these source paths.
+
+### M7b-6d initial verification — CI #1156/#1157 passed (2026-12-02)
+
+- Push CI #1156 and PR CI #1157 both passed static checks, API Maven/PostgreSQL tests and frontend unit/build for the guardian-link concurrency and cross-tenant owner-FK regression tests.
+- Follow-up test-hardening commit `dfeb608856f5eb3ff0cdcd690abac55b52f2bcda` replaces the timing-only wait assertion with a `pg_stat_activity` / `pg_blocking_pids` check, proving the guardian relationship UPDATE is actually blocked by a PostgreSQL lock. Its fresh CI run is pending; the final hardened test is not yet marked verified.
