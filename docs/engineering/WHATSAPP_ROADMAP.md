@@ -3210,3 +3210,15 @@ Current evidence: source inspection only; no V62 migration/code/test/CI has been
 - V62 will first implement authenticated/mappable WABA account events, a normalized scoped restriction ledger, monotonic event processing, and final-send checks for only applicable proactive-messaging restrictions. REINSTATE will never auto-enable the local worker. Partner routing and ambiguous alert entities remain blocked pending verified mappings.
 
 No V62 migration or account-event code was added in this run. No production migration, live Meta callback/delivery, secret change or worker activation is claimed.
+
+
+## M7b-21a — throughput summary UI correction (2026-12-03)
+
+**Status: implementation committed; CI pending.**
+
+- Found a field-name mismatch: V61 settings API exposes `providerMessagingLimitTier`, while the Settings page tested `providerPhoneLimitTier`. The Meta messaging-limit row was consequently never rendered.
+- Corrected the guard and added a Playwright regression using the real API response field names, including tier, event type and provider timestamp.
+- Commit: `07a3d4d8a8c22a5fdd81c09570f1028eaa7b822a`.
+- This is display-only; it does not alter dispatch policy or infer provider approval/restriction.
+- Mark verified only after the current head's frontend E2E and production build pass.
+
