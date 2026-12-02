@@ -3023,3 +3023,15 @@ Push CI #1517 and PR CI #1518 reached static and frontend success, but API and b
 ### M7b-20 additional replay-conflict regression
 
 Added `conflictingSignalReusingProviderTemplateTimestampIsRejected` in commit `6afaf4e6916774d7c786a5a2350e1fec02369b9b`. It verifies that conflicting content reusing a tenant/template/provider timestamp is rejected with HTTP 409 and cannot replace the first quality event. Seven PostgreSQL scenarios are now authored. They remain unexecuted on the current head; M7b-20 stays IN PROGRESS pending full post-fix CI.
+
+
+## M7b-20 post-correction verification checkpoint — 2026-12-02 23:39 IST
+
+- Current inspected PR head before this documentation checkpoint: `6776c7e58086a260d5aacd9418e76300231a7255`.
+- The test-source correction `ddd6b565deaf2fffcfca6b00f17bdde19b513061` and replay-conflict regression `6afaf4e6916774d7c786a5a2350e1fec02369b9b` are confirmed in the head's commit ancestry.
+- The misplaced duplicate sync assertion block is absent from `WhatsAppTemplateSignalWebhookPostgresTest`; the dedicated provider-sync ordering scenario and same-timestamp HTTP 409 regression remain.
+- Current-head push and pull-request workflow lookup returned no runs. Pre-correction #1517/#1518 are not evidence for this code.
+- This documentation commit is intended to trigger the configured `audit/**` push and PR checks. M7b-20 remains **IN PROGRESS** until the complete fresh CI run verifies V60 on PostgreSQL 17, all seven signal regression scenarios, Maven API tests, frontend tests/build, mocked browser suite and real Spring-authenticated browser suite.
+- V60 has not been applied to production. Meta callbacks, credentials, provider sends and WhatsApp worker activation remain disabled/unclaimed.
+
+Next: verify the new full CI run before beginning M7b-21 (phone-number throughput and WABA account lifecycle events).
