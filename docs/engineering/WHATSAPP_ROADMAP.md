@@ -1,5 +1,13 @@
 # Projexa Coaching OS — WhatsApp automation roadmap
 
+## Current implementation snapshot — 2026-12-02
+
+- **M7b-6b shared final-send boundary:** verified in CI #978/#979 across static checks, API Maven/PostgreSQL tests, and frontend unit/build. Finance and non-finance claims now share local tenant, settings, template, recipient-consent and claim-fencing coordination. This is code/test verification only; it is not live Meta delivery evidence.
+- **Operational state:** WhatsApp worker remains default-disabled; finance DUE/OVERDUE queue guard remains fail-closed. No Meta account, production credential, approved template or live delivery is claimed.
+- **Remaining final-send gaps:** non-finance recipient owner/contact-linkage changes are not yet serialized/revalidated; Meta-side template status can change before the next sync; payment-confirmation events still need their own message linkage and live payment/receipt preflight.
+- **Homework automation:** the HomeworkController currently does not publish transactional outbox events for homework created, due, updated or submission lifecycle. Homework reminders are therefore not wired; define source-event semantics and publish them transactionally before enabling a WhatsApp rule.
+- **Next engineering work:** verify CI #1045 for the Homework whole-module hardening, then add PostgreSQL concurrency tests for its active batch/teacher/enrollment locks. Continue the next unreviewed vertical slice without repeating completed modules.
+
 **Branch:** `audit/continuous-bugfix-loop-2026-11`  
 **Status date:** 2026-12-01  
 **Provider:** official Meta WhatsApp Business Platform / Cloud API only
@@ -24,8 +32,8 @@
 | M5 automation action | **In progress (SEND_WHATSAPP_TEMPLATE queue action, payload mapping and UI builder implemented; fresh CI pending; source-event recipient enrichment/wiring not verified)** | Integrate the queue action with the existing run/action ledger, idempotency and dispatch-time revalidation without synchronous provider sending |
 | M6 MVP attendance/finance automation | **Partially event-source-ready; no WhatsApp dispatch** | Attendance absent/late/session-close alerts and payment confirmation wiring; live dispatch revalidation remains required |
 | M7 finance due/overdue reminder producer | **Verified by CI #804** | Tenant-local scheduler, offsets, idempotent outbox events, active-rule gating and migration tests |
-| M7b dispatch-time invoice balance suppression | **Code-level preflight verified by CI #837; guard remains fail-closed; PostgreSQL preflight tests/race mitigation pending** | Add tenant-scoped PostgreSQL regression coverage and a reviewed payment-vs-dispatch synchronization/outbox strategy before lifting guard |
-| M8 other automations | **Not started** | Homework, exams/results, admissions/CRM, timetable, faculty, support event contracts audited |
+| M7b finance preflight + shared final-send boundary | **M7b-3 preflight CI #837; M7b-5/6a/6b verified in CI #925–#979; guard remains fail-closed and worker default-disabled** | Preserve payment/consent/tenant/settings/template/claim synchronization; add recipient-linkage and payment-confirmation contracts before enablement |
+| M8 other automations | **In progress (Faculty/Timetable source audit completed; Homework whole-module audit committed; no homework outbox event source yet)** | Add/verify transactional source events before homework reminders; continue exams/results, communication and support event-contract audits |
 | Phase 2 inbox/analytics | **Not started** | Inbound matching, assignment/reply, reporting and usage/cost controls after outbound foundation stable |
 
 ## Security / privacy requirements

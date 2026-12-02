@@ -1712,3 +1712,50 @@ CI:
 **Status: Verified in CI (code/test milestone only).** CI #978 (push) and #979 (PR) passed all three jobs: static checks, API Maven/PostgreSQL tests, and frontend unit tests/production build. The stale generalized-deferral expectation found in earlier runs was corrected in commit 140ffca42243bec78069102a66860c1804d09421; the fresh runs passed on the final shared-boundary code, including the 16-second transaction budget and provider template-fetch outside DB locks.
 
 This verifies the shared local final-send boundary for finance and non-finance messages, including local tenant/settings/template state locks and recipient consent serialization. It does **not** verify live Meta delivery or eliminate external Meta template-status freshness and recipient owner/contact-linkage races. Finance DUE/OVERDUE queue guard remains fail-closed; worker remains default-disabled.
+
+
+## Faculty/Timetable permission verification and Homework whole-module audit (2026-12-02)
+
+### Faculty/Timetable CI correction
+- CI #1041/#1042 failed during test compilation because `FacultyControllerTest` referenced Spring's `PreAuthorize` annotation without importing it. This was a test-source compile failure; production code compiled, and the static/web jobs passed.
+- Added the missing import in commit `db9cd34231a3512c44f71a1354abf08a26359411`.
+- CI #1043 (push) and #1044 (PR) passed all three jobs: static checks, API Maven/PostgreSQL, and frontend unit/build.
+- The permission alignment work now filters Faculty/Timetable navigation by read permissions, guards the routes, and hides write controls for users without the relevant manage permissions. Backend method authorization remains authoritative.
+- Dedicated PostgreSQL concurrency tests for Faculty assignment replacement vs timetable writes remain outstanding; browser-level permission testing remains outstanding.
+
+### Homework whole-module audit
+**Status: code committed; CI #1045 pending at this report revision.**
+
+Coverage:
+- API routes and method permissions for list, create, update, delete, submissions, grading and resources.
+- Tenant-scoped assignment lookup and submission queries.
+- V3 assignment/submission schema, V13 indexes/status/score constraints and V36 homework.manage permission grant.
+- Batch, teacher and teacher-batch eligibility; assignment-row locking; submission upsert/idempotency.
+- Frontend HomeworkPage, auth session permissions, App route/navigation, loading/error/empty/retry states and stale-request fencing.
+- Automation/outbox source-event review for possible homework reminders.
+
+Findings and fixes:
+1. **Create lifecycle TOCTOU:** create previously had no transaction and checked batch/teacher/teacher-batch eligibility with unlocked reads. It now runs transactionally, locks the active batch and teacher rows FOR SHARE, then validates the teacher-batch assignment before insert. Update uses the same active-resource locks inside its existing transaction.
+2. **Grade eligibility TOCTOU:** grading previously counted active enrollment/student eligibility without holding row locks through the upsert. It now selects the eligible enrollment/student rows FOR SHARE inside the grading transaction, preventing concurrent student deactivation or enrollment movement from invalidating the eligibility check before the write.
+3. **Database failures masked as missing homework:** get/getForUpdate previously caught every exception and returned “Homework not found”. They now translate only EmptyResultDataAccessException; connection/SQL failures propagate as server errors and remain observable/retryable.
+4. **Read-only users saw write controls and route access was too broad:** the Homework route now requires homework.manage or dashboard.read; navigation is permission-filtered; create/edit/delete controls and handlers require homework.manage. Submission viewing remains available to the existing read permissions.
+5. **Stale resource selectors after load failure:** the load-start/failure helpers now clear batches and teachers as well as homework rows, so stale selectors cannot be used after a failed combined request.
+
+Regression coverage:
+- HomeworkControllerTest verifies create/update transaction and lock ordering, enrollment/student FOR SHARE eligibility, inactive-student rejection, and propagation of database failures.
+- homeworkLoadState unit tests verify stale rows and resource selectors clear on request start/failure and safe fallback errors.
+- Source review confirms HomeworkController does not currently publish homework-created/due/updated/submission outbox events. No WhatsApp homework reminder event or send was fabricated.
+
+Implementation commit: `a46d959f0630e76d4462420b5b266ae4ea170c39`.
+Verification: CI #1045 was queued for the combined Homework and Faculty import-fix checkpoint; no pass is claimed until API/PostgreSQL and frontend jobs complete. No migration or existing data was changed.
+
+Limitations:
+- Dedicated PostgreSQL concurrency tests for Homework create/update vs batch/teacher/teacher-assignment lifecycle changes are still required; current new lock-order tests use Mockito.
+- Browser-level read-only/manage permission, retry and stale-resource behavior remains untested.
+- Homework reminders remain blocked until a reliable transactional outbox event contract is designed for due/updated/submission lifecycle events.
+
+### Next
+1. Verify CI #1045.
+2. Add PostgreSQL concurrency coverage for homework eligibility locks.
+3. Continue the next unreviewed complete vertical slice (exams/results or communication) without repeating completed finance, attendance, admissions, timetable, faculty and automation reviews.
+4. Keep WhatsApp homework reminders unimplemented until the source-event contract exists.
