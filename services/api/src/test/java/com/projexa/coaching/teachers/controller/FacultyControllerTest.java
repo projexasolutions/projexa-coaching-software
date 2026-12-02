@@ -76,6 +76,7 @@ class FacultyControllerTest {
       if(sql.contains("from teachers"))return List.of(TEACHER);
       return List.of();
     });
+    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
     when(db.update(anyString(),any(Object[].class))).thenReturn(1);
 
     controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of(SUBJECT)));
@@ -114,6 +115,7 @@ class FacultyControllerTest {
       if(sql.contains("from teachers"))return List.of(TEACHER);
       return List.of();
     });
+    when(db.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
     controller.saveAssignments(TEACHER,new FacultyController.AssignmentRequest(List.of(BATCH),List.of()));
     ArgumentCaptor<Object[]> lockArgs=ArgumentCaptor.forClass(Object[].class);
     verify(db).query(eq(LOCK_SQL),any(RowCallbackHandler.class),lockArgs.capture());
