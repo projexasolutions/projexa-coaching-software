@@ -176,12 +176,16 @@ class HomeworkResultsWhatsAppEventIntegrationPostgresTest {
             assertEquals(f.parent(),homeworkRequest.recipientParentId());
             assertEquals("Asha Pote",homeworkRequest.parameters().get("student_name"));
             assertEquals(dueAt.toString(),homeworkRequest.parameters().get("due_at"));
+            assertEquals(UUID.fromString(String.valueOf(payloads.get("homework.assignment.assigned").get("assignmentId"))),homeworkRequest.assignmentId());
+            assertEquals(f.batch(),homeworkRequest.assignmentBatchId());
+            assertEquals(dueAt,homeworkRequest.assignmentDueAt());
             assertEquals("+919000000001",resultsRequest.recipientE164());
             assertEquals("STUDENT",resultsRequest.recipientOwnerType());
             assertEquals(f.student(),resultsRequest.recipientStudentId());
             assertNull(resultsRequest.recipientParentId());
             assertEquals("Asha Pote",resultsRequest.parameters().get("student_name"));
             assertEquals(f.exam().toString(),resultsRequest.parameters().get("exam_id"));
+            assertNull(resultsRequest.assignmentId());assertNull(resultsRequest.assignmentBatchId());assertNull(resultsRequest.assignmentDueAt());
             assertEquals(2,db.queryForObject("select count(*) from automation_runs where tenant_id=? and status='SUCCESS'",Integer.class,f.tenant()));
         } finally {
             TenantContextHolder.clear();
