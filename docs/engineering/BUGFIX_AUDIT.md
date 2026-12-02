@@ -1988,3 +1988,59 @@ Remaining:
 - CI #1139 (push) and #1138 (PR) passed all three jobs for the final-send-safe settings test-connection refactor and regression tests.
 - The earlier #1137/#1136 runs on the production-only commit failed because the existing success-path test had not yet stubbed the conditional update row count. The following test commit added the successful update stub and stale-configuration regression; the new workflows passed. No production assertion or test expectation was weakened.
 - Settings connection-check lock-scope hardening is verified. The Meta client remains mocked; no live credentials or delivery were used.
+
+## 2026-12-02 — M7b-6c recipient owner/contact linkage
+
+**Status: VERIFIED in GitHub Actions (push and PR workflows).**
+
+### Coverage and implementation
+- Added forward-only migration `V53__whatsapp_recipient_owner_linkage.sql`.
+- Backfilled `student_parents.tenant_id` from the owning student, then added tenant-composite foreign keys to both students and parents.
+- Added a partial unique index allowing at most one primary guardian per tenant/student.
+- Added WhatsApp message owner metadata: `LEGACY_UNVERIFIED`, `PAYLOAD_PATH`, `STUDENT`, or `PRIMARY_GUARDIAN`, with tenant-composite foreign keys to owner records.
+- Existing queued rows receive `LEGACY_UNVERIFIED`; they are deliberately not auto-sent. Final dispatch returns a terminal policy denial and the worker cancels them when processed.
+- Automation recipient resolution now persists student ID for student-phone mode and student + parent IDs for primary-guardian mode. Payload-path recipients remain explicitly unowned.
+- Idempotency matching includes owner type and owner IDs.
+- Final-send claim fencing includes owner metadata. Immediately before rate reservation/provider request, the service locks and revalidates active student status/current phone, or the current primary-guardian relationship/current parent phone. Those owner rows remain locked for the bounded provider request.
+- Finance reminders using a payload-path recipient derive the invoice's student and accept only that student's current phone or current primary guardian phone under locks.
+
+### Regression tests
+- Queue owner-shape validation and owner metadata persistence.
+- Automation student/guardian owner ID resolution.
+- Student phone change and inactive-student suppression.
+- Primary guardian replacement and guardian phone change suppression.
+- Student phone update waits while provider request is in flight.
+- Cross-tenant student-parent relationship rejected by PostgreSQL composite FK.
+- Fresh-schema migration test now verifies version 53 and the new tenant/owner columns, index and constraints.
+- Existing Portal scope PostgreSQL fixture now supplies the new relationship tenant key.
+
+### Verification
+- Commit `98eed2376222a460efd9396e7f93583b83089e0f`: V53, queue/claim/automation/final-send changes and regression tests.
+- Commit `516e6bce9125288cfb08002b4154030f14ce48af`: missing UUID import and tenant-scoped Portal fixture correction.
+- Commit `106a8359b113a768c65f51da4664f817e797a140`: fresh-schema migration expectation and V53 schema assertions.
+- CI #46809803760 (push) and #46809810016 (PR) passed static checks, API Maven/PostgreSQL tests, and frontend unit/build.
+
+### Limitations and deployment notes
+- V53 intentionally aborts if existing student-parent rows cross tenants or if a student has multiple primary guardians. Run the diagnostic queries below and resolve those records before deployment; the migration does not delete or silently rewrite parent relationships.
+- Existing WhatsApp messages become `LEGACY_UNVERIFIED` and will be cancelled rather than sent. Review and re-enqueue legitimate pending messages with explicit owner metadata after deployment.
+- PostgreSQL CI 17.12 is verified; no production database was inspected or migrated.
+- No live Meta credentials, approved template sync, or provider delivery was tested. The worker remains default-disabled.
+- Non-finance payload-path recipients intentionally have no student/guardian owner; they remain subject to consent and dispatch policy but do not receive student/guardian linkage locking.
+
+Preflight diagnostics:
+```sql
+SELECT sp.student_id, sp.parent_id, s.tenant_id AS student_tenant, p.tenant_id AS parent_tenant
+FROM student_parents sp
+JOIN students s ON s.id = sp.student_id
+JOIN parents p ON p.id = sp.parent_id
+WHERE s.tenant_id <> p.tenant_id;
+
+SELECT student_id, COUNT(*) AS primary_count
+FROM student_parents
+WHERE is_primary = true
+GROUP BY student_id
+HAVING COUNT(*) > 1;
+```
+
+### Next milestone
+Add a guardian-link-change-vs-provider-send PostgreSQL concurrency test, verify owner-reference FK rejection on WhatsApp messages, then implement homework and exam/results outbox events only after their source transaction boundaries are audited.

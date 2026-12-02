@@ -988,3 +988,17 @@ Complete the student/parent schema and update lock-order review, then implement 
 - CI #1139 (push) and #1138 (PR) passed all three jobs: static, API Maven/PostgreSQL and frontend unit/build for production commit `80f1ad454272e528e996564421c431b272c79b9f` plus regression tests `119a1f7d363142c59048816d350adfabb7efcd94`.
 - The earlier #1137/#1136 runs on the production-only commit failed because the existing success-path unit test had not yet stubbed the conditional update's affected-row count. The test commit adds the success-path update result and stale-result regression; both subsequent workflows passed. No assertions were weakened.
 - The connection-check lock-scope hardening is verified at code/test/CI level. Meta provider behavior remains mocked; live connection/credentials/delivery are not verified.
+
+## M7b-6c — Recipient owner/contact linkage
+
+**Status: VERIFIED in CI #46809803760 (push) and #46809810016 (PR).**
+
+V53 persists tenant-safe recipient ownership for student and primary-guardian recipients. The automation engine records owner type and IDs at enqueue; idempotency includes those fields. Final dispatch revalidates the active student and current phone, or the current primary-guardian relationship and parent phone, under row locks held through the bounded provider request. Finance payload-path reminders derive the invoice student and can only target the current student or current primary guardian.
+
+Existing messages receive `LEGACY_UNVERIFIED` and are terminally suppressed rather than sent. The V53 migration aborts safely on cross-tenant student-parent relationships or duplicate primary guardians. Run the preflight SQL in `BUGFIX_AUDIT.md` before deployment. No records are deleted.
+
+Tests cover stale student phone, inactive student, changed guardian, changed guardian phone, contact update waiting during send, cross-tenant relationship rejection, queue owner metadata and fresh-schema V53 verification. PostgreSQL 17.12 CI and frontend checks passed.
+
+**Limitations:** no production migration or live Meta send was performed. Non-finance payload-path contacts remain explicitly unowned and rely on consent/policy checks. Worker remains default-disabled.
+
+**Next:** add guardian-link concurrency and WhatsApp owner-FK regression tests, then audit and implement transactional homework/exam-results source events.

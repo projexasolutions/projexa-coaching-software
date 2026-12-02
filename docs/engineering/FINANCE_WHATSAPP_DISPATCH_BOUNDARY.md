@@ -116,3 +116,14 @@ Settings save/test-connection and template registration/mapping/provider-status 
 **Limitations:** non-finance student/guardian contact-linkage changes are not locked or revalidated against the current relationship; Meta-side template status can change before sync; provider HTTP remains inside a bounded database transaction and needs realistic load/connection-pool assessment. Payment-confirmation messages are not covered by the DUE/OVERDUE invoice linkage/preflight.
 
 Finance DUE/OVERDUE queue guard remains fail-closed, worker default-disabled, no live Meta send, no migration or secret change.
+
+
+## 2026-12-02 — Recipient ownership final-send boundary (M7b-6c)
+
+The final-send transaction now uses persisted recipient ownership metadata. For `STUDENT`, it locks the tenant-scoped active student row and compares the current phone to the prepared recipient. For `PRIMARY_GUARDIAN`, it locks the active student, the current primary `student_parents` row, and the tenant-scoped parent row, then verifies the parent ID and current phone. Finance reminders with `PAYLOAD_PATH` derive the invoice student and accept only the current student phone or current primary guardian phone.
+
+V53 adds a tenant key to `student_parents`, composite tenant FKs, one-primary-guardian uniqueness, and owner metadata/FKs on `whatsapp_messages`. Existing queue rows are marked `LEGACY_UNVERIFIED` and are suppressed rather than sent. Claim fencing and idempotency now include owner metadata.
+
+PostgreSQL tests verify changed/inactive student, changed primary guardian, changed guardian phone, student-phone update waiting during provider request, and cross-tenant relationship rejection. Fresh-schema migration tests assert V53. CI #46809803760 and #46809810016 passed all jobs.
+
+The migration is forward-only and does not delete records. It aborts on existing cross-tenant student-parent links or multiple primary guardians; run the diagnostic queries in `BUGFIX_AUDIT.md` before deployment. Production migration and live Meta delivery remain unverified. Next: add guardian-link concurrency and WhatsApp message owner-FK tests.
