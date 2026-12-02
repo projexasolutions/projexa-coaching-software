@@ -35,6 +35,11 @@ class WhatsAppTemplateSyncFinalizationPostgresTest {
         factory.addAdvice(new TransactionInterceptor(database.transactions(),new AnnotationTransactionAttributeSource()));
         return (WhatsAppTemplateService)factory.getProxy();
     }
+    private String phoneNumberId(UUID tenant) {
+        return "9" + String.format("%018d",
+            Long.remainderUnsigned(tenant.getLeastSignificantBits(), 1_000_000_000_000_000_000L));
+    }
+
     private UUID tenant(JdbcTemplate db) {
         String suffix=UUID.randomUUID().toString().replace("-","");
         UUID id=db.queryForObject("""
@@ -44,9 +49,9 @@ class WhatsAppTemplateSyncFinalizationPostgresTest {
         db.update("""
             insert into tenant_whatsapp_settings(tenant_id,phone_number_id,business_account_id,graph_api_version,
                 access_token_ciphertext,app_secret_ciphertext,webhook_verify_token_ciphertext,enabled,connection_status)
-            values(?, '12345678901','12345678902','v27.0','cipher-token-fixture','cipher-app-fixture',
+            values(?, ?, '12345678902','v27.0','cipher-token-fixture','cipher-app-fixture',
                 'cipher-verify-fixture',true,'CONNECTED')
-            """,id);
+            """,id,phoneNumberId(id));
         return id;
     }
     private WhatsAppTemplateService.SyncSnapshot snapshot() {
