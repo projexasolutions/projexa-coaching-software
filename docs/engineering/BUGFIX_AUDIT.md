@@ -2795,3 +2795,16 @@ Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/
 - This proves the profile-update path uses the same lock as GO_LIVE evaluation; the earlier test proves GO_LIVE itself waits and re-reads the persisted status.
 - Commit: `a3917d5b7aed1efd41f8eb5ab5d8cf6a5e18702b`.
 - CI #1479 (run 46908365488): static passed; API/PostgreSQL and web jobs were in progress at the last check. This additional test is not marked passed until the workflow completes.
+
+
+### M7b-18 additional profile-write concurrency — verified
+
+CI #1479 (run 46908365488) completed successfully on 2026-12-02:
+- Static source/migration checks: passed.
+- API/PostgreSQL: **454 tests passed, 0 failures, 0 errors, 0 skipped; Maven BUILD SUCCESS.**
+- `InstituteSetupStateTransitionPostgresTest`: **2/2 passed**. The first test proves GO_LIVE waits for a setup-profile lock and rejects the re-read CONFIGURING state; the second proves tenant profile updates wait behind the same setup-profile lock.
+- Frontend unit: **38/38 passed.**
+- Chromium Playwright: **23/23 passed.**
+- TypeScript/Vite production build: passed.
+
+Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46908365488
