@@ -455,7 +455,7 @@ public class WhatsAppWebhookService {
                         throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
                             "Webhook contains too many phone-number quality events.");
                     }
-                    PhoneSignalEvent event = parsePhoneSignal(tenantId, entry.path("time"), change.path("value"),
+                    PhoneSignalEvent event = parsePhoneSignal(tenantId, expectedWaba, entry.path("time"), change.path("value"),
                         value(setting, "verified_phone_number"));
                     received++;
                     // Serialize only this tenant/phone watermark; unrelated message/template callbacks remain concurrent.
@@ -611,7 +611,7 @@ public class WhatsAppWebhookService {
         return new ProcessingSummary(received, duplicates, applied, ignored, pending, inboundOptOuts);
     }
 
-    private PhoneSignalEvent parsePhoneSignal(UUID tenantId, JsonNode entryTime, JsonNode value, String verifiedPhone) {
+    private PhoneSignalEvent parsePhoneSignal(UUID tenantId, String expectedWaba, JsonNode entryTime, JsonNode value, String verifiedPhone) {
         if (value == null || !value.isObject()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number quality payload is invalid.");
         }
@@ -651,7 +651,7 @@ public class WhatsAppWebhookService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone-number throughput tier is invalid.");
         }
 
-        String fingerprint = cipher.fingerprint(tenantId, "+" + normalizedPhone);
+        String fingerprint = cipher.fingerprint(tenantId, expectedWaba + "\n+" + normalizedPhone);
         String canonical = tenantId + "\n" + fingerprint + "\n" + eventType + "\n" + timestamp.getEpochSecond();
         try {
             return new PhoneSignalEvent(fingerprint, eventType, limitTier, timestamp,
