@@ -35,11 +35,9 @@ public class WhatsAppSharedWebhookService {
         select s.tenant_id,s.business_account_id,s.phone_number_id,s.app_secret_ciphertext
         from tenant_whatsapp_settings s
         join tenants t on t.id=s.tenant_id and t.status='ACTIVE'
-        where s.business_account_id in (
+        where s.business_account_id in
         """;
-    private static final String SETTINGS_FOR_WABAS_LOOKUP_SQL_SUFFIX = ")";
-    private static final String SETTINGS_FOR_WABAS_LOCK_SQL_SUFFIX = """
-        )
+    private static final String SETTINGS_FOR_WABAS_LOCK_ORDER = """
         order by t.id
         for share of t,s
         """;
@@ -146,7 +144,7 @@ public class WhatsAppSharedWebhookService {
         }
 
         String placeholders = String.join(",", java.util.Collections.nCopies(wabaIds.size(), "?"));
-        String lookupSql = SETTINGS_FOR_WABAS_SQL_PREFIX + placeholders + SETTINGS_FOR_WABAS_LOOKUP_SQL_SUFFIX;
+        String lookupSql = SETTINGS_FOR_WABAS_SQL_PREFIX + " (" + placeholders + ")";
         List<Map<String,Object>> lookupSettings = db.queryForList(lookupSql, wabaIds.toArray());
         if (lookupSettings.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature could not be verified.");
@@ -180,7 +178,7 @@ public class WhatsAppSharedWebhookService {
         String verifiedAppSecret = matchingSecrets.get(0);
 
         // Hold tenant/settings lifecycle locks only after the original raw-body signature is valid.
-        String lockSql = SETTINGS_FOR_WABAS_SQL_PREFIX + placeholders + SETTINGS_FOR_WABAS_LOCK_SQL_SUFFIX;
+        String lockSql = SETTINGS_FOR_WABAS_SQL_PREFIX + " (" + placeholders + ") " + SETTINGS_FOR_WABAS_LOCK_ORDER;
         List<Map<String,Object>> lockedSettings = db.queryForList(lockSql, wabaIds.toArray());
         Map<String,List<Map<String,Object>>> settingsByWaba = new LinkedHashMap<>();
         for (Map<String,Object> row : lockedSettings) {
