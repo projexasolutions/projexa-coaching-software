@@ -1,5 +1,6 @@
 package com.projexa.coaching.whatsapp;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ public class WhatsAppTenantRateLimitService {
     private final JdbcTemplate db;
     private final int limitPerMinute;
 
+    @Autowired
     public WhatsAppTenantRateLimitService(JdbcTemplate db) {
         this(db, DEFAULT_LIMIT_PER_MINUTE);
     }

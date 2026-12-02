@@ -2896,3 +2896,6 @@ The backend-browser job provisions a dedicated non-guest RabbitMQ user for the A
 ### M7b-19 startup blocker discovered
 
 The first real Spring Boot startup exposed a constructor-selection defect in FinanceInvoiceReminderPreflightService: the production JdbcTemplate constructor and the package-private fixed-Clock test constructor were both present without an @Autowired selection. Spring attempted to instantiate a nonexistent default constructor and stopped application startup. A targeted Spring context wiring regression test and explicit production-constructor annotation have been committed. Do not mark M7b-19 verified until the API starts and the authenticated browser suite passes.
+
+
+A second full-context startup pass exposed the same constructor-selection defect in WhatsAppTenantRateLimitService (production JdbcTemplate constructor plus test-only limit override constructor). The production constructor is now explicitly selected with @Autowired and a focused Spring context wiring regression test has been added. M7b-19 remains in progress until the complete API context starts and the browser assertions pass.

@@ -2865,3 +2865,10 @@ The disposable backend-browser service now provisions a dedicated non-guest Rabb
 The first full backend-browser startup exposed a real Spring bean-wiring defect that the focused service tests had not exercised. FinanceInvoiceReminderPreflightService had both a public JdbcTemplate constructor and a package-private JdbcTemplate/Clock test constructor, but neither was annotated for injection. Spring therefore attempted default-constructor instantiation and failed before the API could start.
 
 **Correction in progress:** explicitly annotate the production JdbcTemplate constructor with @Autowired while retaining the fixed-Clock constructor for deterministic unit tests. Added FinanceInvoiceReminderPreflightServiceSpringWiringTest using AnnotationConfigApplicationContext to reproduce the exact bean-instantiation path. The full backend-browser workflow remains the integration verification gate.
+
+
+### M7b-19 second full-context wiring finding
+
+After the finance preflight constructor was fixed, the next full Spring Boot startup exposed the same constructor-selection defect in WhatsAppTenantRateLimitService: its production JdbcTemplate constructor and test-only limit-override constructor were both unannotated.
+
+**Correction in progress:** annotate the production JdbcTemplate constructor with @Autowired and retain the configurable constructor for tests. Added WhatsAppTenantRateLimitServiceSpringWiringTest using AnnotationConfigApplicationContext. Full application startup remains the integration gate; do not treat the isolated constructor tests as proof that the complete application context is healthy.
