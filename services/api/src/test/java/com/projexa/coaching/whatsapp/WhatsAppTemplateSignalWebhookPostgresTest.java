@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -23,6 +24,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -87,6 +89,12 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
             cipher.encrypt(tenant, appSecret), cipher.encrypt(tenant, SHARED_VERIFY_TOKEN));
     }
 
+    private void settingsWithVerifiedPhone(JdbcTemplate db, UUID tenant, String appSecret, String displayPhone) {
+        settings(db, tenant, appSecret);
+        db.update("update tenant_whatsapp_settings set verified_phone_number=? where tenant_id=?",
+            displayPhone, tenant);
+    }
+
     private UUID template(JdbcTemplate db, UUID tenant, String category) {
         return db.queryForObject("""
             insert into whatsapp_templates(
@@ -139,6 +147,14 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
         return payload("template_category_update", value, timestamp);
     }
 
+    private byte[] phoneSignalPayload(String displayPhone, String event, String tier, long timestamp) throws Exception {
+        ObjectNode value = mapper.createObjectNode();
+        value.put("display_phone_number", displayPhone);
+        value.put("event", event);
+        value.put("max_daily_conversations_per_business", tier);
+        return payload("phone_number_quality_update", value, timestamp);
+    }
+
     private String signature(byte[] body, String secret) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
@@ -162,6 +178,7 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
 
     private void cleanup(Fixture f, UUID... tenants) {
         for (UUID tenant : tenants) {
+            f.db().update("delete from whatsapp_phone_signal_webhook_events where tenant_id=?", tenant);
             f.db().update("delete from whatsapp_template_signal_webhook_events where tenant_id=?", tenant);
             f.db().update("delete from whatsapp_template_webhook_events where tenant_id=?", tenant);
             f.db().update("delete from whatsapp_inbound_events where tenant_id=?", tenant);
@@ -360,6 +377,148 @@ class WhatsAppTemplateSignalWebhookPostgresTest {
                 "select pending_category from whatsapp_templates where id=?", String.class, id));
         } finally {
             cleanup(f, tenant);
+        }
+    }
+
+    @Test void phoneThroughputSignalsAreDeduplicatedAndStaleEventsIgnored() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        String displayPhone = "+1 (415) 555-0101";
+        long timestamp = Instant.now().minusSeconds(30).getEpochSecond();
+        try {
+            settingsWithVerifiedPhone(f.db(), tenant, APP_SECRET, displayPhone);
+            assertEquals(1, processTenant(f, tenant,
+                phoneSignalPayload(displayPhone, "THROUGHPUT_UPGRADE", "TIER_2K", timestamp)).applied());
+            assertEquals(1, processTenant(f, tenant,
+                phoneSignalPayload(displayPhone, "THROUGHPUT_UPGRADE", "TIER_2K", timestamp)).duplicates());
+            assertEquals(1, processTenant(f, tenant,
+                phoneSignalPayload(displayPhone, "ONBOARDING", "TIER_250", timestamp - 1)).ignored());
+            assertEquals(2, f.db().queryForObject("""
+                select count(*) from whatsapp_phone_signal_webhook_events where tenant_id=?
+                """, Integer.class, tenant));
+            assertEquals(1, f.db().queryForObject("""
+                select count(*) from whatsapp_phone_signal_webhook_events
+                where tenant_id=? and processing_status='IGNORED' and processing_reason='STALE_PROVIDER_TIMESTAMP'
+                """, Integer.class, tenant));
+
+            Map<String,Object> summary = new WhatsAppSettingsService(f.db(), cipher, null).get(tenant);
+            assertEquals("CONNECTED", summary.get("connectionStatus"));
+            assertEquals(false, summary.get("enabled"));
+            assertEquals("THROUGHPUT_UPGRADE", summary.get("providerPhoneSignalEvent"));
+            assertEquals("TIER_2K", summary.get("providerPhoneLimitTier"));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void unsupportedPhoneSignalEventAndTierAreRejectedWithoutPersistence() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        String displayPhone = "+1 415 555 0101";
+        long timestamp = Instant.now().minusSeconds(5).getEpochSecond();
+        try {
+            settingsWithVerifiedPhone(f.db(), tenant, APP_SECRET, displayPhone);
+            ResponseStatusException invalidEvent = assertThrows(ResponseStatusException.class,
+                () -> processTenant(f, tenant, phoneSignalPayload(displayPhone, "LIMIT_CHANGE", "TIER_2K", timestamp)));
+            assertEquals(HttpStatus.BAD_REQUEST, invalidEvent.getStatusCode());
+            ResponseStatusException invalidTier = assertThrows(ResponseStatusException.class,
+                () -> processTenant(f, tenant, phoneSignalPayload(displayPhone, "THROUGHPUT_UPGRADE", "TIER_1M", timestamp)));
+            assertEquals(HttpStatus.BAD_REQUEST, invalidTier.getStatusCode());
+            assertEquals(0, f.db().queryForObject("""
+                select count(*) from whatsapp_phone_signal_webhook_events where tenant_id=?
+                """, Integer.class, tenant));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void conflictingPhoneSignalAtSameProviderTimestampReturnsConflict() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        String displayPhone = "+1 415 555 0101";
+        long timestamp = Instant.now().minusSeconds(10).getEpochSecond();
+        try {
+            settingsWithVerifiedPhone(f.db(), tenant, APP_SECRET, displayPhone);
+            assertEquals(1, processTenant(f, tenant,
+                phoneSignalPayload(displayPhone, "THROUGHPUT_UPGRADE", "TIER_2K", timestamp)).applied());
+            ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
+                () -> processTenant(f, tenant,
+                    phoneSignalPayload(displayPhone, "THROUGHPUT_UPGRADE", "TIER_10K", timestamp)));
+            assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+            assertEquals(1, f.db().queryForObject("""
+                select count(*) from whatsapp_phone_signal_webhook_events where tenant_id=?
+                """, Integer.class, tenant));
+            Map<String,Object> summary = new WhatsAppSettingsService(f.db(), cipher, null).get(tenant);
+            assertEquals("TIER_2K", summary.get("providerPhoneLimitTier"));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void sharedWabaPhoneThroughputSignalRoutesToExactlyOneVerifiedTenant() throws Exception {
+        Fixture f = fixture();
+        UUID tenantA = tenant(f.db());
+        UUID tenantB = tenant(f.db());
+        UUID tenantC = tenant(f.db());
+        long timestamp = Instant.now().minusSeconds(10).getEpochSecond();
+        try {
+            settingsWithVerifiedPhone(f.db(), tenantA, APP_SECRET, "+1 (415) 555-0101");
+            settingsWithVerifiedPhone(f.db(), tenantB, APP_SECRET, "+1 (415) 555-0102");
+            settingsWithVerifiedPhone(f.db(), tenantC, OTHER_APP_SECRET, "+1 (415) 555-0103");
+            var result = processShared(f,
+                phoneSignalPayload("+1 415-555-0102", "THROUGHPUT_UPGRADE", "TIER_10K", timestamp));
+            assertEquals(1, result.applied());
+            assertEquals(0, f.db().queryForObject("""
+                select count(*) from whatsapp_phone_signal_webhook_events where tenant_id=?
+                """, Integer.class, tenantA));
+            assertEquals(1, f.db().queryForObject("""
+                select count(*) from whatsapp_phone_signal_webhook_events where tenant_id=?
+                """, Integer.class, tenantB));
+            assertEquals(0, f.db().queryForObject("""
+                select count(*) from whatsapp_phone_signal_webhook_events where tenant_id=?
+                """, Integer.class, tenantC));
+        } finally {
+            cleanup(f, tenantA, tenantB, tenantC);
+        }
+    }
+
+    @Test void tenantSpecificPhoneSignalRejectsUnverifiedOrMismatchedDisplayNumber() throws Exception {
+        Fixture f = fixture();
+        UUID tenant = tenant(f.db());
+        long timestamp = Instant.now().minusSeconds(5).getEpochSecond();
+        try {
+            settings(f.db(), tenant, APP_SECRET);
+            ResponseStatusException unverified = assertThrows(ResponseStatusException.class,
+                () -> processTenant(f, tenant,
+                    phoneSignalPayload("+1 415 555 0101", "ONBOARDING", "TIER_50", timestamp)));
+            assertEquals(HttpStatus.FORBIDDEN, unverified.getStatusCode());
+
+            f.db().update("update tenant_whatsapp_settings set verified_phone_number=? where tenant_id=?",
+                "+1 415 555 0102", tenant);
+            ResponseStatusException mismatch = assertThrows(ResponseStatusException.class,
+                () -> processTenant(f, tenant,
+                    phoneSignalPayload("+1 415 555 0101", "ONBOARDING", "TIER_50", timestamp)));
+            assertEquals(HttpStatus.FORBIDDEN, mismatch.getStatusCode());
+            assertEquals(0, f.db().queryForObject("""
+                select count(*) from whatsapp_phone_signal_webhook_events where tenant_id=?
+                """, Integer.class, tenant));
+        } finally {
+            cleanup(f, tenant);
+        }
+    }
+
+    @Test void normalizedWabaDisplayNumberIndexPreventsDuplicateTenantOwnership() throws Exception {
+        Fixture f = fixture();
+        UUID tenantA = tenant(f.db());
+        UUID tenantB = tenant(f.db());
+        try {
+            settingsWithVerifiedPhone(f.db(), tenantA, APP_SECRET, "+1 (415) 555-0101");
+            settings(f.db(), tenantB, APP_SECRET);
+            assertThrows(DataIntegrityViolationException.class, () -> f.db().update("""
+                update tenant_whatsapp_settings set verified_phone_number=? where tenant_id=?
+                """, "+1-415-555-0101", tenantB));
+        } finally {
+            cleanup(f, tenantA, tenantB);
         }
     }
 
