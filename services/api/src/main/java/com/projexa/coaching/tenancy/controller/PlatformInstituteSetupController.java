@@ -5,6 +5,7 @@ import com.projexa.coaching.common.responses.ApiResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -57,6 +58,7 @@ public class PlatformInstituteSetupController {
     }
 
     @PutMapping("/profile")
+    @Transactional
     @PreAuthorize("hasAuthority('platform.institutes.manage')")
     public ApiResponse<Void> updateProfile(
             @PathVariable UUID tenantId,
@@ -64,7 +66,6 @@ public class PlatformInstituteSetupController {
             Authentication auth) {
         ensurePlatformAdmin(auth);
         ensureTenant(tenantId);
-        ensureProfile(tenantId);
 
         String name = text(payload.get("instituteName"));
         String slug = text(payload.get("slug"));
@@ -79,6 +80,7 @@ public class PlatformInstituteSetupController {
         if (duplicate != null && duplicate > 0)
             throw new ApiException("VALIDATION_ERROR", "This institute slug is already in use.");
 
+        ensureProfile(tenantId);
         db.update("""
             update tenants
             set name=?,slug=?,logo_url=?,primary_color=?,secondary_color=?,
@@ -101,6 +103,7 @@ public class PlatformInstituteSetupController {
     }
 
     @PutMapping("/progress")
+    @Transactional
     @PreAuthorize("hasAuthority('platform.institutes.manage')")
     public ApiResponse<Void> progress(
             @PathVariable UUID tenantId,
@@ -108,7 +111,6 @@ public class PlatformInstituteSetupController {
             Authentication auth) {
         ensurePlatformAdmin(auth);
         ensureTenant(tenantId);
-        ensureProfile(tenantId);
 
         String step = nullable(payload.get("currentStep"));
         String status = nullable(payload.get("status"));
@@ -124,11 +126,17 @@ public class PlatformInstituteSetupController {
             try {
                 com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(completed);
                 if (!node.isArray()) throw new IllegalArgumentException();
-            } catch (Exception e) {
-                throw new ApiException("VALIDATION_ERROR", "completedSteps must be a JSON array.");
+                Set<String> seen = new HashSet<>();
+                for (com.fasterxml.jackson.databind.JsonNode value : node) {
+                    if (!value.isTextual() || !STEPS.contains(value.asText()) || !seen.add(value.asText()))
+                        throw new IllegalArgumentException();
+                }
+            } catch (Exception invalid) {
+                throw new ApiException("VALIDATION_ERROR", "completedSteps must contain unique valid setup step names.");
             }
         }
 
+        ensureProfile(tenantId);
         if ("GO_LIVE".equals(status)) {
             Map<String,Object> tenant = db.queryForMap(
                 "select name,slug from tenants where id=?", tenantId);
