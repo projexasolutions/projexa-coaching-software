@@ -1533,3 +1533,11 @@ The worker performs policy preparation twice, including after rate reservation, 
 - **Safety boundary:** The finance DUE/OVERDUE queue guard remains fail-closed and `app.whatsapp.dispatch.enabled` remains false by default. No migration or production configuration change was made. No live Meta request or delivery is claimed.
 - **Limitations:** This boundary serializes invoice payment updates with the final provider request only. Consent revocation, tenant suspension, WhatsApp settings disable, template changes and student/guardian contact-linkage changes are not yet locked with the send. The external HTTP call holds a database transaction and invoice lock for at most the configured client request timeout; load/connection-pool behavior must be reviewed before any operational enablement. Ambiguous provider outcomes remain dead-lettered, never automatically retried.
 - **Next:** Verify the PostgreSQL tests in CI; then design/test the final-send synchronization for consent, tenant/settings and template state. Keep finance queueing blocked until all required policy races and operational limits are verified.
+
+
+### M7b-5 CI correction checkpoint
+
+- Initial CI runs #911/#912 failed at Java compilation because the Spring-injected constructor and test constructor had identical parameter signatures, causing a duplicate-constructor/recursive-delegation error. No tests executed in those runs.
+- Corrected by keeping one public constructor with the configurable lock-timeout parameter; tests instantiate that same constructor directly. No production behavior or test assertions were weakened.
+- **Correction commit:** `de258f2d99892068438648d6f515907d5065c7cf`.
+- **Verification:** CI #920 was queued for the corrected commit at the time of this update. M7b-5 remains unverified until the API/PostgreSQL and frontend jobs complete successfully.
