@@ -1769,7 +1769,7 @@ Limitations:
 
 ## Exams/Results source audit — next concurrency defect (2026-12-02)
 
-**Status: source finding confirmed; implementation not yet committed.**
+**Status: backend lock-order fix and PostgreSQL regression committed; permission-aware UI committed; CI verification pending.**
 
 Coverage reviewed:
 - ExamManagementController lifecycle, configuration locking, subject/question selection and archive operations.
@@ -1786,4 +1786,23 @@ Findings:
 4. **Read-only UI mismatch:** ExamsPage and ResultsPage display generate/configure/publish controls without checking manage permissions; App routes lack matching read/manage guards. QuestionBankPage similarly displays its create form to users whose API permissions only allow exam read. Add permission-aware routes/navigation/actions.
 5. **Results stale-state race:** ResultsPage does not clear/fence prior exam data when the selected exam changes or a request fails; old results can remain visible under a newly selected exam. Add request sequencing and explicit loading/empty/error state.
 
-No exam/result code was changed in this checkpoint. Next milestone is the exam submission lock-order fix plus PostgreSQL concurrency regression, then permission-aware UI and lookup error handling. No migration or existing data was changed.
+Implementation commits:
+- `afcb2cd3cdff124cdbf9fe972730c862974c12a8`: exam → attempt lock order, student/enrollment FOR SHARE at attempt start, narrowed ExamEngineController missing-row catches, and PostgreSQL submission/finalization concurrency test.
+- `71f248fb295ab677bf77aa0fe12cf36e605b2959`: permission-aware Exams/Results/QuestionBank routes and UI actions, ResultsPage request fencing/loading/empty states, and question archive row locking.
+
+Verification:
+- Homework CI #1049/#1050 passed all three jobs.
+- Exam backend code/test CI #1053/#1054 and UI CI for commit `71f248fb295ab677bf77aa0fe12cf36e605b2959` were triggered; final API/PostgreSQL and frontend job conclusions are pending at this report revision. No pass is claimed yet.
+- New `ExamSubmissionConcurrencyPostgresTest` holds the exam row while attempting submission; submit must wait, then observe COMPLETED and leave the attempt IN_PROGRESS with no answer rows.
+
+Additional fixes:
+6. **Submit/result finalization race:** submit now reads the attempt's immutable exam ID, locks the tenant-scoped exam row, checks status, then locks the attempt row. This matches the exam → attempt lock order used by start and the exam lock used by results generate/publish.
+7. **Attempt-start eligibility TOCTOU:** start now selects and locks active student/enrollment rows FOR SHARE before inserting the attempt.
+8. **Question archive race:** question archive now locks the active question row, serializing it with exam question selection/update.
+9. **Read-only UI mismatch:** Exams/Results/QuestionBank routes and navigation are permission-aware; generate/publish/configuration/create actions are hidden and guarded for users without the corresponding manage permissions.
+10. **Stale ResultsPage state:** selected-exam loads now use request sequencing and clear old students/dashboard before loading or on failure; loading and empty states are explicit.
+
+Remaining:
+- ExamManagementController and ResultsAnalyticsController still contain broad missing-record catches that can mask database failures; narrow them and add regression tests.
+- Browser-level role/permission and result-switch testing remains outstanding.
+- No migration or existing data was changed.

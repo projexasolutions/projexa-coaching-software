@@ -936,3 +936,12 @@ The exam/result source audit found no transactional outbox publication from the 
 
 The next engineering milestone is to serialize exam submission with result generation/publication using a shared exam-row lock order, then add PostgreSQL concurrency coverage. WhatsApp result messaging remains not started; no synthetic event or live message is claimed.
 
+
+## Exam/results engineering checkpoint — 2026-12-02
+
+The exam submission/finalization race now has a code-level correction committed in `afcb2cd3cdff124cdbf9fe972730c862974c12a8`: submit uses the exam → attempt lock order, matching result generation/publication; attempt start locks active student/enrollment rows FOR SHARE. A PostgreSQL concurrency test covers submission waiting behind exam finalization. CI #1053/#1054 and the subsequent UI commit's CI were pending at this report revision.
+
+The UI permission alignment is committed in `71f248fb295ab677bf77aa0fe12cf36e605b2959`: Exams/Results/QuestionBank route guards and write-action visibility now match API permissions, and ResultsPage fences stale requests. The question archive operation also shares the question row lock used by exam question selection.
+
+No transactional outbox events are currently published by the exam submission or results publication paths. Do not wire exam-result WhatsApp alerts until explicit `exam.attempt.submitted` and `results.published` source events are published atomically with their source transactions. No WhatsApp result delivery is claimed.
+
