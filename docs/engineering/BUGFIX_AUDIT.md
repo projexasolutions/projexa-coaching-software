@@ -2301,3 +2301,13 @@ PostgreSQL CI showed that an AFTER UPDATE trigger runs after the immediate compo
 - The initial settings snapshot now joins an ACTIVE tenant. The conditional status update also requires the tenant to remain ACTIVE when the provider result is committed; suspension during the call produces a stale-result denial rather than updating connection state.
 - Added a regression test proving missing/inactive tenant settings do not call the provider. CI pending.
 
+
+
+### WhatsApp template-sync finalization race — corrected
+
+- The earlier tenant lifecycle guard prevented suspended tenants from starting a template-list request, but the provider call runs outside a database transaction. A tenant could be suspended or its WABA/token configuration changed while Meta was responding; the old response could then update local template approval state for a no-longer-current configuration.
+- Template sync now captures a non-plaintext configuration snapshot (WABA ID, Graph API version, encrypted access-token value, enabled state and connection state) before the provider request.
+- The provider request remains outside a database transaction. After a complete successful response, the transactional apply step locks rows in the stable order tenant -> WhatsApp settings -> templates, requires the tenant to remain ACTIVE and the settings snapshot to remain unchanged/CONNECTED, then applies provider template state. Stale responses are discarded without local template mutation.
+- Added unit regressions for suspension and settings changes between request and apply, plus a PostgreSQL 17 integration test for suspended-tenant rejection, changed-WABA rejection and successful current-snapshot application.
+- The immediately preceding tenant lifecycle guard commit `44036e4bf1e1934adf26f7077e6e04983bdedc00` passed CI #46840642906 (static, API/PostgreSQL and frontend all successful).
+- **This finalization correction is awaiting fresh push/PR CI; do not mark it verified until both workflows pass.** No live Meta call, credential change, production migration or template approval is claimed.
