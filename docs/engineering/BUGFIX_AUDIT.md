@@ -2194,3 +2194,19 @@ Consequently an assignment could be edited, moved or deleted after the automatio
 6. Only after those tests pass, design the tenant-local due-soon scheduler and unique per-student reminder ledger.
 
 **Do not activate** `homework.assignment.assigned` or `homework.assignment.due_soon` WhatsApp rules until M7b-7d is verified. Due-soon scheduling has not been implemented. Worker remains default-disabled.
+
+
+## M7b-7d — Homework final-send lifecycle safety (2026-12-02)
+
+**Status: Implemented; fresh PostgreSQL/CI verification pending. Homework WhatsApp activation remains blocked until CI passes.**
+
+- Added forward-only V54 whatsapp_homework_assignment_linkage: whatsapp_messages stores nullable assignment ID, batch ID and due-at snapshot; composite tenant-safe assignment/batch linkage; assignment-to-batch tenant FK; ON DELETE/ON UPDATE SET NULL for assignment/batch metadata; owner and finance/homework exclusivity checks; lookup index.
+- V54 preflights existing assignments against tenant-owned batches and aborts rather than repairing or deleting inconsistent records. Existing messages remain unlinked; no historical assignment is guessed.
+- Extended queue request, persistence, idempotency matching and claim projection with assignment metadata. Homework linkage requires a verified STUDENT or PRIMARY_GUARDIAN recipient and matching student identity; payload-path and invoice-linked homework messages are rejected.
+- AutomationExecutionService extracts assignmentId, batchId, studentId and optional dueAt from the source event and carries them through the existing queue.
+- Shared final-send locks the exact tenant-scoped assignment snapshot and ACTIVE batch before the queue claim, then verifies the student remains ACTIVE and enrolled in that batch. Assignment update/delete/batch move and due-date changes serialize against the bounded provider request.
+- Stale/deleted/due-date-changed/batch-moved assignment messages are cancelled without rate reservation or provider call. Assignment deletion/batch move clears only assignment and batch IDs; due-at remains a historical snapshot.
+- Added queue unit, migration schema, event-to-automation propagation and PostgreSQL final-send regression coverage for stale assignment state and actual database lock waits.
+- No due-soon scheduler implemented. It remains a separate milestone requiring tenant-local scheduling, a unique per-student reminder-date ledger, DST/reschedule/cancellation handling and assignment revalidation.
+- No rule activated, worker enablement changed, production migration run, secret changed or live Meta send.
+- Next: complete push/PR CI, add PostgreSQL enrollment deactivation/reassignment race coverage, and review V54 deployment preflight before any production rollout.

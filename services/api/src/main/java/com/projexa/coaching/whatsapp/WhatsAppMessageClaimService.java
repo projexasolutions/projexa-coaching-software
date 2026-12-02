@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,7 +37,8 @@ public class WhatsAppMessageClaimService {
         RETURNING m.id,m.tenant_id,m.recipient_e164,m.recipient_hash,m.recipient_ciphertext,
             m.template_name,m.template_language,m.parameters_ciphertext,m.parameters_digest,m.attempt_count,
             m.invoice_id,m.reminder_kind,m.reminder_date,m.days_overdue,
-            m.recipient_owner_type,m.recipient_student_id,m.recipient_parent_id
+            m.recipient_owner_type,m.recipient_student_id,m.recipient_parent_id,
+            m.assignment_id,m.assignment_batch_id,m.assignment_due_at
         """;
     private static final String FENCED_TRANSITION_SQL = """
         UPDATE whatsapp_messages
@@ -79,13 +81,14 @@ public class WhatsAppMessageClaimService {
                                 String parametersCiphertext, String parametersDigest, int attemptCount,
                                 UUID claimToken, UUID invoiceId, String reminderKind,
                                 java.time.LocalDate reminderDate, Integer daysOverdue,
-                                String recipientOwnerType, UUID recipientStudentId, UUID recipientParentId) {
+                                String recipientOwnerType, UUID recipientStudentId, UUID recipientParentId,
+                                UUID assignmentId, UUID assignmentBatchId, LocalDateTime assignmentDueAt) {
         public ClaimedMessage(UUID id, UUID tenantId, String recipientE164, String recipientHash,
                 String recipientCiphertext, String templateName, String templateLanguage,
                 String parametersCiphertext, String parametersDigest, int attemptCount, UUID claimToken) {
             this(id,tenantId,recipientE164,recipientHash,recipientCiphertext,templateName,templateLanguage,
                 parametersCiphertext,parametersDigest,attemptCount,claimToken,null,null,null,null,
-                "LEGACY_UNVERIFIED",null,null);
+                "LEGACY_UNVERIFIED",null,null,null,null,null);
         }
         public ClaimedMessage(UUID id, UUID tenantId, String recipientE164, String recipientHash,
                 String recipientCiphertext, String templateName, String templateLanguage,
@@ -93,7 +96,16 @@ public class WhatsAppMessageClaimService {
                 UUID invoiceId, String reminderKind, java.time.LocalDate reminderDate, Integer daysOverdue) {
             this(id,tenantId,recipientE164,recipientHash,recipientCiphertext,templateName,templateLanguage,
                 parametersCiphertext,parametersDigest,attemptCount,claimToken,invoiceId,reminderKind,
-                reminderDate,daysOverdue,"LEGACY_UNVERIFIED",null,null);
+                reminderDate,daysOverdue,"LEGACY_UNVERIFIED",null,null,null,null,null);
+        }
+        public ClaimedMessage(UUID id, UUID tenantId, String recipientE164, String recipientHash,
+                String recipientCiphertext, String templateName, String templateLanguage,
+                String parametersCiphertext, String parametersDigest, int attemptCount, UUID claimToken,
+                UUID invoiceId, String reminderKind, java.time.LocalDate reminderDate, Integer daysOverdue,
+                String recipientOwnerType, UUID recipientStudentId, UUID recipientParentId) {
+            this(id,tenantId,recipientE164,recipientHash,recipientCiphertext,templateName,templateLanguage,
+                parametersCiphertext,parametersDigest,attemptCount,claimToken,invoiceId,reminderKind,
+                reminderDate,daysOverdue,recipientOwnerType,recipientStudentId,recipientParentId,null,null,null);
         }
     }
 
@@ -108,7 +120,8 @@ public class WhatsAppMessageClaimService {
             text(row,"template_name"),text(row,"template_language"),text(row,"parameters_ciphertext"),
             text(row,"parameters_digest"),number(row,"attempt_count"),token,nullableUuid(row,"invoice_id"),
             text(row,"reminder_kind"),nullableDate(row,"reminder_date"),nullableNumber(row,"days_overdue"),
-            text(row,"recipient_owner_type"),nullableUuid(row,"recipient_student_id"),nullableUuid(row,"recipient_parent_id")));
+            text(row,"recipient_owner_type"),nullableUuid(row,"recipient_student_id"),nullableUuid(row,"recipient_parent_id"),
+            nullableUuid(row,"assignment_id"),nullableUuid(row,"assignment_batch_id"),nullableLocalDateTime(row,"assignment_due_at")));
     }
 
     /** Persist only while this worker still owns the processing claim. */
@@ -175,6 +188,13 @@ public class WhatsAppMessageClaimService {
     }
     private Integer nullableNumber(Map<String,Object> row,String key) {
         Object value=row.get(key);return value==null?null:value instanceof Number n?n.intValue():Integer.valueOf(value.toString());
+    }
+    private LocalDateTime nullableLocalDateTime(Map<String,Object> row,String key) {
+        Object value=row.get(key);
+        if(value==null)return null;
+        if(value instanceof Timestamp timestamp)return timestamp.toLocalDateTime();
+        if(value instanceof LocalDateTime dateTime)return dateTime;
+        return LocalDateTime.parse(value.toString().replace(' ','T'));
     }
     private UUID uuid(Map<String,Object> row,String key) {
         Object value=row.get(key); if(value==null) throw new IllegalStateException("Claimed message is missing "+key+".");

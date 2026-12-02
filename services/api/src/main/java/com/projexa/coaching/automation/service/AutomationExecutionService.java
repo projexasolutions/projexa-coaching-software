@@ -488,17 +488,49 @@ public class AutomationExecutionService {
             throw new IllegalArgumentException("WhatsApp template name or language is invalid");
         }
         ReminderMetadata reminder = reminderMetadata(payload);
+        AssignmentMetadata assignment = assignmentMetadata(payload);
+        if (assignment != null) {
+            if (reminder != null) throw new IllegalArgumentException("A WhatsApp message cannot carry both finance and homework linkage.");
+            if (resolvedStudentId == null || !resolvedStudentId.equals(assignment.studentId()))
+                throw new IllegalArgumentException("Homework assignment recipient must match the event student.");
+            if (!"STUDENT".equals(recipientOwnerType) && !"PRIMARY_GUARDIAN".equals(recipientOwnerType))
+                throw new IllegalArgumentException("Homework messages require a verified student or primary-guardian recipient.");
+        }
         whatsappQueue.enqueue(tenant, new WhatsAppMessageQueueService.EnqueueRequest(
                 recipient, templateName, language, parameters, idempotencyKey,
                 reminder == null ? null : reminder.invoiceId(),
                 reminder == null ? null : reminder.reminderKind(),
                 reminder == null ? null : reminder.reminderDate(),
                 reminder == null ? null : reminder.daysOverdue(),
-                recipientOwnerType,resolvedStudentId,resolvedParentId));
+                recipientOwnerType,resolvedStudentId,resolvedParentId,
+                assignment == null ? null : assignment.assignmentId(),
+                assignment == null ? null : assignment.batchId(),
+                assignment == null ? null : assignment.dueAt()));
     }
 
     public record ReminderMetadata(UUID invoiceId, String reminderKind,
                                   java.time.LocalDate reminderDate, Integer daysOverdue) {}
+    public record AssignmentMetadata(UUID assignmentId, UUID batchId, UUID studentId, LocalDateTime dueAt) {}
+
+    /** Extracts homework linkage; final-send independently locks and revalidates its lifecycle. */
+    public static AssignmentMetadata assignmentMetadata(Object payload) {
+        if (!(payload instanceof Map<?,?> map)) return null;
+        boolean present=map.containsKey("assignmentId")||map.containsKey("batchId")||map.containsKey("dueAt");
+        if(!present)return null;
+        Object assignmentValue=map.get("assignmentId"),batchValue=map.get("batchId"),studentValue=map.get("studentId");
+        if(assignmentValue==null||batchValue==null||studentValue==null)
+            throw new IllegalArgumentException("Homework assignment linkage is incomplete");
+        try {
+            UUID assignmentId=UUID.fromString(String.valueOf(assignmentValue));
+            UUID batchId=UUID.fromString(String.valueOf(batchValue));
+            UUID studentId=UUID.fromString(String.valueOf(studentValue));
+            Object dueValue=map.get("dueAt");
+            LocalDateTime dueAt=dueValue==null?null:dueValue instanceof LocalDateTime dt?dt:LocalDateTime.parse(String.valueOf(dueValue));
+            return new AssignmentMetadata(assignmentId,batchId,studentId,dueAt);
+        } catch(RuntimeException invalid) {
+            throw new IllegalArgumentException("Homework assignment linkage is invalid");
+        }
+    }
 
     /**
      * Extracts immutable finance reminder linkage for the queue. Dispatch-time invoice

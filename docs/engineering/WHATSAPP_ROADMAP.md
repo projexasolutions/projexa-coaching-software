@@ -1136,3 +1136,18 @@ Required before homework WhatsApp activation:
 Only after M7b-7d passes should the due-soon scheduler be implemented. Scheduler design must use tenant-local date/time, a unique per-tenant/assignment/student/reminder-date ledger, assignment revalidation and safe handling of DST/reschedule/cancellation.
 
 No homework WhatsApp rules should be activated; worker remains default-disabled.
+
+
+## M7b-7d — Homework final-send lifecycle safety
+
+**Status: Implemented; CI verification pending. Homework WhatsApp activation remains blocked until all jobs pass.**
+
+- V54 adds nullable assignment_id, assignment_batch_id and assignment_due_at to WhatsApp messages, composite tenant-safe FK to assignments, assignment-to-batch tenant integrity and an index.
+- Assignment deletion or batch-key change clears the persisted assignment/batch IDs through the FK action; due-at remains as a historical snapshot. A claimed message with the old snapshot is denied as stale.
+- Queue request, persistence, idempotency comparison and claim projection carry assignment linkage.
+- The Automation Engine accepts homework linkage only with a verified STUDENT or PRIMARY_GUARDIAN owner matching the event student; it rejects payload-path or invoice+homework combinations.
+- Shared final-send locks the assignment snapshot and ACTIVE batch before the queue row, then verifies the student remains ACTIVE and enrolled in that batch. Assignment update/delete/batch move and due-date changes serialize against the bounded provider request.
+- Worker maps stale assignment metadata and inactive enrollment to CANCELLED without provider send.
+- Regression coverage includes queue metadata/idempotency/validation, fresh V54 migration assertions, event-to-automation propagation, stale assignment suppression and PostgreSQL lock-wait tests for delete, due-date update and batch move.
+- No homework due-soon scheduler yet. No homework WhatsApp rule activated; worker remains default-disabled.
+- Next: complete push/PR CI, add enrollment deactivation/reassignment race coverage, then design the tenant-local due-soon reminder ledger and scheduler separately.

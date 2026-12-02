@@ -18,14 +18,16 @@ public class WhatsAppMessageQueueService {
         insert into whatsapp_messages(tenant_id,recipient_e164,recipient_hash,recipient_ciphertext,
             template_name,template_language,parameters_ciphertext,parameters_digest,idempotency_key,
             invoice_id,reminder_kind,reminder_date,days_overdue,
-            recipient_owner_type,recipient_student_id,recipient_parent_id,status)
-        values(?,null,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_POLICY')
+            recipient_owner_type,recipient_student_id,recipient_parent_id,
+            assignment_id,assignment_batch_id,assignment_due_at,status)
+        values(?,null,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_POLICY')
         on conflict (tenant_id,idempotency_key) do nothing
         """;
     private static final String LOOKUP_SQL = """
         select id,recipient_e164,recipient_hash,recipient_ciphertext,template_name,template_language,parameters_digest,status,
             invoice_id,reminder_kind,reminder_date,days_overdue,
-            recipient_owner_type,recipient_student_id,recipient_parent_id
+            recipient_owner_type,recipient_student_id,recipient_parent_id,
+            assignment_id,assignment_batch_id,assignment_due_at
         from whatsapp_messages where tenant_id=? and idempotency_key=?
         """;
     private static final int MAX_PARAMETERS = 20;
@@ -45,17 +47,26 @@ public class WhatsAppMessageQueueService {
                                 Map<String,String> parameters, String idempotencyKey,
                                 UUID invoiceId, String reminderKind, java.time.LocalDate reminderDate,
                                 Integer daysOverdue, String recipientOwnerType,
-                                UUID recipientStudentId, UUID recipientParentId) {
+                                UUID recipientStudentId, UUID recipientParentId,
+                                UUID assignmentId, UUID assignmentBatchId, java.time.LocalDateTime assignmentDueAt) {
         public EnqueueRequest(String recipientE164, String templateName, String templateLanguage,
                 Map<String,String> parameters, String idempotencyKey) {
             this(recipientE164,templateName,templateLanguage,parameters,idempotencyKey,
-                null,null,null,null,"PAYLOAD_PATH",null,null);
+                null,null,null,null,"PAYLOAD_PATH",null,null,null,null,null);
         }
         public EnqueueRequest(String recipientE164, String templateName, String templateLanguage,
                 Map<String,String> parameters, String idempotencyKey, UUID invoiceId,
                 String reminderKind, java.time.LocalDate reminderDate, Integer daysOverdue) {
             this(recipientE164,templateName,templateLanguage,parameters,idempotencyKey,
-                invoiceId,reminderKind,reminderDate,daysOverdue,"PAYLOAD_PATH",null,null);
+                invoiceId,reminderKind,reminderDate,daysOverdue,"PAYLOAD_PATH",null,null,null,null,null);
+        }
+        public EnqueueRequest(String recipientE164, String templateName, String templateLanguage,
+                Map<String,String> parameters, String idempotencyKey, UUID invoiceId,
+                String reminderKind, java.time.LocalDate reminderDate, Integer daysOverdue,
+                String recipientOwnerType, UUID recipientStudentId, UUID recipientParentId) {
+            this(recipientE164,templateName,templateLanguage,parameters,idempotencyKey,
+                invoiceId,reminderKind,reminderDate,daysOverdue,recipientOwnerType,recipientStudentId,
+                recipientParentId,null,null,null);
         }
     }
     public record QueueResult(UUID messageId, String status, boolean idempotent) {}
@@ -69,6 +80,7 @@ public class WhatsAppMessageQueueService {
         }
         validateReminderMetadata(request);
         validateRecipientOwner(request);
+        validateAssignmentMetadata(request);
         String payloadDigest = digest(parameterJson);
         String payloadCiphertext = cipher.encrypt(tenantId, parameterJson);
         String recipientHash = cipher.fingerprint(tenantId, request.recipientE164());
@@ -87,7 +99,8 @@ public class WhatsAppMessageQueueService {
         int inserted = db.update(INSERT_SQL, tenantId, recipientHash, recipientCiphertext, request.templateName(),
             request.templateLanguage(), payloadCiphertext, payloadDigest, request.idempotencyKey(),
             request.invoiceId(),request.reminderKind(),request.reminderDate(),request.daysOverdue(),
-            request.recipientOwnerType(),request.recipientStudentId(),request.recipientParentId());
+            request.recipientOwnerType(),request.recipientStudentId(),request.recipientParentId(),
+            request.assignmentId(),request.assignmentBatchId(),request.assignmentDueAt());
         Map<String,Object> existing = db.queryForMap(LOOKUP_SQL, tenantId, request.idempotencyKey());
         if (inserted == 0 && !matches(existing, request, payloadDigest, recipientHash)) {
             throw new IllegalArgumentException("The idempotency key is already used for a different message.");
@@ -154,7 +167,22 @@ public class WhatsAppMessageQueueService {
             && Objects.equals(nullableInteger(row.get("days_overdue")),request.daysOverdue())
             && Objects.equals(String.valueOf(row.get("recipient_owner_type")),request.recipientOwnerType())
             && Objects.equals(nullableUuid(row.get("recipient_student_id")),request.recipientStudentId())
-            && Objects.equals(nullableUuid(row.get("recipient_parent_id")),request.recipientParentId());
+            && Objects.equals(nullableUuid(row.get("recipient_parent_id")),request.recipientParentId())
+            && Objects.equals(nullableUuid(row.get("assignment_id")),request.assignmentId())
+            && Objects.equals(nullableUuid(row.get("assignment_batch_id")),request.assignmentBatchId())
+            && Objects.equals(nullableLocalDateTime(row.get("assignment_due_at")),request.assignmentDueAt());
+    }
+
+    private void validateAssignmentMetadata(EnqueueRequest request) {
+        UUID assignmentId=request.assignmentId(),batchId=request.assignmentBatchId();
+        java.time.LocalDateTime dueAt=request.assignmentDueAt();
+        boolean present=assignmentId!=null||batchId!=null||dueAt!=null;
+        if(!present)return;
+        if(assignmentId==null||batchId==null) throw new IllegalArgumentException("Homework assignment linkage must include assignment and batch IDs.");
+        if(request.invoiceId()!=null) throw new IllegalArgumentException("A WhatsApp message cannot carry both invoice and homework assignment linkage.");
+        if(!"STUDENT".equals(request.recipientOwnerType())&&!"PRIMARY_GUARDIAN".equals(request.recipientOwnerType()))
+            throw new IllegalArgumentException("Homework messages require a verified student or primary-guardian recipient.");
+        if(request.recipientStudentId()==null) throw new IllegalArgumentException("Homework messages require the linked student identity.");
     }
 
     private void validateRecipientOwner(EnqueueRequest request) {
@@ -188,6 +216,12 @@ public class WhatsAppMessageQueueService {
     private Integer nullableInteger(Object value) {
         if(value==null)return null;
         return value instanceof Number n?n.intValue():Integer.valueOf(value.toString());
+    }
+    private java.time.LocalDateTime nullableLocalDateTime(Object value) {
+        if(value==null)return null;
+        if(value instanceof java.sql.Timestamp timestamp)return timestamp.toLocalDateTime();
+        if(value instanceof java.time.LocalDateTime dateTime)return dateTime;
+        return java.time.LocalDateTime.parse(value.toString().replace(' ','T'));
     }
 
     private String digest(String payload) {

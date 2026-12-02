@@ -114,6 +114,8 @@ public class FinanceInvoiceReminderFinalSendService {
             invoiceStudentId = lockInvoiceStudent(claim);
             if (invoiceStudentId == null) return Result.denied("INVOICE_NOT_FOUND");
         }
+        String homeworkDenial = lockHomeworkAssignment(claim);
+        if (homeworkDenial != null) return Result.denied(homeworkDenial);
         if (!lockClaim(claim)) return Result.claimLost();
 
         // Every policy input is re-read after the locks are held.
@@ -227,6 +229,34 @@ public class FinanceInvoiceReminderFinalSendService {
     }
 
     /**
+     * Locks the exact assignment snapshot before the queue row. Homework update/delete
+     * paths lock the assignment first; V54 FK actions then update message linkage.
+     */
+    private String lockHomeworkAssignment(WhatsAppMessageClaimService.ClaimedMessage claim) {
+        UUID assignmentId=claim.assignmentId(),batchId=claim.assignmentBatchId();
+        java.time.LocalDateTime dueAt=claim.assignmentDueAt();
+        if(assignmentId==null&&batchId==null)return dueAt==null?null:"HOMEWORK_ASSIGNMENT_STALE";
+        if(assignmentId==null||batchId==null||claim.invoiceId()!=null||claim.recipientStudentId()==null
+                ||(!"STUDENT".equals(claim.recipientOwnerType())&&!"PRIMARY_GUARDIAN".equals(claim.recipientOwnerType())))
+            return "HOMEWORK_ASSIGNMENT_METADATA_INVALID";
+        try {
+            List<Map<String,Object>> assignments=db.queryForList("""
+                select id from assignments
+                where tenant_id=? and id=? and batch_id=? and due_at is not distinct from ?
+                for share
+                """,claim.tenantId(),assignmentId,batchId,dueAt);
+            if(assignments.size()!=1)return "HOMEWORK_ASSIGNMENT_STALE";
+            List<Map<String,Object>> batches=db.queryForList("""
+                select id from batches where tenant_id=? and id=? and status='ACTIVE' for share
+                """,claim.tenantId(),batchId);
+            return batches.size()==1?null:"HOMEWORK_ASSIGNMENT_STALE";
+        } catch(DataAccessException failure) {
+            if(isLockTimeout(failure))throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
+    }
+
+    /**
      * Revalidates the current owner under row locks held through the provider request.
      * Explicit payload-path contacts remain available for non-finance messages; invoice
      * reminders must still resolve to the invoice student or current primary guardian.
@@ -236,6 +266,8 @@ public class FinanceInvoiceReminderFinalSendService {
         String type=claim.recipientOwnerType();
         UUID studentId=claim.recipientStudentId(),parentId=claim.recipientParentId(),tenantId=claim.tenantId();
         if (type==null||"LEGACY_UNVERIFIED".equals(type)) return "RECIPIENT_OWNER_METADATA_LEGACY";
+        if (claim.assignmentId()!=null&&!"STUDENT".equals(type)&&!"PRIMARY_GUARDIAN".equals(type))
+            return "HOMEWORK_ASSIGNMENT_METADATA_INVALID";
         if ("PAYLOAD_PATH".equals(type)) {
             if (studentId!=null||parentId!=null) return "RECIPIENT_OWNER_METADATA_INVALID";
             return invoiceStudentId==null?null:lockInvoiceRecipient(tenantId,invoiceStudentId,recipient);
@@ -243,12 +275,12 @@ public class FinanceInvoiceReminderFinalSendService {
         if ("STUDENT".equals(type)) {
             if (studentId==null||parentId!=null) return "RECIPIENT_OWNER_METADATA_INVALID";
             if (invoiceStudentId!=null&&!invoiceStudentId.equals(studentId)) return "RECIPIENT_NO_LONGER_LINKED";
-            return lockStudentRecipient(tenantId,studentId,recipient);
+            return lockStudentRecipient(tenantId,studentId,recipient,claim.assignmentBatchId());
         }
         if ("PRIMARY_GUARDIAN".equals(type)) {
             if (studentId==null||parentId==null) return "RECIPIENT_OWNER_METADATA_INVALID";
             if (invoiceStudentId!=null&&!invoiceStudentId.equals(studentId)) return "RECIPIENT_NO_LONGER_LINKED";
-            return lockGuardianRecipient(tenantId,studentId,parentId,recipient);
+            return lockGuardianRecipient(tenantId,studentId,parentId,recipient,claim.assignmentBatchId());
         }
         return "RECIPIENT_OWNER_METADATA_INVALID";
     }
@@ -261,18 +293,37 @@ public class FinanceInvoiceReminderFinalSendService {
         return lockPrimaryGuardianRecipient(tenantId,studentId,null,recipient);
     }
 
-    private String lockStudentRecipient(UUID tenantId,UUID studentId,String recipient) {
+    private String lockStudentRecipient(UUID tenantId,UUID studentId,String recipient,UUID assignmentBatchId) {
         Map<String,Object> student=lockStudentRow(tenantId,studentId);
         if (student==null) return "RECIPIENT_NO_LONGER_LINKED";
         if (!"ACTIVE".equals(text(student,"status"))) return "STUDENT_INACTIVE";
+        String enrollmentDenial=lockActiveHomeworkEnrollment(tenantId,studentId,assignmentBatchId);
+        if(enrollmentDenial!=null)return enrollmentDenial;
         return recipient.equals(text(student,"phone"))?null:"RECIPIENT_NO_LONGER_LINKED";
     }
 
-    private String lockGuardianRecipient(UUID tenantId,UUID studentId,UUID parentId,String recipient) {
+    private String lockGuardianRecipient(UUID tenantId,UUID studentId,UUID parentId,String recipient,UUID assignmentBatchId) {
         Map<String,Object> student=lockStudentRow(tenantId,studentId);
         if (student==null) return "RECIPIENT_NO_LONGER_LINKED";
         if (!"ACTIVE".equals(text(student,"status"))) return "STUDENT_INACTIVE";
+        String enrollmentDenial=lockActiveHomeworkEnrollment(tenantId,studentId,assignmentBatchId);
+        if(enrollmentDenial!=null)return enrollmentDenial;
         return lockPrimaryGuardianRecipient(tenantId,studentId,parentId,recipient);
+    }
+
+    private String lockActiveHomeworkEnrollment(UUID tenantId,UUID studentId,UUID batchId) {
+        if(batchId==null)return null;
+        try {
+            List<Map<String,Object>> rows=db.queryForList("""
+                select id from enrollments
+                where tenant_id=? and student_id=? and batch_id=? and status='ACTIVE'
+                for share
+                """,tenantId,studentId,batchId);
+            return rows.isEmpty()?"HOMEWORK_ENROLLMENT_INACTIVE":null;
+        } catch(DataAccessException failure) {
+            if(isLockTimeout(failure))throw new InvoiceLockTimeoutException();
+            throw failure;
+        }
     }
 
     private Map<String,Object> lockStudentRow(UUID tenantId,UUID studentId) {
@@ -318,10 +369,14 @@ public class FinanceInvoiceReminderFinalSendService {
                   and recipient_owner_type=?
                   and recipient_student_id is not distinct from ?
                   and recipient_parent_id is not distinct from ?
+                  and assignment_id is not distinct from ?
+                  and assignment_batch_id is not distinct from ?
+                  and assignment_due_at is not distinct from ?
                 for update
                 """, claim.id(), claim.tenantId(), claim.claimToken(), claim.invoiceId(),
                 claim.reminderKind(), claim.reminderDate(), claim.daysOverdue(),claim.recipientOwnerType(),
-                claim.recipientStudentId(),claim.recipientParentId());
+                claim.recipientStudentId(),claim.recipientParentId(),claim.assignmentId(),
+                claim.assignmentBatchId(),claim.assignmentDueAt());
             return rows.size() == 1;
         } catch (DataAccessException failure) {
             if (isLockTimeout(failure)) throw new InvoiceLockTimeoutException();
