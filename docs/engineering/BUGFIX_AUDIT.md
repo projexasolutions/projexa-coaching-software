@@ -1509,3 +1509,14 @@ The worker performs policy preparation twice, including after rate reservation, 
 - **Outcome:** no new reproducible defect identified in this source pass. The invoice-number sequence is confirmed in V17. The reminder producer/queue guard and dispatch preflight remain fail-closed for due/overdue WhatsApp reminders.
 - **Verification limitation:** FinanceController tests remain primarily mocked-JdbcTemplate tests. Dedicated PostgreSQL payment-verification concurrency coverage (duplicate verify, competing partial payments and oversubscription) and browser-level finance UI testing remain outstanding. CI #889 and documentation verification runs #891/#892 passed static, API Maven/PostgreSQL and frontend unit/build, but those runs do not establish the missing finance concurrency scenarios.
 - **Next:** add focused PostgreSQL tests for concurrent payment verification and balance serialization; keep WhatsApp due/overdue dispatch disabled until the shared invoice/send boundary is reviewed and tested.
+
+
+## Finance payment verification concurrency tests — CI checkpoint (2026-12-02)
+
+- Added FinancePaymentVerificationPostgresTest using the dedicated CI PostgreSQL database and a Spring transaction proxy for the controller.
+- Scenario 1: two concurrent requests verify the same pending payment; the payment balance is applied once, one receipt is issued, and one finance.payment.confirmed outbox event is persisted.
+- Scenario 2: two concurrent 300.00 payments attempt to settle a 500.00 invoice; exactly one succeeds, the other remains PENDING, the invoice remains PARTIALLY_PAID with 300.00 collected, and only one receipt/outbox confirmation exists.
+- CI #895/#896 exposed a test-fixture compile error (the helper call omitted the student ID); corrected in commit 060170d1c09c0db5a6e5bff29d6d8967f6928dc8 without changing production code or weakening assertions.
+- **Verification:** CI #897 passed all three jobs (static, API Maven/PostgreSQL and web unit/build). PR verification #898 was in progress at this report revision. No migration or production data change was made.
+- **Limitations:** these tests cover payment-verification locking and balance serialization, not the finance WhatsApp dispatch/send boundary or consent race. Finance DUE/OVERDUE reminders remain fail-closed/default-disabled; browser-level finance testing remains pending.
+- **Next:** review a shared synchronization boundary for finance reminder dispatch and consent/settings revocation with focused PostgreSQL concurrency tests before lifting the reminder guard.
