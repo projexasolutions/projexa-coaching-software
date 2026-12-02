@@ -71,3 +71,15 @@ The candidate invoice-lock boundary is now implemented on the audit branch:
 **Operational caution:** the provider HTTP request executes while an invoice row lock and database transaction are held. The HTTP timeout is 10 seconds, transaction timeout 12 seconds, and lock acquisition timeout is bounded; nevertheless, connection-pool and throughput impact must be assessed before any operational enablement.
 
 The finance queue guard remains fail-closed, the worker remains default-disabled, and no live Meta delivery is claimed.
+
+
+## Consent synchronization checkpoint — 2026-12-02
+
+The finance final-send transaction now takes the same tenant/recipient-hash PostgreSQL advisory transaction lock as `WhatsAppConsentService.optIn/optOut`, before it reruns the final policy/preflight. PostgreSQL regressions verify:
+
+1. A committed opt-out is observed by final preflight and suppresses the provider request.
+2. If the finance send owns the recipient lock first, a concurrent opt-out waits until the bounded provider request finishes and the transaction releases the lock.
+
+CI #945/#946 passed the API/PostgreSQL tests, static checks, frontend unit tests and production build.
+
+**Important scope boundary:** this consent serialization currently applies only to invoice-linked finance reminder sends routed through this service. Non-finance WhatsApp messages still use the legacy worker path and do not hold the shared consent lock across the provider call. Tenant suspension, settings disable, template state and student/guardian contact-linkage changes also remain separate races. The finance queue guard stays closed and the worker remains default-disabled.
