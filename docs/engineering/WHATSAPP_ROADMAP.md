@@ -2833,3 +2833,18 @@ Complete CI #1460; add PostgreSQL lock-contention coverage for setup profile upd
 ### M7b-18 CI follow-up
 - CI #1460 (run 46906951421) passed static, API/PostgreSQL and web jobs for the Go Live guards, platform UI gate and browser regression cases.
 - CI #1465 (run 46907242096) includes the real PostgreSQL lock-contention test: static and API/PostgreSQL jobs passed; web Playwright job was still running at the time of this update. Overall workflow completion remains pending.
+
+
+### M7b-18 final verification — verified
+
+CI #1465 (run 46907242096) completed successfully:
+- Static checks passed.
+- API/PostgreSQL: 453 tests passed, zero failures/errors/skips; Maven BUILD SUCCESS.
+- `InstituteSetupStateTransitionPostgresTest`: 1/1 passed, confirming real PostgreSQL setup-profile lock contention and rejection of a committed CONFIGURING state.
+- Frontend unit tests: 38/38 passed.
+- Chromium Playwright: 23/23 passed.
+- TypeScript/Vite production build passed.
+
+No WhatsApp dispatch, credentials, worker flags, webhook behavior or production data changed in this adjacent setup milestone.
+
+Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/46907242096
