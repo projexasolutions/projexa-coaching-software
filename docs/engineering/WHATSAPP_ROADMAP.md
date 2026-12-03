@@ -3397,3 +3397,13 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - **V62 remains not started.** Next: verify exact official Meta account-event contracts; implement a separate forward-only WABA/phone ledger and parser; add PostgreSQL duplicate/stale/conflicting-event/expiry/tenant/concurrency tests; integrate capability-aware state enforcement into the existing final-send transaction; then add account-health UI.
 - Do not infer account restrictions from free-text alerts, apply calling-only restrictions to messaging, treat scheduled disable as effective disable, or auto-enable local dispatch on reinstatement. Keep dispatch default-disabled pending verification.
 - Partner event routing and live Meta validation remain blocked pending verified ownership mapping and approved Meta setup. No application code, migration or production data was changed in this checkpoint.
+
+
+## Scheduled checkpoint — 2026-12-03 18:55 IST
+
+- **Reverified source:** shared callback signature verification and tenant routing remain implemented for messages, template status/quality/category and phone-number quality. Existing webhook test source covers signed multi-WABA delivery routing and WABA-level template fan-out.
+- **Account events remain unimplemented:** `account_update` and `account_alerts` are not explicitly routed or durably recorded; the shared router increments its unsupported-field counter. Do not report account webhook support as complete.
+- **Final-send gap:** the shared final-send transaction serializes tenant, settings, template, consent, invoice/homework, claim, recipient and rate checks before the provider request, but does not check WABA/phone operational restrictions.
+- **Status:** V61 throughput signals are not an account restriction ledger. V62 account operational-state ledger is **not started**; discovery/contract verification is the current prerequisite. No V62 migration, parser, tests or UI is claimed.
+- **Prior verification:** push CI #1629 passed for commit `dc37ba39dd066543df2279933db7fd00e1435410`; this does not verify account-event processing or live Meta delivery.
+- **Next milestone:** verify Meta account-event payload contracts, then implement WABA/phone scoped event persistence, dedupe and ordering, expiry/disable/reinstate semantics, final-send enforcement and PostgreSQL concurrency tests. Keep worker and production activation gates disabled until end-to-end security verification.
