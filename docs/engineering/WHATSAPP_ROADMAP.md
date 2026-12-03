@@ -3386,3 +3386,14 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - **Status:** V62 **not started**; implementation is blocked on verified Meta account-event payload contract/fixtures. No guessed schema or blanket account-disable behavior will be introduced.
 - **Next milestone:** verify event envelope/discriminator/restriction/expiry semantics; add forward-only ledger + idempotency/ordering tests; implement webhook processing; add capability-aware final-send enforcement with a compatible lock order; run concurrency/API/frontend CI; then expose account health in settings. Keep outbound worker default-disabled.
 - **Verification limitation:** this checkpoint was source inspection only; no application code, migration, live Meta request, or new test run was performed.
+
+
+## 2026-12-03 17:57 IST — source and CI checkpoint
+
+- Current audit PR head before this documentation update: `0be042c3ec895c6742ce73fe4f8780f4001a3359`; push workflow #47091571151 completed successfully for that exact head.
+- Revalidated the shared webhook router: account_update/account_alerts remain unhandled and enter the generic ignored-field counter. Existing raw-body HMAC and tenant/app-secret routing remain in place.
+- Revalidated final-send: tenant/settings/template/consent/domain/claim/recipient checks and rate reservation occur before the provider call, but account operational state is not checked.
+- V61 remains a throughput/verified-phone-ownership migration only. Existing PostgreSQL webhook tests do not cover account restriction replay, ordering, expiry, disable or reinstatement.
+- **V62 remains not started.** Next: verify exact official Meta account-event contracts; implement a separate forward-only WABA/phone ledger and parser; add PostgreSQL duplicate/stale/conflicting-event/expiry/tenant/concurrency tests; integrate capability-aware state enforcement into the existing final-send transaction; then add account-health UI.
+- Do not infer account restrictions from free-text alerts, apply calling-only restrictions to messaging, treat scheduled disable as effective disable, or auto-enable local dispatch on reinstatement. Keep dispatch default-disabled pending verification.
+- Partner event routing and live Meta validation remain blocked pending verified ownership mapping and approved Meta setup. No application code, migration or production data was changed in this checkpoint.
