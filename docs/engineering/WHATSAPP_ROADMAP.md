@@ -3335,3 +3335,12 @@ V62 must add scoped normalized state and webhook ledger, monotonic DISABLE/SCHED
 - The existing `FinanceInvoiceReminderFinalSendService.sendLocked()` remains the only final-send enforcement insertion point. Webhook updates and final-send reads need a documented, shared lock order and bounded lock timeout.
 - **Status:** account-event ledger — not started; account parser — not started; final-send enforcement — not started; account-health UI — not started; partner mapping — blocked pending verified ownership contract; live Meta verification — blocked pending approved Meta app/WABA setup.
 - **This checkpoint did not change application code or migrations and did not run tests/CI.** Next: V62 schema + normalized account-event service + PostgreSQL dedupe/order tests, followed by transactional send enforcement.
+
+
+## Verification checkpoint — 2026-12-03 13:59 IST
+
+- Re-inspected the shared webhook router, final-send transaction, dispatch policy, V61 migration, and shared-webhook PostgreSQL test fixture on `audit/continuous-bugfix-loop-2026-11`.
+- The shared router currently authenticates the original raw body against tenant-encrypted app secrets, then acquires active tenant/settings locks in deterministic tenant order. Explicit account restriction event processing is still absent from the inspected routing branches.
+- The final-send transaction revalidates tenant lifecycle, settings, approved template, consent, optional invoice, homework, fenced claim, recipient ownership and rate capacity before calling the Meta provider. Account operational-state enforcement is not yet present.
+- Push CI for commit `0fb0a87a78164d637f0322e3d65bf07192b1fcf6` completed successfully as run #1613; static, API, web (unit/E2E/build), and backend-authenticated browser tenant-isolation jobs all passed. This is repository CI evidence only, not live Meta verification.
+- **V62 status: not started.** No account restriction migration or production sending activation is claimed. Next milestone remains an isolated WABA/phone account-event ledger with replay/order/expiry tests, followed by transactionally serialized final-send enforcement.
