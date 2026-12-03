@@ -3658,3 +3658,12 @@ No application code, migration, production data, secrets, base branch, PR merge 
 - **Verification:** source and diff reviewed through GitHub; no local Maven execution available in this run. CI for the new application commits must complete before marking the fix verified. The added unit tests verify service lock usage; a real PostgreSQL two-transaction archive-vs-session concurrency test remains required.
 - **Limitations:** verify all other stream lifecycle writers (including bulk/import paths) use the same repository lock. Current attendance lock order is batch → academic year/class → stream; stream update/delete lock only the stream row, so the inspected writer introduces no reverse batch lock.
 - **Next:** add PostgreSQL concurrency test, inspect all stream mutation paths and migration constraints, complete Attendance frontend loading/error/empty/retry audit, then resume WhatsApp V62 account-state ledger discovery and implementation. No destructive migration, production data change, secret change, merge or live provider call.
+
+
+## 2026-12-03 — Attendance stream-lock regression verification
+
+- **Implementation:** StreamService update/delete acquire the tenant-scoped PESSIMISTIC_WRITE stream lock; AttendanceController locks batch/academic rows, then separately locks the optional stream row (the stream is nullable on the LEFT JOIN and cannot be included in that FOR UPDATE clause).
+- **Regression tests:** StreamServiceTest verifies both lifecycle paths use the locked lookup. The first full CI run executed these two tests successfully, but one older AttendanceControllerTest assertion failed because the implementation correctly added two stream-lock queries.
+- **Test correction:** Updated createSessionLocksBatchToSerializeSessionSlotCreation to assert the three-query sequence and the separate active stream FOR UPDATE query.
+- **Verification:** Initial run #1645: web unit tests, Playwright E2E, production build, static checks and authenticated browser tenant-isolation job passed; API had 474 tests with one stale Mockito query-count/verification assertion failure. Corrected in commit 2f633cf292fdd91ef1bfa775c1c728a1b7a63c90; rerun CI pending.
+- **Remaining limitation:** No dedicated two-transaction PostgreSQL test yet exercises archive-versus-session creation. Do not mark Attendance fully verified until that test and frontend state/error review are complete.
