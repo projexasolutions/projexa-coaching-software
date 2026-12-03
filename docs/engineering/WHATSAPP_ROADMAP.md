@@ -3243,3 +3243,13 @@ No V62 migration or account-event code was added in this run. No production migr
 - Docs-only push #1582 (run `46986225979`) and PR #1583 (run `46986233314`) both completed successfully. They are not a substitute for V62 application-code CI.
 - V62 remains **NOT STARTED**. No schema or handler should be added until restriction scope and exact account/phone ownership are modeled. Partner events remain blocked pending verified App ID/partner-WABA/customer-WABA/tenant mapping.
 - Keep worker default-disabled, finance DUE/OVERDUE fail-closed, and raw Meta alert/remediation prose out of persistence. No live Meta integration verification is claimed.
+
+
+## Scheduled account-state implementation gate — 2026-12-03 05:40 IST
+
+- Current-source reinspection confirms the dispatch policy still has no Meta account operational-state lookup and the shared callback still ignores `account_update`/`account_alerts`; V62 is not implemented.
+- V61 display-number mapping and throughput event ledger remain in place. Duplicate/invalid existing ownership aborts V61; provider tier is operational metadata only and must not be treated as an account restriction.
+- V62 must add a forward-only normalized ledger with WABA-vs-phone scope, provider timestamp ordering, duplicate idempotency and conflicting same-time rejection. Apply only documented messaging restrictions at the existing final-send boundary; calling/add-phone restrictions must not block messaging, generic violations/alerts are not automatic bans, and REINSTATE never auto-enables the local worker.
+- Partner event handling remains blocked until explicit Meta App ID / partner WABA / customer WABA / tenant mapping and signature-candidate selection are verified. Do not route by outer `entry.id` alone.
+- CI evidence retained: V61 application code push #1579 and PR #1580 passed; docs checkpoint push #1582 and PR #1586 passed. These are historical verification points, not V62 verification.
+- No V62 code/migration or live Meta integration was added in this checkpoint. Worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
