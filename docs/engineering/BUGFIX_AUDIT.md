@@ -3416,3 +3416,13 @@ This is a UI presentation fix only; it does not change dispatch eligibility, acc
 - Current source shows no V62 account ledger, migration, webhook branch or final-send restriction check. V62 remains NOT STARTED. Do not claim account restriction support.
 - Partner events remain blocked until explicit Meta App ID / partner WABA / customer WABA / tenant mapping and signature-candidate routing are verified. Preserve WABA vs phone restriction scope and never store raw webhook bodies, alert descriptions or remediation prose.
 - No application code or migration changed in this checkpoint. No production data/secret change, merge, worker activation or live Meta delivery.
+
+
+## Scheduled checkpoint — 2026-12-03 09:36 IST
+
+- Re-read the current audit-branch copies of this report, the WhatsApp roadmap, `WhatsAppDispatchPolicyService`, and `WhatsAppSharedWebhookService`. The branch comparison against `feat/phase-1-auth-access` reports 901 commits ahead and 0 behind, with merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Confirmed source gap: dispatch policy checks tenant/settings/template/variable mapping/consent but has no Meta account operational-state check. The shared webhook validates and routes template, phone-throughput and message events but has no `account_update` or `account_alerts` processor.
+- Reconfirmed the production worker uses the shared final-send service. Account restriction enforcement must be serialized in that existing transaction before the provider side effect; a preliminary policy check alone is insufficient.
+- V62 remains NOT STARTED. No application code, migration, or tests were changed in this checkpoint. No fresh test execution or CI pass is claimed.
+- Existing worker and finance reminder gates remain default-disabled/fail-closed. Partner webhook routing remains blocked until a verified Meta App ID → partner WABA → customer WABA → tenant ownership map exists.
+- Next: implement the WABA-level event ledger and monotonic restriction processor as one isolated slice, add same-transaction final-send enforcement and PostgreSQL replay/concurrency tests, then proceed to phone-level/alert mappings only after ownership tests pass.
