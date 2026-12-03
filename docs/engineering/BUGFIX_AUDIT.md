@@ -3555,3 +3555,23 @@ Implement the schema-validated WABA-level account event ledger only after the ex
 - No application code or migration was changed in this checkpoint. Account event payload discriminators, restriction types, expiry fields and disable/reinstate semantics must be validated against a captured/documented Meta contract before parsing or persisting them. Guessing fields or turning all account events into a blanket disable would be unsafe.
 - V62 remains **not started**. Next: establish verified account-event fixtures/schema; design a WABA-scoped event ledger with idempotency and monotonic provider timestamps; add parser/replay/expiry tests; then integrate a capability-aware state check into final-send under a documented lock order; finally add concurrent webhook-versus-send tests and settings UI.
 - No fresh API/frontend/CI run was performed for this checkpoint.
+
+
+## Scheduled engineering checkpoint — 2026-12-03 17:57 IST
+
+### Repository and CI
+- Re-fetched PR #10: head `0be042c3ec895c6742ce73fe4f8780f4001a3359`, base `feat/phase-1-auth-access`; PR remains open, draft and unmerged.
+- Compared the audit branch with the base: 917 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Push workflow #47091571151 for head `0be042c3ec895c6742ce73fe4f8780f4001a3359` completed with conclusion **success**. This verifies the repository CI workflow at that exact commit; it does not verify new V62 code or live Meta integration.
+
+### Fresh source revalidation
+- Re-fetched `WhatsAppSharedWebhookService.java` (blob `f26e3eab`): raw-body signature validation and tenant/app-secret routing precede event dispatch. Explicitly handled fields include template status, template quality/category and phone-number quality. The fallback at approximately line 268 increments `unroutedIgnored`; `account_update` and `account_alerts` remain without explicit durable handling.
+- Re-fetched `FinanceInvoiceReminderFinalSendService.java` (blob `6faf82fc`): `sendLocked` revalidates tenant, settings, approved template, consent, invoice/homework state, claim and recipient ownership, reserves rate capacity, then invokes the provider. No account operational-state lookup is present before the provider call.
+- Re-fetched `V61__whatsapp_phone_throughput_signals.sql` (blob `37ccc058`): the migration stores throughput tiers/signals and enforces normalized verified display-phone ownership. It is not an account restriction ledger and must not be repurposed.
+- Re-fetched `WhatsAppSharedWebhookPostgresTest.java` (blob `e8844af4`): current visible test cases cover shared challenge, signed multi-WABA routing, template fanout, mixed app-secret rejection and V59 phone uniqueness; account restriction replay/order/expiry/disable/reinstate cases are absent.
+
+### Status and next work
+- **Confirmed gap:** authenticated account callbacks can still be counted as ignored; final-send has no account restriction check.
+- **V62 status: not started.** Do not guess account-specific Meta payload fields or translate free-text alerts into blanket bans. First verify official payload discriminators, restriction scope, effective/expiry semantics and event ordering. Then implement a separate forward-only WABA/phone ledger, parser and PostgreSQL replay/order/tenant/concurrency tests; integrate the resulting capability state into `sendLocked` using a documented shared lock order; only then add account-health UI.
+- Partner callback routing remains blocked until App ID → partner WABA → customer WABA → tenant ownership is verified. Live Meta verification remains blocked pending approved external setup and credentials.
+- No application code or migration was changed in this checkpoint; no new V62 tests were run. No production data, secrets, local changes, base branch or PR merge state were modified.
