@@ -3253,3 +3253,12 @@ No V62 migration or account-event code was added in this run. No production migr
 - Partner event handling remains blocked until explicit Meta App ID / partner WABA / customer WABA / tenant mapping and signature-candidate selection are verified. Do not route by outer `entry.id` alone.
 - CI evidence retained: V61 application code push #1579 and PR #1580 passed; docs checkpoint push #1582 and PR #1586 passed. These are historical verification points, not V62 verification.
 - No V62 code/migration or live Meta integration was added in this checkpoint. Worker remains default-disabled; finance DUE/OVERDUE remains fail-closed.
+
+
+## 2026-12-03 checkpoint — V62 remains gated
+
+- **Source-confirmed V61:** shared callback routing resolves phone throughput by the verified normalized display number and rejects missing/ambiguous ownership; V61 stores a tenant-bound keyed phone fingerprint and provider event watermark.
+- **Account events:** `account_update` and `account_alerts` are not yet implemented in the shared router. Unknown callback fields are ignored.
+- **Dispatch:** the current policy evaluator checks tenant/settings/template/variable mapping/consent but contains no Meta account restriction lookup. Do not treat its read-only eligibility result as final-send proof.
+- **Next milestone:** trace the actual queue claim and final-send transaction, including lock order and phone/WABA ownership, before adding V62 state. Test scoped DISABLE/REINSTATE ordering, scheduled disable, replay/conflict, stale callbacks, WABA vs phone restrictions, and alert entity ownership. Partner routing remains blocked until an explicit verified Meta App ID/partner-WABA/customer-WABA/tenant mapping exists.
+- **Status:** V61 previously verified; V62 not started. This checkpoint was source inspection only; no code, migration, or test execution occurred in this run. No new CI pass or live Meta integration is claimed.
