@@ -3286,3 +3286,13 @@ The production worker delegates to `FinanceInvoiceReminderFinalSendService.sendA
 Source re-audit confirms the final-send transaction is `FinanceInvoiceReminderFinalSendService.sendAny → sendLocked`; tenant/settings/template/consent, optional invoice, homework, fenced claim, recipient ownership and rate reservation are revalidated before Meta. The current dispatch policy does not query Meta account operational state, and the shared webhook router does not process `account_update` or `account_alerts`. Therefore V62 remains NOT STARTED.
 
 V62 must add scoped normalized state and webhook ledger, monotonic DISABLE/SCHEDULE_FOR_DISABLE/REINSTATE processing, then serialize final-send reads with webhook updates at the same entity state. Partner events remain blocked pending verified App ID → partner WABA → customer WABA → tenant mapping. No V62 code/migration or live Meta verification is claimed.
+
+
+## Scheduled checkpoint — 2026-12-03 09:36 IST
+
+- Re-audited the live audit-branch source for dispatch policy and shared webhook routing. The current policy enforces tenant lifecycle, enabled/connected settings, approved template, exact variable mapping and explicit consent; it does not yet consult Meta account operational state.
+- The shared webhook currently routes template status/quality/category, phone-number throughput and message events. `account_update` and `account_alerts` are not implemented; do not mark these event families complete.
+- Final-send enforcement must occur in the existing transactional `sendLocked` path before the external Meta request, with webhook state writes serialized against the same WABA/phone state rows. Preserve existing lock order and bounded transaction duration.
+- **Status:** V61 previously CI-verified; V62 NOT STARTED. This checkpoint was source inspection only; no V62 code, migration, or tests were created and no new CI result is claimed.
+- **Partner routing blocker:** do not fan out partner callbacks until explicit verified Meta App ID, partner WABA, customer WABA and tenant mapping is available. Ambiguous or unmapped ownership must fail closed.
+- Next milestone: WABA-level account event ledger + monotonic disable/scheduled-disable/reinstate processing + final-send suppression + PostgreSQL duplicate/stale/conflict/concurrency tests. Keep the WhatsApp worker disabled by default.
