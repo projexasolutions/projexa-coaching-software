@@ -3267,3 +3267,13 @@ No V62 migration or account-event code was added in this run. No production migr
 ## V62 transaction integration detail — 2026-12-03
 
 The production worker delegates to `FinanceInvoiceReminderFinalSendService.sendAny` (transaction timeout 16 seconds). The final-send transaction currently validates/locks tenant, settings, approved template, consent advisory key, optional invoice, homework assignment/batch/submission, fenced queue claim, current recipient ownership and rate reservation before calling Meta. Account restrictions must be loaded and locked in this same transaction before the external send, with webhook updates serialized against the same entity-state rows. Preserve the established lock order and distinguish WABA- and phone-scoped restrictions. This is source-traced design only; V62 code and tests remain not started.
+
+
+## Scheduled checkpoint — 2026-12-03 07:53 IST
+
+- Revalidated exact current PR head `390599cbc3933ca75e2e8c6fb044e1f2a0436817`; push run 47012810987 and PR run 47012816652 both completed successfully. These are verification of the existing head, not V62.
+- Re-fetched final-send source. The production `sendAny` transaction locks tenant → settings → template → recipient consent → optional invoice → homework state → fenced message claim → recipient ownership → rate reservation, then calls Meta before transaction completion (16-second transaction timeout; configurable short PostgreSQL lock timeout).
+- V62 must read/lock the normalized provider operational state in that same final-send transaction before the provider side effect. Account webhook writes must use the same entity-row serialization. Preserve the established lock order and bounded transaction; never perform a second policy engine or infer phone restrictions from WABA status.
+- V62 remains NOT STARTED: account webhook branches and account-state final-send checks are absent. Partner events remain blocked pending verified App ID/partner-WABA/customer-WABA/tenant mapping.
+- First implementation slice: WABA-level restriction ledger and processor, monotonic DISABLE/SCHEDULE_FOR_DISABLE/REINSTATE handling, duplicate/conflict/stale event tests and final-send suppression. Add phone-scoped restrictions and account-alert entity types only after ownership mapping tests pass.
+- No application code, migration or tests changed in this checkpoint. No production migration, secret/data change, merge, local checkout change or live Meta delivery.
