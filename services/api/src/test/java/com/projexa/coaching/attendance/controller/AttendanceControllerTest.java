@@ -140,11 +140,14 @@ class AttendanceControllerTest {
         controller.createSession(new AttendanceController.SessionRequest(BATCH, null, null, LocalDate.now(), LocalTime.of(9,0), LocalTime.of(10,0)));
 
         var lockSql = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(db).query(lockSql.capture(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT));
-        assertTrue(lockSql.getValue().contains("ay.status='ACTIVE'"));
-        assertTrue(lockSql.getValue().contains("c.active=true"));
-        assertTrue(lockSql.getValue().contains("st.active=true"));
-        assertTrue(lockSql.getValue().contains("for update of b, ay, c"));
+        verify(db, org.mockito.Mockito.times(3)).query(lockSql.capture(), any(ResultSetExtractor.class), eq(BATCH), eq(TENANT));
+        assertTrue(lockSql.getAllValues().get(0).contains("ay.status='ACTIVE'"));
+        assertTrue(lockSql.getAllValues().get(0).contains("c.active=true"));
+        assertTrue(lockSql.getAllValues().get(0).contains("for update of b, ay, c"));
+        assertTrue(lockSql.getAllValues().get(1).contains("select stream_id from batches"));
+        assertTrue(lockSql.getAllValues().get(2).contains("from streams"));
+        assertTrue(lockSql.getAllValues().get(2).contains("active=true"));
+        assertTrue(lockSql.getAllValues().get(2).contains("for update"));
     }
     @Test
     void rejectsSubjectNotMappedToBatchClassAndAcademicYear() {
