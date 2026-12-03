@@ -3676,3 +3676,26 @@ No application code, migration, production data, secrets, base branch, PR merge 
 - **CI:** Push run #1651 completed successfully. All four jobs passed: API Maven tests, frontend unit + Playwright E2E + production build, static source/migration checks, and backend-authenticated browser tenant-isolation checks. Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47160255146
 - **Limitations:** CI passing does not replace a dedicated two-transaction PostgreSQL race test for archive-versus-session creation. That remains required before marking the concurrency scenario fully verified. Recheck all stream mutation paths and UI loading/error/empty/retry behavior in the next Attendance pass.
 - **Next module:** Continue the finance/payment lifecycle audit, especially transactional payment verification, invoice balance revalidation, outbox rollback behavior and WhatsApp reminder suppression after full/partial payment.
+
+
+## Scheduled engineering checkpoint — 2026-12-04 02:36 IST
+
+### Repository integrity
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: 936 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The audit branch exists. This run did not merge, change the base branch, alter secrets, run migrations, or touch the local checkout.
+
+### Attendance revalidation
+- Re-read the current tenant-scoped `StreamRepository.findByIdAndTenantIdForUpdate` implementation and the full `LiveAttendancePage` source in `Phase1Pages.tsx`.
+- Attendance UI has explicit batch/subject loading errors with retry, session loading, empty-session state, roster loading/error/retry, empty-roster state, disabled save/close actions while loading or errored, and request/selection fencing for session-list loads. Selected-session roster/summary requests use effect cancellation.
+- Stream lifecycle locking and the corrected query-sequence test are present. Push CI #1651 passed all four jobs (API, web unit/E2E/build, static checks, authenticated browser tenant-isolation): https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47160255146.
+- **Still not fully verified:** no dedicated two-transaction PostgreSQL test reproduces archive/deactivation racing session creation. Do not mark that concurrency scenario complete based on unit tests and CI alone.
+
+### Finance — new reproducible frontend race
+- Re-read `LiveFinancePage` and its `refresh()` implementation. It starts an unsequenced set of summary and pending-payment requests; overlapping refreshes can resolve out of order. An older response can overwrite the newer summary/pending-payment state, and an older completion can clear the shared loading flag while the latest request is still pending.
+- This is a confirmed source-level stale-response race. No code fix or regression test was committed in this run; the fix should fence each refresh with a monotonically increasing request ID and guard every state write/finally transition. Add a focused regression test for out-of-order completion before claiming resolution.
+- Backend payment verification and reminder safeguards remain as previously audited; no new backend defect was established in this pass.
+
+### Next
+1. Add a request-fence regression for Finance summary/pending-payment refresh and guard stale writes.
+2. Add the Attendance two-transaction PostgreSQL race test and inspect remaining stream mutation paths.
+3. Continue V62 only after official Meta account-event contract evidence is available; do not infer restriction payload semantics.
