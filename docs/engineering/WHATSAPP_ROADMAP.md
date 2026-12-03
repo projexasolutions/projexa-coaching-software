@@ -3277,3 +3277,12 @@ The production worker delegates to `FinanceInvoiceReminderFinalSendService.sendA
 - V62 remains NOT STARTED: account webhook branches and account-state final-send checks are absent. Partner events remain blocked pending verified App ID/partner-WABA/customer-WABA/tenant mapping.
 - First implementation slice: WABA-level restriction ledger and processor, monotonic DISABLE/SCHEDULE_FOR_DISABLE/REINSTATE handling, duplicate/conflict/stale event tests and final-send suppression. Add phone-scoped restrictions and account-alert entity types only after ownership mapping tests pass.
 - No application code, migration or tests changed in this checkpoint. No production migration, secret/data change, merge, local checkout change or live Meta delivery.
+
+
+## Scheduled verification checkpoint — 2026-12-03 08:50 IST
+
+**V61 verified; V62 not started.** Current branch head `3f2eb1768fb6532bf436462ad0316cf82d7e3c62` has successful push CI #1597 (47019360003) and PR CI #1598 (47019363757). Both ran static checks, Maven/PostgreSQL API tests, frontend unit + Playwright + production build, and real Spring-authenticated browser tenant-isolation checks.
+
+Source re-audit confirms the final-send transaction is `FinanceInvoiceReminderFinalSendService.sendAny → sendLocked`; tenant/settings/template/consent, optional invoice, homework, fenced claim, recipient ownership and rate reservation are revalidated before Meta. The current dispatch policy does not query Meta account operational state, and the shared webhook router does not process `account_update` or `account_alerts`. Therefore V62 remains NOT STARTED.
+
+V62 must add scoped normalized state and webhook ledger, monotonic DISABLE/SCHEDULE_FOR_DISABLE/REINSTATE processing, then serialize final-send reads with webhook updates at the same entity state. Partner events remain blocked pending verified App ID → partner WABA → customer WABA → tenant mapping. No V62 code/migration or live Meta verification is claimed.
