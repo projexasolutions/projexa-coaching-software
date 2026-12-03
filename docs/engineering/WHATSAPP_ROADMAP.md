@@ -3375,3 +3375,14 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 **Status:** WABA account ledger — not started; account parser — not started; final-send enforcement — not started; PostgreSQL regression tests — not started; account-health UI — not started; partner webhook routing — blocked pending verified App ID/partner-WABA/customer-WABA/tenant mapping; live Meta verification — blocked pending approved Meta setup.
 
 **This checkpoint:** repository comparison 913 ahead / 0 behind; source inspection only; no V62 code, migration, tests, new CI pass or live Meta delivery. Next: verify exact account event fixtures, implement a forward-only scoped ledger, add replay/order/expiry/tenant/concurrency PostgreSQL tests, then integrate into `sendLocked`. Keep dispatch default-disabled.
+
+
+## 2026-12-03 checkpoint — shared webhook and final-send re-audit
+
+- **Verified source:** shared webhook authenticates the raw body, resolves active tenant settings by WABA, validates a unique matching Meta app secret, then acquires deterministic tenant/settings share locks. Message callbacks route by exact phone-number ID; phone quality callbacks route by normalized verified display number; WABA template events fan out to authorized tenants sharing that WABA.
+- **Confirmed gap:** unsupported fields currently increment `unroutedIgnored` and are returned in the processing summary. `account_update` and `account_alerts` are not durably processed. No account operational-state check exists in the production `sendLocked()` path.
+- **V61 boundary:** V61 stores phone throughput signals only. Account restriction state must use a separate WABA/phone-scoped model and must not reuse throughput tiers.
+- **Tests inspected:** current PostgreSQL shared-webhook tests cover multi-WABA message routing, WABA template fanout, mixed app-secret rejection and V59 phone uniqueness; account restriction, event replay/expiry and concurrent account-update/send tests are absent.
+- **Status:** V62 **not started**; implementation is blocked on verified Meta account-event payload contract/fixtures. No guessed schema or blanket account-disable behavior will be introduced.
+- **Next milestone:** verify event envelope/discriminator/restriction/expiry semantics; add forward-only ledger + idempotency/ordering tests; implement webhook processing; add capability-aware final-send enforcement with a compatible lock order; run concurrency/API/frontend CI; then expose account health in settings. Keep outbound worker default-disabled.
+- **Verification limitation:** this checkpoint was source inspection only; no application code, migration, live Meta request, or new test run was performed.
