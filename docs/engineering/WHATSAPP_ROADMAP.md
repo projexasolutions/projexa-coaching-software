@@ -3296,3 +3296,16 @@ V62 must add scoped normalized state and webhook ledger, monotonic DISABLE/SCHED
 - **Status:** V61 previously CI-verified; V62 NOT STARTED. This checkpoint was source inspection only; no V62 code, migration, or tests were created and no new CI result is claimed.
 - **Partner routing blocker:** do not fan out partner callbacks until explicit verified Meta App ID, partner WABA, customer WABA and tenant mapping is available. Ambiguous or unmapped ownership must fail closed.
 - Next milestone: WABA-level account event ledger + monotonic disable/scheduled-disable/reinstate processing + final-send suppression + PostgreSQL duplicate/stale/conflict/concurrency tests. Keep the WhatsApp worker disabled by default.
+
+
+## Scheduled checkpoint — 2026-12-03 11:05 IST
+
+**V61 remains previously verified; V62 remains NOT STARTED.** The current source files were re-fetched from `services/api/src/main/java/com/projexa/coaching/whatsapp`.
+
+- `WhatsAppDispatchPolicyService.evaluate` performs preliminary tenant/settings/template/variable/consent checks but does not read Meta account operational state. It is read-only and cannot replace final-send authorization.
+- `FinanceInvoiceReminderFinalSendService.sendAny → sendLocked` is the production transaction boundary (16-second transaction timeout). Existing locks cover tenant, settings, template, consent, optional invoice, homework, fenced queue claim, recipient ownership and rate reservation before the provider request. V62 must add a scoped state lock/read here, serialize webhook updates against it, and keep lock acquisition bounded.
+- `WhatsAppSharedWebhookService` currently routes template status/quality/category, phone throughput and messages; account_update/account_alerts are not handled. V61's migration is only phone-throughput identity/deduplication and must not be repurposed as an account-restriction ledger.
+- Provider calls must not be moved to a separate unbounded operation under account locks. Do not persist raw callback bodies, free-text alert/remediation descriptions, or infer entity scope from outer callback IDs. A phone restriction must not disable sibling numbers; REINSTATE must not enable the tenant worker.
+- Push CI for docs commit `33556195b125ef5cc3190e0de8e4a60e63cf7cf0` completed successfully (run `47032777861`). This is documentation verification only; no V62 implementation/test/CI is claimed.
+
+**Next:** implement WABA-scoped normalized event ledger + monotonic/replay-safe processor + PostgreSQL tests as one slice. Then add same-transaction final-send enforcement and concurrency tests. Phone-specific alerts and partner routing remain gated on verified ownership mappings.
