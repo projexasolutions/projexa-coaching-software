@@ -3262,3 +3262,8 @@ No V62 migration or account-event code was added in this run. No production migr
 - **Dispatch:** the current policy evaluator checks tenant/settings/template/variable mapping/consent but contains no Meta account restriction lookup. Do not treat its read-only eligibility result as final-send proof.
 - **Next milestone:** trace the actual queue claim and final-send transaction, including lock order and phone/WABA ownership, before adding V62 state. Test scoped DISABLE/REINSTATE ordering, scheduled disable, replay/conflict, stale callbacks, WABA vs phone restrictions, and alert entity ownership. Partner routing remains blocked until an explicit verified Meta App ID/partner-WABA/customer-WABA/tenant mapping exists.
 - **Status:** V61 previously verified; V62 not started. This checkpoint was source inspection only; no code, migration, or test execution occurred in this run. No new CI pass or live Meta integration is claimed.
+
+
+## V62 transaction integration detail — 2026-12-03
+
+The production worker delegates to `FinanceInvoiceReminderFinalSendService.sendAny` (transaction timeout 16 seconds). The final-send transaction currently validates/locks tenant, settings, approved template, consent advisory key, optional invoice, homework assignment/batch/submission, fenced queue claim, current recipient ownership and rate reservation before calling Meta. Account restrictions must be loaded and locked in this same transaction before the external send, with webhook updates serialized against the same entity-state rows. Preserve the established lock order and distinguish WABA- and phone-scoped restrictions. This is source-traced design only; V62 code and tests remain not started.
