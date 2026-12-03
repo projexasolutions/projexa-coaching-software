@@ -3489,3 +3489,49 @@ This is a UI presentation fix only; it does not change dispatch eligibility, acc
 - **Finding/status:** V62 remains not started. This checkpoint made no application-code or migration changes and ran no new application tests. The evidence supports proceeding with a separate WABA/phone capability-state ledger, but not guessing at unverified Meta account-alert payload fields.
 - **Next:** verify the exact account webhook payload contract and event ordering; then implement a forward-only V62 ledger/parser with PostgreSQL dedupe, stale/conflicting timestamp, expiry, scheduled-disable, disable and reinstate tests before connecting the state to `sendLocked()`.
 - No production data, secrets, local changes or base-branch refs were modified.
+
+
+## Scheduled engineering audit checkpoint — 2026-12-03 15:59 IST
+
+### Repository and source verification
+
+- Confirmed the dedicated branch exists and compared it against `feat/phase-1-auth-access`: 913 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the live shared webhook router, final-send transaction, dispatch policy, V61 migration and PostgreSQL webhook test from the audit branch.
+- `WhatsAppSharedWebhookService.process` authenticates the original raw body against tenant-encrypted app secrets, then locks active tenant/settings rows in deterministic tenant order. It explicitly routes template status/quality/category, phone-number throughput and message events. Other fields currently increment `unroutedIgnored`; `account_update` and `account_alerts` have no explicit handler.
+- `WhatsAppSharedWebhookPostgresTest` currently covers shared challenge verification, signed multi-WABA routing and existing message/template paths; the inspected fixture contains no account restriction replay/order/expiry/disable/reinstate cases.
+- `FinanceInvoiceReminderFinalSendService.sendLocked` (16-second transaction timeout) locks tenant, settings, approved template, consent, optional invoice, homework state, fenced message claim and recipient ownership; reserves rate capacity; then calls the provider. It has no account operational-state lookup.
+- `WhatsAppDispatchPolicyService.evaluate` is a preliminary read-only eligibility check (tenant/settings/template/variables/consent), not a final-send authorization boundary.
+- V61 remains a phone-throughput signal ledger and verified display-number ownership constraint. It must not be repurposed for account restrictions.
+
+### Security/implementation decision
+
+- Do not add a generic `account_disabled` boolean or infer a ban from free-text alert descriptions.
+- Exact account event schema and restriction semantics must be fixture-backed before parser implementation. Preserve WABA versus phone scope, capability scope, effective/expiry time, provider event ordering, duplicate idempotency and conflicting same-time rejection.
+- Scheduled disable is not an effective disable. Calling/add-phone restrictions must not automatically block messaging. Unknown restriction codes must not become an unscoped global ban; deny only the affected operation when its scope/semantics can be safely established, otherwise keep the affected entity in a conservative non-send state pending reconciliation.
+- Any final-send restriction read must be serialized with webhook state writes using a documented common lock order and bounded lock timeout. No network lookup under the transaction. REINSTATE must not automatically enable local dispatch settings.
+- Partner callbacks remain blocked until verified App ID → partner WABA → customer WABA → tenant ownership mapping exists.
+
+### Module checklist and status
+
+| Area | Status | Evidence/next check |
+|---|---|---|
+| Webhook signature and tenant mapping | Previously implemented; re-inspected | Raw-body HMAC, encrypted tenant secret and deterministic lifecycle/settings locks |
+| Account webhook routing | Not started | Add exact account event fixtures and schema validation |
+| Account-state ledger/migration | Not started | Forward-only WABA/phone scoped model; no destructive DDL |
+| Final-send restriction enforcement | Not started | Integrate into existing `sendLocked` transaction |
+| Replay/order/expiry/concurrency tests | Not started | PostgreSQL integration tests including wrong-tenant and concurrent send/update |
+| Account-health UI | Not started | Only after stable API contract |
+| Partner webhook routing | Blocked | Verified ownership mapping missing |
+| Live Meta verification | Blocked | Approved Meta app/WABA credentials and external setup not evidenced |
+
+### Verification and limitations
+
+- Repository comparison verified: 913 ahead / 0 behind; base SHA unchanged.
+- Source inspection completed for the files listed above. No application test suite was run in this checkpoint.
+- No V62 application code or migration was added. No new application CI pass or live Meta delivery is claimed.
+- Existing CI evidence remains tied to its original commits and must not be presented as V62 verification.
+- No production data, secrets, local changes, original branch or PR merge state was modified.
+
+### Next milestone
+
+Implement the schema-validated WABA-level account event ledger only after the exact event fixture/contract is confirmed; add duplicate, stale, conflicting timestamp, expiry, scheduled-disable, effective-disable, reinstate and tenant-boundary PostgreSQL tests; then serialize final-send state reads against webhook writes. Keep WhatsApp dispatch default-disabled until those checks pass.
