@@ -3466,3 +3466,13 @@ This is a UI presentation fix only; it does not change dispatch eligibility, acc
 - **Module checklist:** webhook controller/signature verification — existing shared signature path inspected; event schema validation — account fields not yet validated; WABA/tenant mapping — current routing supports WABA + phone mappings but account-event ownership contract not implemented; event ledger/deduplication — existing ledgers cover other event families only; dispatch enforcement — missing; UI account health — missing; PostgreSQL replay/concurrency tests — missing.
 - **Verification:** source inspection and branch comparison only. No application code, migration, unit test, database test or CI result was produced in this checkpoint. Prior V61 CI evidence remains historical and is not re-labelled as current verification.
 - **Next milestone:** implement V62 in a small vertical slice: schema + parser/normalizer + PostgreSQL replay/ordering tests first; then integrate capability-aware enforcement into `sendLocked()` with concurrent webhook/send tests; then expose safe account-health metadata in settings. Keep worker default-disabled.
+
+
+## Scheduled audit checkpoint — 2026-12-03 13:59 IST
+
+- Re-fetched the current webhook router, final-send service, dispatch policy, V61 migration, and shared-webhook PostgreSQL tests from the audit branch.
+- Confirmed the shared router validates raw-body signatures against encrypted tenant app secrets, locks active tenant/settings rows in deterministic tenant order, and routes currently implemented fields. The inspected routing section still has no explicit `account_update` or `account_alerts` branch; these remain an unimplemented scope item, not a verified production defect in existing supported fields.
+- Reconfirmed the final-send transaction revalidates tenant/settings/template/consent and linked finance/homework/claim/recipient state before rate reservation and provider invocation. No V62 account-state read is present in the inspected path.
+- Rechecked CI for roadmap commit `0fb0a87a78164d637f0322e3d65bf07192b1fcf6`: push run #1613 completed successfully. All four jobs passed: static source/migration checks, API Maven tests, frontend unit/E2E/build, and backend-authenticated browser tenant-isolation checks. This verifies that commit's source; it does not verify V62 or live Meta delivery.
+- No application code, migration, secrets, production data, or local checkout was changed. No merge was performed.
+- Next: implement V62 only after the event identity/scope contract and lock order are defined; add PostgreSQL replay, expiry, disable/reinstate, and concurrent-send tests before wiring final-send enforcement.
