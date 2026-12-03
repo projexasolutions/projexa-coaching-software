@@ -3362,3 +3362,16 @@ V62 must add scoped normalized state and webhook ledger, monotonic DISABLE/SCHED
 **Verification:** push workflow #1616 for roadmap commit `937ded194164742536a15174fe5a3f9b54831b47` completed successfully. This checkpoint is documentation/source inspection only; no V62 code, migration, tests or live Meta verification were performed.
 
 **Next milestone:** verify exact current Meta account webhook field/value contracts, then add a forward-only V62 account-event ledger and PostgreSQL tests for exact duplicates, conflicting same-timestamp events, stale events, expiry, scheduled disable, effective disable, reinstatement, wrong WABA/phone and concurrent webhook/send ordering. Only after those pass should `sendLocked()` enforce the capability state. Keep the dispatch worker default-disabled.
+
+
+## Scheduled implementation checkpoint — 2026-12-03 15:59 IST
+
+**V62 account restrictions: NOT STARTED.** The live source re-audit confirms the shared callback authenticates raw-body HMAC with tenant-encrypted app secrets and routes template status/quality/category, phone throughput and messages. Other fields are currently counted as ignored; `account_update` and `account_alerts` have no explicit processing. The PostgreSQL shared-webhook fixture has no account restriction replay/order/expiry/disable/reinstate coverage.
+
+The production `sendLocked` transaction (16-second timeout) revalidates tenant, settings, template, consent, optional invoice, homework, claim, recipient ownership and rate capacity before Meta; it does not check account operational state. Add the account-state read/lock there, not to the preliminary read-only dispatch policy. Serialize webhook writers and final-send readers with a shared documented lock order and bounded lock timeout.
+
+V61 is only phone-throughput metadata plus verified display-number ownership. Do not overload its tier or event table. The V62 contract must preserve WABA/phone and capability scope, effective/expiry timestamps, idempotency, monotonic provider ordering and conflicting same-time rejection. Scheduled disable is distinct from effective disable; calling/add-phone restrictions are not messaging bans; reinstatement must not enable local dispatch automatically. Do not infer restrictions from free-text alerts or persist raw alert/remediation prose.
+
+**Status:** WABA account ledger — not started; account parser — not started; final-send enforcement — not started; PostgreSQL regression tests — not started; account-health UI — not started; partner webhook routing — blocked pending verified App ID/partner-WABA/customer-WABA/tenant mapping; live Meta verification — blocked pending approved Meta setup.
+
+**This checkpoint:** repository comparison 913 ahead / 0 behind; source inspection only; no V62 code, migration, tests, new CI pass or live Meta delivery. Next: verify exact account event fixtures, implement a forward-only scoped ledger, add replay/order/expiry/tenant/concurrency PostgreSQL tests, then integrate into `sendLocked`. Keep dispatch default-disabled.
