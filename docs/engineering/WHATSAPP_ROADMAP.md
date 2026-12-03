@@ -3453,3 +3453,14 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - This is application CI evidence for the Attendance change, not evidence of live Meta connectivity or WhatsApp delivery.
 - WABA/phone account restriction ledger and final-send operational-state enforcement remain outstanding. Do not enable production dispatch based on this unrelated CI result.
 - Next WhatsApp milestone remains contract-verified account event ingestion, followed by forward-only schema, replay/order/expiry tests and enforcement in the final-send transaction. Unknown/unverified Meta payloads must remain safely unprocessed rather than inferred.
+
+
+## Scheduled checkpoint — 2026-12-04 02:36 IST
+
+- Revalidated repository base relationship: audit branch is 936 commits ahead / 0 behind; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Attendance stream locking is present and push CI #1651 passed, but the dedicated PostgreSQL two-transaction deactivation-versus-session-creation race test is still outstanding. This does not change WhatsApp readiness.
+- The next WhatsApp milestone remains V62 account operational-state ingestion and final-send enforcement. Current verified checkpoint still has no durable `account_update` / `account_alerts` processing and no WABA/phone operational-state check in the finance final-send transaction.
+- **V62 status: NOT STARTED / contract-blocked.** No payload fields, restriction scope, expiry, scheduled-disable or reinstatement semantics are inferred. V61 throughput metadata is not an account restriction ledger.
+- Keep the dispatch worker and production activation disabled. Partner-app routing remains blocked pending verified ownership mapping; live Meta verification remains blocked pending approved Meta app/WABA setup and real signed fixtures.
+- No V62 code, migration, test, provider request, credential change or live delivery was performed in this checkpoint.
+- Next: obtain authoritative account-event fixtures and field semantics; only then design the forward-only tenant-safe ledger, dedupe/order/expiry tests, compatible writer/final-send lock order, capability-aware dispatch suppression and account-health UI.
