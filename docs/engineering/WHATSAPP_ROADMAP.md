@@ -3415,3 +3415,14 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - **V62:** not started. Contract/fixture verification remains the prerequisite; no guessed Meta payload schema, migration, parser or live delivery is claimed. Keep worker default-disabled.
 - **Adjacent module finding:** Attendance session creation checks stream activity through a LEFT JOIN but locks only batch, academic year and class. The nullable stream row is not locked, so concurrent stream deactivation can race with session creation. Fix and PostgreSQL concurrency test are pending; inspect stream lifecycle writer and establish lock order first.
 - **Next:** close the Attendance stream lifecycle race with regression coverage, then resume V62 contract verification and scoped ledger design. No application code or migration changed in this checkpoint; source inspection only.
+
+
+## 2026-12-03 21:26 IST — Attendance and account-state checkpoint
+
+- Reconfirmed the branch comparison: 923 ahead / 0 behind, with the original merge base unchanged.
+- Attendance source audit reconfirmed a concurrency gap: session creation checks an active optional stream through a LEFT JOIN but locks only batch, academic year and class. The existing unit test verifies the active-stream predicate but does not verify serialization against stream deactivation.
+- Do not add the stream to the current `FOR UPDATE OF` list: it is on the nullable side of a LEFT JOIN. First locate the backend stream update writer and establish a consistent lock order; then use a separate tenant-scoped stream lock and a PostgreSQL concurrency regression.
+- Frontend route is `/owner/attendance` -> `LiveAttendancePage`; the stream editor is part of `LiveAcademicsPage` / `AcademicResource`. Full Attendance frontend state review remains pending.
+- WhatsApp account callbacks remain unsupported by the shared router; final-send has no WABA/phone operational-state gate. V61 is not an account restriction ledger. V62 remains not started pending official Meta payload fixtures and restriction semantics.
+- No code, migration, test or CI result is claimed in this checkpoint. Worker remains default-disabled; no live Meta delivery.
+- Next: inspect stream lifecycle writer/lock order, add Attendance concurrency regression, finish UI state audit, then proceed with V62 ledger and final-send enforcement.
