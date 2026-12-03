@@ -3535,3 +3535,23 @@ This is a UI presentation fix only; it does not change dispatch eligibility, acc
 ### Next milestone
 
 Implement the schema-validated WABA-level account event ledger only after the exact event fixture/contract is confirmed; add duplicate, stale, conflicting timestamp, expiry, scheduled-disable, effective-disable, reinstate and tenant-boundary PostgreSQL tests; then serialize final-send state reads against webhook writes. Keep WhatsApp dispatch default-disabled until those checks pass.
+
+
+## Audit checkpoint — 2026-12-03 16:29 IST
+
+### Repository state
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: 915 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- No merge, branch rewrite, local checkout operation, secret change, production migration, or data deletion performed.
+
+### WhatsApp shared-webhook/final-send module re-audit
+- Inspected `WhatsAppSharedWebhookService.java` (pre-validation, raw-body HMAC, WABA candidate lookup, deterministic tenant/settings locks, routing and unknown-field branch), `FinanceInvoiceReminderFinalSendService.java`, `WhatsAppDispatchPolicyService.java`, `V61__whatsapp_phone_throughput_signals.sql`, and `WhatsAppSharedWebhookPostgresTest.java`.
+- Confirmed raw-body signature verification occurs before tenant/settings lifecycle locks. The router maps template status/quality/category events to authorized tenants sharing the WABA, phone quality events by normalized verified display number, and messages by exact phone-number ID.
+- **Concrete gap:** every other field, including `account_update` and `account_alerts`, reaches the generic `else { unroutedIgnored++; }` branch. The callback can therefore return normally while an account-state event is silently counted as ignored; no durable account restriction state is written and no final-send enforcement exists.
+- V61 is explicitly a phone-throughput signal ledger; it is not a suitable account restriction store. Do not overload its tier/event columns.
+- The final-send boundary currently locks tenant, settings, template, consent advisory key, optional invoice, homework state, claim, recipient ownership and rate reservation before calling the provider. Account state is absent. The provider call is made inside the bounded transaction; account-state locking must be designed with webhook lock ordering and this existing boundary in mind.
+- Existing integration tests cover signed multi-WABA routing, WABA template fanout, mixed app-secret rejection and V59 phone ownership. No account-event fixtures or replay/expiry/concurrency assertions were found in the inspected test section.
+
+### Decision / limitation
+- No application code or migration was changed in this checkpoint. Account event payload discriminators, restriction types, expiry fields and disable/reinstate semantics must be validated against a captured/documented Meta contract before parsing or persisting them. Guessing fields or turning all account events into a blanket disable would be unsafe.
+- V62 remains **not started**. Next: establish verified account-event fixtures/schema; design a WABA-scoped event ledger with idempotency and monotonic provider timestamps; add parser/replay/expiry tests; then integrate a capability-aware state check into final-send under a documented lock order; finally add concurrent webhook-versus-send tests and settings UI.
+- No fresh API/frontend/CI run was performed for this checkpoint.
