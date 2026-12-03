@@ -3667,3 +3667,12 @@ No application code, migration, production data, secrets, base branch, PR merge 
 - **Test correction:** Updated createSessionLocksBatchToSerializeSessionSlotCreation to assert the three-query sequence and the separate active stream FOR UPDATE query.
 - **Verification:** Initial run #1645: web unit tests, Playwright E2E, production build, static checks and authenticated browser tenant-isolation job passed; API had 474 tests with one stale Mockito query-count/verification assertion failure. Corrected in commit 2f633cf292fdd91ef1bfa775c1c728a1b7a63c90; rerun CI pending.
 - **Remaining limitation:** No dedicated two-transaction PostgreSQL test yet exercises archive-versus-session creation. Do not mark Attendance fully verified until that test and frontend state/error review are complete.
+
+
+## Attendance stream lifecycle locking — CI re-verification (2026-12-04)
+
+- **Implementation:** Stream updates/deactivation use a tenant-scoped pessimistic write lock; attendance session creation separately locks and revalidates the referenced stream after locking batch/academic resources. This avoids attempting to lock the nullable side of a LEFT JOIN.
+- **Regression coverage:** StreamService unit tests cover locked update and delete; AttendanceController test was corrected to assert the three-query lock sequence (resource lock, stream-id lookup, stream lock).
+- **CI:** Push run #1651 completed successfully. All four jobs passed: API Maven tests, frontend unit + Playwright E2E + production build, static source/migration checks, and backend-authenticated browser tenant-isolation checks. Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47160255146
+- **Limitations:** CI passing does not replace a dedicated two-transaction PostgreSQL race test for archive-versus-session creation. That remains required before marking the concurrency scenario fully verified. Recheck all stream mutation paths and UI loading/error/empty/retry behavior in the next Attendance pass.
+- **Next module:** Continue the finance/payment lifecycle audit, especially transactional payment verification, invoice balance revalidation, outbox rollback behavior and WhatsApp reminder suppression after full/partial payment.
