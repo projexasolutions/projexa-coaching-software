@@ -3615,3 +3615,33 @@ Implement the schema-validated WABA-level account event ledger only after the ex
 4. Run API, frontend and CI checks; record exact run IDs and outcomes.
 
 No application code, migration, production data, secrets, base branch, PR merge state or local checkout was changed in this checkpoint.
+
+
+## Scheduled engineering checkpoint — 2026-12-03 21:26 IST
+
+### Repository and source verification
+- Confirmed both requested refs exist: `audit/continuous-bugfix-loop-2026-11` and `feat/phase-1-auth-access`.
+- GitHub compare: audit branch is 923 commits ahead and 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched Attendance controller and unit tests, the Attendance route in `apps/web/src/app/App.tsx`, the academics workspace in `apps/web/src/features/Phase1Pages.tsx`, the stream resource editor, shared WhatsApp webhook, and final-send service.
+
+### Attendance lifecycle finding — confirmed; fix remains gated
+- `AttendanceController.requireBatchLocked` joins `streams st` with a LEFT JOIN and requires `st.active=true` when a batch has a stream, but its row lock is only `FOR UPDATE OF b, ay, c`. The optional stream row is therefore checked but not serialized against a concurrent stream deactivation.
+- The existing `AttendanceControllerTest.createSessionLocksBatchToSerializeSessionSlotCreation` asserts that stream activity is part of the eligibility query, but it does not assert a stream-row lock or concurrent deactivation behavior.
+- Important PostgreSQL constraint: the stream is on the nullable side of a LEFT JOIN, so simply adding `st` to the existing `FOR UPDATE OF` clause is not a safe fix; PostgreSQL disallows locking the nullable side of an outer join. A separate tenant-scoped stream-row lock is the likely approach.
+- The stream CRUD UI is in `LiveAcademicsPage` / `AcademicResource` in `Phase1Pages.tsx`; `App.tsx` routes `/owner/attendance` to `LiveAttendancePage`. The inspected `InstituteSetupController` is a setup/readiness controller, not the stream lifecycle writer. The exact backend stream update writer and its lock order are not yet identified. Therefore no code change was made: introducing a second lock without knowing the writer's lock order could create a deadlock or leave the race open.
+- **Remaining Attendance checklist:** locate the exact `PUT /streams/{id}` handler/service and inspect transaction/lock order; add a PostgreSQL concurrency test that races archive against create-session; inspect `LiveAttendancePage` loading/error/empty/retry behavior; run targeted API tests and frontend build/CI. Attendance is not marked complete.
+
+### WhatsApp revalidation
+- The shared webhook still validates raw-body HMAC, resolves WABA tenant settings, and routes supported messages/template/phone-quality events. Unsupported account callbacks still increment the ignored counter; no durable `account_update` / `account_alerts` processing was found.
+- Final-send still revalidates tenant/settings/template/consent/domain state/claim/recipient/rate capacity before provider invocation, but does not enforce WABA/phone operational state.
+- V61 is a phone-throughput/ownership signal migration, not an account restriction ledger. V62 remains **not started** pending verified Meta account-event payload fixtures, capability scope, expiry and disable/reinstate semantics. Keep dispatch default-disabled.
+
+### Verification and limitations
+- Source and route inspection only. No application code or migration changed; no Maven, frontend, PostgreSQL concurrency test or CI run was executed in this checkpoint.
+- No production data, secrets, original base branch, local checkout or uncommitted changes were touched. PR remains unmerged.
+
+### Next actions
+1. Identify the backend stream update endpoint and its lock order before changing Attendance locking.
+2. Add the concurrent stream-deactivation/session-creation PostgreSQL regression and complete Attendance frontend review.
+3. Verify official Meta account-event contracts, then implement a separate forward-only WABA/phone restriction ledger and replay/ordering/expiry tests.
+4. Integrate capability-aware state into the existing final-send transaction only after webhook writer lock order is defined; run API/frontend/CI checks.
