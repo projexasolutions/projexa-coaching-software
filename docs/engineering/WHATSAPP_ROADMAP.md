@@ -3321,3 +3321,17 @@ V62 must add scoped normalized state and webhook ledger, monotonic DISABLE/SCHED
 - `account_alerts` remains blocked pending an exact payload fixture and verified mapping to a unique tenant/phone identity. Partner events remain separately blocked until App ID → partner WABA → customer WABA → tenant ownership is proven; do not route by outer `entry.id` alone.
 - **Status:** V61 previously verified; V62 NOT STARTED. No V62 code/migration/tests or new CI verification in this checkpoint. Worker remains default-disabled; finance DUE/OVERDUE remains fail-closed; no production migration or live provider send.
 - **Next milestone:** WABA-level account_update event ledger + schema-validated event processor + PostgreSQL duplicate/stale/conflicting-event tests; then final-send state serialization and suppression tests. Add account_alerts only after the payload/ownership contract is established.
+
+
+## Scheduled audit checkpoint — 2026-12-03 13:00 IST
+
+### Account webhook contract — revalidated, implementation still pending
+
+- Current shared webhook source routes template status, quality/category signals, phone throughput and message callbacks. It does not process `account_update` or `account_alerts`; these are still ignored.
+- V61 is a phone-throughput migration, not an account operational-state model. Do not reuse its `limit_tier` or phone fingerprint as a ban/restriction representation.
+- Account update processing must branch on `value.event`. For `ACCOUNT_RESTRICTION`, preserve each restriction type and expiration independently. For `DISABLED_UPDATE`, model `SCHEDULE_FOR_DISABLE`, `DISABLE` and `REINSTATE` as distinct ordered states. Do not equate a scheduled disable with an active disable.
+- Capability mapping must be explicit: business-initiated messaging, customer-initiated messaging, utility-template operations, adding phone numbers, calling and Direct Send are not interchangeable. Unknown restrictions fail closed only for the affected capability until classified; do not blanket-disable all message types based on an unrecognized string.
+- Partner events are not part of this first WABA enforcement slice. Require verified `waba_info.waba_id`/partner ownership mapping before routing partner lifecycle events.
+- The existing `FinanceInvoiceReminderFinalSendService.sendLocked()` remains the only final-send enforcement insertion point. Webhook updates and final-send reads need a documented, shared lock order and bounded lock timeout.
+- **Status:** account-event ledger — not started; account parser — not started; final-send enforcement — not started; account-health UI — not started; partner mapping — blocked pending verified ownership contract; live Meta verification — blocked pending approved Meta app/WABA setup.
+- **This checkpoint did not change application code or migrations and did not run tests/CI.** Next: V62 schema + normalized account-event service + PostgreSQL dedupe/order tests, followed by transactional send enforcement.
