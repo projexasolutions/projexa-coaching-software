@@ -3645,3 +3645,16 @@ No application code, migration, production data, secrets, base branch, PR merge 
 2. Add the concurrent stream-deactivation/session-creation PostgreSQL regression and complete Attendance frontend review.
 3. Verify official Meta account-event contracts, then implement a separate forward-only WABA/phone restriction ledger and replay/ordering/expiry tests.
 4. Integrate capability-aware state into the existing final-send transaction only after webhook writer lock order is defined; run API/frontend/CI checks.
+
+
+## 2026-12-03 21:58 IST — Attendance stream lifecycle serialization fix
+
+- Reconfirmed branch comparison before implementation: 925 commits ahead / 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Located the actual lifecycle writer: `academics/controller/StreamController.java` → `StreamService.update/delete`. Before this change, update/delete used tenant-scoped reads followed by save without an explicit pessimistic row lock or service transaction.
+- Added `StreamRepository.findByIdAndTenantIdForUpdate` using a tenant-scoped JPQL query and `PESSIMISTIC_WRITE`. Wrapped stream update/delete in transactions and switched both paths to the locked lookup.
+- Updated `AttendanceController.requireBatchLocked`: after locking batch/academic-year/class rows, it resolves the optional stream ID and separately locks the active tenant-owned stream row. This avoids PostgreSQL's prohibition on locking the nullable side of a LEFT JOIN. If deactivation wins before the stream lock, the second active-row lookup returns no row and session creation is rejected; if attendance wins, the stream writer waits until the session transaction completes.
+- Added `StreamServiceTest` regression tests asserting update and delete use the tenant-scoped locked repository lookup before saving/deactivating.
+- **Commits:** repository lock `392595ccfa4b31f6d1f9603a49b4d45d1c040bc7`; transactional service `dd9ed58c81414fef4cf2f82543559e47af7e4dc3`; attendance lock `cb3d32ff8b8c32788c169d0847d0ed370f7257c0`; service regression tests `6c4e7deaba94d8f10494d94a5b8827638e123527`.
+- **Verification:** source and diff reviewed through GitHub; no local Maven execution available in this run. CI for the new application commits must complete before marking the fix verified. The added unit tests verify service lock usage; a real PostgreSQL two-transaction archive-vs-session concurrency test remains required.
+- **Limitations:** verify all other stream lifecycle writers (including bulk/import paths) use the same repository lock. Current attendance lock order is batch → academic year/class → stream; stream update/delete lock only the stream row, so the inspected writer introduces no reverse batch lock.
+- **Next:** add PostgreSQL concurrency test, inspect all stream mutation paths and migration constraints, complete Attendance frontend loading/error/empty/retry audit, then resume WhatsApp V62 account-state ledger discovery and implementation. No destructive migration, production data change, secret change, merge or live provider call.
