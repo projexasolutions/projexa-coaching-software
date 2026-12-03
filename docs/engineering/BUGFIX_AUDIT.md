@@ -3586,3 +3586,32 @@ Implement the schema-validated WABA-level account event ledger only after the ex
 - **Safety decision:** do not infer restriction semantics from arbitrary descriptions or treat every account alert as a global send ban. Before a schema/parser is added, verify the precise Meta account-event payloads and scope, including WABA versus phone identity, restriction capability, effective time/expiry, scheduled disable, actual disable and reinstatement. Preserve current fail-closed worker defaults.
 - **Verification:** prior push CI run #1629 for commit `dc37ba39dd066543df2279933db7fd00e1435410` completed successfully. This is historical verification of that commit, not a test of any new code in this checkpoint. No application code or migration was changed in this checkpoint.
 - **Next:** verify the official account webhook contract; then implement a forward-only, tenant-safe account-event ledger with deduplication/order/expiry tests, compatible locking, final-send enforcement and PostgreSQL concurrency tests. Only then add account-health UI. Continue the broader module audit without repeating completed slices.
+
+
+## Scheduled engineering checkpoint — 2026-12-03 20:06 IST
+
+### Repository state
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: 921 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the current shared WhatsApp webhook, final-send service, PostgreSQL webhook test, Attendance controller and engineering reports from the audit branch. The earlier account-webhook gap remains; no V62 application change is present in this checkpoint.
+
+### Attendance lifecycle audit — new concurrency finding
+- **Coverage reviewed:** session creation, active batch/year/class/stream checks, subject/class-year mapping, teacher/batch and teacher/subject assignment, duplicate-session serialization, roster eligibility, bulk marking, self check-in, session close, summary queries and attendance domain-event publication.
+- **Confirmed race in `AttendanceController.requireBatchLocked`:** the eligibility query joins the optional stream row and checks `st.active=true`, but its lock clause is `FOR UPDATE OF b, ay, c`; it does not lock the joined stream row. A concurrent stream deactivation can therefore commit after the active check and before the attendance-session insert. The session may be created against a stream that is inactive by commit time.
+- **Fix status:** open; no code change made without first locating the matching controller test and stream lifecycle writer/lock order. Conservative fix should lock the selected stream row in a separate tenant-scoped statement (the stream is on the nullable side of a LEFT JOIN and cannot simply be added to the existing FOR UPDATE OF list), then add a PostgreSQL concurrency regression covering deactivation versus session creation.
+- **Other inspected paths:** session close publishes `attendance.session.closed` and absent/late events within the transactional service boundary; bulk marking and self-check-in lock the session before checking OPEN state; record writes include tenant guards. These are source findings, not new runtime tests.
+- **Remaining whole-module checklist:** locate and inspect the stream archive/update service and its lock order; add the concurrency test; inspect the actual Attendance frontend route/component and its loading/error/empty/retry states; execute API/frontend checks and CI. A guessed frontend path was not used after GitHub returned 404 for that path.
+- **Verification:** source inspection only for this checkpoint; no new application test or CI pass is claimed.
+
+### WhatsApp revalidation
+- `WhatsAppSharedWebhookService` still validates the raw-body signature and routes supported messages/template/phone-quality fields. Unhandled fields continue to increment `unroutedIgnored`; account callbacks are not durably processed.
+- `FinanceInvoiceReminderFinalSendService.sendLocked` still revalidates tenant/settings/template/consent/domain state/claim/recipient and rate capacity before provider invocation, but has no WABA/phone operational-state gate.
+- Existing PostgreSQL webhook test source covers shared challenge, signed multi-WABA message routing and template fan-out; no account restriction replay/order/expiry/disable/reinstate tests were found in the inspected test file.
+- V61 remains a throughput/verified-phone-ownership migration, not an account restriction ledger. V62 stays **not started** pending verified Meta account-event fixtures and exact restriction scope/expiry semantics. Keep dispatch default-disabled.
+
+### Next actions
+1. Complete the Attendance stream lifecycle lock audit and add the race regression before marking Attendance complete.
+2. Verify the official Meta account-event contract; then implement a separate forward-only WABA/phone ledger with replay/order/expiry tests.
+3. Integrate capability-aware account state into the existing final-send transaction only after the webhook writer lock order is defined.
+4. Run API, frontend and CI checks; record exact run IDs and outcomes.
+
+No application code, migration, production data, secrets, base branch, PR merge state or local checkout was changed in this checkpoint.
