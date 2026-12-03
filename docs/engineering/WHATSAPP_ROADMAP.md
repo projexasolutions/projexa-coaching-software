@@ -3426,3 +3426,13 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - WhatsApp account callbacks remain unsupported by the shared router; final-send has no WABA/phone operational-state gate. V61 is not an account restriction ledger. V62 remains not started pending official Meta payload fixtures and restriction semantics.
 - No code, migration, test or CI result is claimed in this checkpoint. Worker remains default-disabled; no live Meta delivery.
 - Next: inspect stream lifecycle writer/lock order, add Attendance concurrency regression, finish UI state audit, then proceed with V62 ledger and final-send enforcement.
+
+
+## 2026-12-03 21:58 IST — adjacent Attendance security fix; WhatsApp status unchanged
+
+- Repository audit confirmed the dedicated branch is 925 commits ahead / 0 behind its base at the start of this checkpoint.
+- Attendance stream lifecycle now uses a tenant-scoped pessimistic repository lock for update/delete; attendance session creation separately locks the optional active stream row after batch/academic rows. This avoids locking a nullable LEFT JOIN side and serializes the inspected stream writers with session creation.
+- **WhatsApp V62 status remains NOT STARTED.** `WhatsAppSharedWebhookService` still has no explicit `account_update` or `account_alerts` processing. `FinanceInvoiceReminderFinalSendService.sendLocked()` still lacks WABA/phone operational-state enforcement. V61 remains phone-throughput metadata, not an account restriction ledger.
+- Do not interpret a scheduled disable as an effective disable, apply calling-only restrictions to messaging, infer restriction scope from free-text alert descriptions, or auto-enable local dispatch after REINSTATE.
+- **No WhatsApp code, migration, provider request or credential change in this checkpoint.** Keep outbound dispatch default-disabled. Live Meta verification remains gated on approved app/WABA setup and exact payload fixtures.
+- **Next WhatsApp milestone:** verify official account-event fixtures, then implement a separate forward-only WABA/phone restriction ledger with idempotency, monotonic ordering, expiry, capability scope and PostgreSQL replay/concurrency tests. Integrate into the existing final-send transaction only after the ledger tests pass.
