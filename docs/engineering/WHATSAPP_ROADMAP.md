@@ -3445,3 +3445,11 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - Final-send account operational-state enforcement remains outstanding. Keep dispatch default-disabled.
 - No Meta payload schema, restriction expiry behavior or partner ownership mapping is to be inferred. Require verified provider fixtures before parser/migration implementation.
 - Next milestone: verified account event contract → forward-only ledger migration → dedupe/order/expiry tests → final-send enforcement → concurrency tests → account-health UI.
+
+
+## Verification checkpoint — 2026-12-04
+
+- Attendance stream-locking change's full push CI #1651 passed all four jobs (API, web unit/E2E/build, static checks, authenticated tenant-isolation browser tests): https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47160255146
+- This is application CI evidence for the Attendance change, not evidence of live Meta connectivity or WhatsApp delivery.
+- WABA/phone account restriction ledger and final-send operational-state enforcement remain outstanding. Do not enable production dispatch based on this unrelated CI result.
+- Next WhatsApp milestone remains contract-verified account event ingestion, followed by forward-only schema, replay/order/expiry tests and enforcement in the final-send transaction. Unknown/unverified Meta payloads must remain safely unprocessed rather than inferred.
