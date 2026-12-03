@@ -172,6 +172,20 @@ public class AttendanceController {
       for update of b, ay, c
       """,rs->rs.next()?rs.getObject(1,UUID.class):null,batchId,t);
     if(locked==null)throw new IllegalArgumentException("Batch or academic resources are inactive");
+
+    // Stream is on the nullable side of the LEFT JOIN above, so PostgreSQL
+    // cannot include it in that FOR UPDATE clause. Lock it separately after
+    // the batch/academic rows; StreamService uses the same stream-row lock.
+    UUID streamId=db.query("select stream_id from batches where id=? and tenant_id=?",
+      rs->rs.next()?rs.getObject(1,UUID.class):null,batchId,t);
+    if(streamId!=null){
+      UUID lockedStream=db.query("""
+        select id from streams
+        where id=? and tenant_id=? and active=true
+        for update
+        """,rs->rs.next()?rs.getObject(1,UUID.class):null,streamId,t);
+      if(lockedStream==null)throw new IllegalArgumentException("Batch or academic resources are inactive");
+    }
   }
   private int count(String sql,Object... args){Integer n=db.queryForObject(sql,Integer.class,args);return n==null?0:n;}
   private UUID batchId(UUID sessionId,UUID t){try{return db.queryForObject("select batch_id from attendance_sessions where id=? and tenant_id=?",UUID.class,sessionId,t);}catch(Exception e){throw new IllegalArgumentException("Attendance session not found");}}
