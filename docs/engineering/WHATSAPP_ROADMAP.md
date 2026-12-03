@@ -3407,3 +3407,11 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - **Status:** V61 throughput signals are not an account restriction ledger. V62 account operational-state ledger is **not started**; discovery/contract verification is the current prerequisite. No V62 migration, parser, tests or UI is claimed.
 - **Prior verification:** push CI #1629 passed for commit `dc37ba39dd066543df2279933db7fd00e1435410`; this does not verify account-event processing or live Meta delivery.
 - **Next milestone:** verify Meta account-event payload contracts, then implement WABA/phone scoped event persistence, dedupe and ordering, expiry/disable/reinstate semantics, final-send enforcement and PostgreSQL concurrency tests. Keep worker and production activation gates disabled until end-to-end security verification.
+
+
+## 2026-12-03 20:06 IST — account webhook and attendance lifecycle checkpoint
+
+- Revalidated current source: shared webhook still authenticates raw-body HMAC and routes supported message/template/phone-quality events, but unsupported account callbacks are counted as ignored. Final-send still has no WABA/phone operational-state check. V61 remains throughput metadata, not account restrictions.
+- **V62:** not started. Contract/fixture verification remains the prerequisite; no guessed Meta payload schema, migration, parser or live delivery is claimed. Keep worker default-disabled.
+- **Adjacent module finding:** Attendance session creation checks stream activity through a LEFT JOIN but locks only batch, academic year and class. The nullable stream row is not locked, so concurrent stream deactivation can race with session creation. Fix and PostgreSQL concurrency test are pending; inspect stream lifecycle writer and establish lock order first.
+- **Next:** close the Attendance stream lifecycle race with regression coverage, then resume V62 contract verification and scoped ledger design. No application code or migration changed in this checkpoint; source inspection only.
