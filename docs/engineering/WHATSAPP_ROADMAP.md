@@ -3436,3 +3436,12 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - Do not interpret a scheduled disable as an effective disable, apply calling-only restrictions to messaging, infer restriction scope from free-text alert descriptions, or auto-enable local dispatch after REINSTATE.
 - **No WhatsApp code, migration, provider request or credential change in this checkpoint.** Keep outbound dispatch default-disabled. Live Meta verification remains gated on approved app/WABA setup and exact payload fixtures.
 - **Next WhatsApp milestone:** verify official account-event fixtures, then implement a separate forward-only WABA/phone restriction ledger with idempotency, monotonic ordering, expiry, capability scope and PostgreSQL replay/concurrency tests. Integrate into the existing final-send transaction only after the ledger tests pass.
+
+
+## 2026-12-03 — Account restriction milestone status
+
+- V62 WABA/phone operational-state ledger remains **not started / blocked on verified Meta account-event contract**.
+- Existing shared webhook signature verification, WABA tenant mapping, template and phone-quality routing remain implemented; account_update/account_alerts are not yet durably processed.
+- Final-send account operational-state enforcement remains outstanding. Keep dispatch default-disabled.
+- No Meta payload schema, restriction expiry behavior or partner ownership mapping is to be inferred. Require verified provider fixtures before parser/migration implementation.
+- Next milestone: verified account event contract → forward-only ledger migration → dedupe/order/expiry tests → final-send enforcement → concurrency tests → account-health UI.
