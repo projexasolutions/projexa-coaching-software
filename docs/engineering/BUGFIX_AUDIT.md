@@ -3476,3 +3476,16 @@ This is a UI presentation fix only; it does not change dispatch eligibility, acc
 - Rechecked CI for roadmap commit `0fb0a87a78164d637f0322e3d65bf07192b1fcf6`: push run #1613 completed successfully. All four jobs passed: static source/migration checks, API Maven tests, frontend unit/E2E/build, and backend-authenticated browser tenant-isolation checks. This verifies that commit's source; it does not verify V62 or live Meta delivery.
 - No application code, migration, secrets, production data, or local checkout was changed. No merge was performed.
 - Next: implement V62 only after the event identity/scope contract and lock order are defined; add PostgreSQL replay, expiry, disable/reinstate, and concurrent-send tests before wiring final-send enforcement.
+
+
+## Scheduled engineering audit checkpoint — 2026-12-03 15:05 IST
+
+- Reconfirmed branch comparison: `audit/continuous-bugfix-loop-2026-11` is 911 commits ahead and 0 behind `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains open and draft; no merge was performed.
+- Re-fetched current source from the audit branch. `WhatsAppSharedWebhookService.java` (blob `f26e3eab`) explicitly routes template status/quality/category events and `phone_number_quality_update`; its remaining field branch increments `unroutedIgnored`. There is no explicit `account_update` or `account_alerts` route in this implementation.
+- Re-fetched `WhatsAppSharedWebhookPostgresTest.java` (blob `e8844af4`). The inspected tests cover template signals, signature handling and phone throughput routing; no account restriction replay/expiry/disable/reinstate regression is present.
+- Re-fetched `FinanceInvoiceReminderFinalSendService.java` (blob `6faf82fc`). In `sendLocked()`, the current order is tenant row, settings row, template row, consent advisory lock, optional invoice, homework assignment, fenced message claim, preparation/recipient ownership/submission checks, rate reservation, then provider call (lines 84–170). No WABA account operational-state read occurs before the provider call.
+- Re-fetched V61 migration (blob `37ccc058`): it creates normalized WABA + verified display-phone uniqueness and a phone-throughput signal ledger. Its event types and tiers are explicitly throughput-only; it is not an account-restriction store.
+- Rechecked push workflow for roadmap commit `937ded194164742536a15174fe5a3f9b54831b47`: run #1616 completed successfully. This is verification of that commit only; it does not verify V62 or live Meta behavior.
+- **Finding/status:** V62 remains not started. This checkpoint made no application-code or migration changes and ran no new application tests. The evidence supports proceeding with a separate WABA/phone capability-state ledger, but not guessing at unverified Meta account-alert payload fields.
+- **Next:** verify the exact account webhook payload contract and event ordering; then implement a forward-only V62 ledger/parser with PostgreSQL dedupe, stale/conflicting timestamp, expiry, scheduled-disable, disable and reinstate tests before connecting the state to `sendLocked()`.
+- No production data, secrets, local changes or base-branch refs were modified.
