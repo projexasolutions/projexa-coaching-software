@@ -3699,3 +3699,35 @@ No application code, migration, production data, secrets, base branch, PR merge 
 1. Add a request-fence regression for Finance summary/pending-payment refresh and guard stale writes.
 2. Add the Attendance two-transaction PostgreSQL race test and inspect remaining stream mutation paths.
 3. Continue V62 only after official Meta account-event contract evidence is available; do not infer restriction payload semantics.
+
+
+## Scheduled audit checkpoint — 2026-12-04 04:31 IST
+
+### Repository and branch integrity
+- Re-read the audit branch documents and source files through GitHub. Branch remains `audit/continuous-bugfix-loop-2026-11`; PR #10 remains the existing review vehicle and is not merged.
+- Compared against `feat/phase-1-auth-access`; branch comparison remains 938 commits ahead / 0 behind, with merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- No merge, base-branch update, migration execution, production data operation, secret change or local checkout operation was performed.
+
+### Finance frontend — stale refresh race reconfirmed
+- Re-read `apps/web/src/features/Phase1Pages.tsx`, `LiveFinancePage.refresh()`.
+- The function awaits the invoice list loader, then starts summary and pending-payment requests using `Promise.allSettled`. There is no request identity or cancellation guard around any summary/pending-payment state writes or the final `setSummaryLoading(false)`.
+- Two overlapping refreshes can complete out of order: the older response can overwrite newer summary/pending-payment data; its finally-like completion can also clear the loading state while a newer refresh remains outstanding. The invoice list loader is separately unsequenced and can exhibit the same last-response-wins problem.
+- This is a reproducible source-level race. **No application fix is claimed.** Safe implementation should fence the whole refresh (including invoice-list loading) with a monotonically increasing request generation and ensure only the current generation writes state or clears loading. Add a deterministic deferred-promise component test that resolves request B before request A and asserts B remains visible and loading remains active until B completes. Verify unmount behavior as well.
+- The web connector exposes source retrieval but this run did not provide a local package/test runtime. Therefore no test or build was run and no unverified code patch was pushed.
+
+### Attendance lifecycle — writer/lock-order recheck
+- Re-read `StreamController` and `StreamService`: PUT and DELETE route to transactional service methods; both acquire `StreamRepository.findByIdAndTenantIdForUpdate` before modifying the stream. Create remains a separate insert path.
+- The documented Attendance lock order remains batch/academic resources followed by a separately locked optional stream row. The nullable LEFT JOIN row is not included in the original `FOR UPDATE OF` clause.
+- StreamService unit tests cover update/delete use of the locked repository method, and the corrected Attendance controller test asserts the separate stream-lock query sequence.
+- **Outstanding:** no dedicated two-transaction PostgreSQL test yet proves archive/deactivation racing attendance-session creation. Inspect all stream writers (including imports/bulk/admin paths) and implement the database race test before marking this lifecycle fully verified. No new test run in this checkpoint.
+
+### WhatsApp
+- Roadmap state remains unchanged: account_update/account_alerts are not durably processed; final-send does not yet enforce a WABA/phone restriction ledger; V62 is not started. V61 throughput signals must not be treated as an account restriction ledger.
+- Do not infer restriction scope or expiry from alert prose. Obtain authoritative Meta event fixtures and confirm disable/reinstate semantics before designing the forward-only ledger. Preserve final-send checks and keep the worker default-disabled.
+- Live Meta account verification, approved templates and delivery remain unverified.
+
+### Next actions
+1. Implement Finance refresh-generation fencing with deterministic out-of-order response tests; include invoice list loader and unmount safety.
+2. Add Attendance PostgreSQL two-transaction deactivation-versus-session-creation test; enumerate every stream mutation writer.
+3. Continue V62 only with verified Meta account-event fixtures and capability scope; then add durable deduplication/order/expiry tests and final-send enforcement.
+4. Run targeted API/frontend tests and CI for each application-code change before marking any item verified.
