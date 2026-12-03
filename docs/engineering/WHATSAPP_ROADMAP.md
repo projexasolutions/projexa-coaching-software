@@ -3344,3 +3344,21 @@ V62 must add scoped normalized state and webhook ledger, monotonic DISABLE/SCHED
 - The final-send transaction revalidates tenant lifecycle, settings, approved template, consent, optional invoice, homework, fenced claim, recipient ownership and rate capacity before calling the Meta provider. Account operational-state enforcement is not yet present.
 - Push CI for commit `0fb0a87a78164d637f0322e3d65bf07192b1fcf6` completed successfully as run #1613; static, API, web (unit/E2E/build), and backend-authenticated browser tenant-isolation jobs all passed. This is repository CI evidence only, not live Meta verification.
 - **V62 status: not started.** No account restriction migration or production sending activation is claimed. Next milestone remains an isolated WABA/phone account-event ledger with replay/order/expiry tests, followed by transactionally serialized final-send enforcement.
+
+
+## Scheduled engineering audit checkpoint — 2026-12-03 15:05 IST
+
+### M7b-21b — WABA account restrictions and account alerts
+
+**Status: NOT STARTED.** Fresh source inspection confirms the implementation gap and narrows the safe insertion points:
+
+- Shared router source `WhatsAppSharedWebhookService.java` (blob `f26e3eab`) explicitly routes template status/quality/category and `phone_number_quality_update`; unsupported fields increment the ignored count. `account_update` and `account_alerts` are not routed.
+- `WhatsAppSharedWebhookPostgresTest.java` (blob `e8844af4`) has no account restriction tests for replay, event ordering, expiry, scheduled disable, disable or reinstate.
+- `FinanceInvoiceReminderFinalSendService.sendLocked()` (blob `6faf82fc`, lines 84–170) locks tenant, settings, template, consent and relevant domain/claim/recipient rows, reserves rate capacity, then calls the provider. It does not read account operational state.
+- V61 is strictly phone-throughput metadata and normalized display-number ownership. Do not overload its throughput tier or event type with account restrictions.
+
+**Implementation constraints:** model WABA and phone-number scopes separately; normalize only documented restriction codes; distinguish scheduled from effective disable; track expiry; preserve unrelated capabilities (e.g. a calling-only restriction must not be treated as a messaging ban); apply unknown restrictions conservatively to the affected capability rather than globally; make reinstatement require a fresh verified state; serialize webhook writers and final-send readers with one documented lock order and bounded lock timeout. Do not persist raw account-alert descriptions/remediation prose.
+
+**Verification:** push workflow #1616 for roadmap commit `937ded194164742536a15174fe5a3f9b54831b47` completed successfully. This checkpoint is documentation/source inspection only; no V62 code, migration, tests or live Meta verification were performed.
+
+**Next milestone:** verify exact current Meta account webhook field/value contracts, then add a forward-only V62 account-event ledger and PostgreSQL tests for exact duplicates, conflicting same-timestamp events, stale events, expiry, scheduled disable, effective disable, reinstatement, wrong WABA/phone and concurrent webhook/send ordering. Only after those pass should `sendLocked()` enforce the capability state. Keep the dispatch worker default-disabled.
