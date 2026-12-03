@@ -3404,3 +3404,15 @@ This is a UI presentation fix only; it does not change dispatch eligibility, acc
 - **Partner routing:** still blocked until a verified Meta App ID → partner WABA → customer WABA → tenant relationship and signature-candidate selection are available. Never fan out based only on outer `entry.id`.
 - **Status:** V61 remains previously verified. V62 remains NOT STARTED. This checkpoint changed documentation only; no migration, application code, tests, production data, secrets, local checkout or branch base was changed. No live Meta callback/delivery or production migration is claimed.
 - **Next:** implement the smallest V62 slice first: WABA-level account restriction ledger + event processor + monotonic/replay PostgreSQL tests. Then integrate the state lock into the final-send path; add phone scope and alert types only after entity mapping tests pass. Run full push/PR CI before marking any V62 slice verified.
+
+
+## Scheduled audit checkpoint — 2026-12-03 08:50 IST
+
+- Revalidated branch head `3f2eb1768fb6532bf436462ad0316cf82d7e3c62`; PR #10 remains open, draft and unmerged against `feat/phase-1-auth-access`.
+- Push CI #1597 (run 47019360003) and PR CI #1598 (run 47019363757) both completed successfully with all four jobs: static, Maven/PostgreSQL API, frontend unit/Playwright/build, and real Spring-authenticated backend browser tenant-isolation fixture.
+- Direct source inspection of `WhatsAppDispatchPolicyService` confirms preliminary policy currently validates E.164 recipient, active tenant, enabled/connected settings, approved template, exact variable mapping and consent. It does not yet load provider account operational restrictions.
+- Direct source inspection of `WhatsAppSharedWebhookService` confirms account_update/account_alerts are not routed; current recognized event families remain template status/quality/category, phone throughput and messages. Unknown event fields increment ignored count.
+- Re-fetched `FinanceInvoiceReminderFinalSendService`: `sendAny` delegates to `sendLocked`; final transaction locks tenant, settings, template, consent advisory key, optional invoice, homework assignment/batch, fenced claim, recipient owner and rate reservation before Meta call. Account state must be added to this same final-send boundary and webhook writes must serialize on the same scoped state row; preliminary evaluate() is not send authorization.
+- Current source shows no V62 account ledger, migration, webhook branch or final-send restriction check. V62 remains NOT STARTED. Do not claim account restriction support.
+- Partner events remain blocked until explicit Meta App ID / partner WABA / customer WABA / tenant mapping and signature-candidate routing are verified. Preserve WABA vs phone restriction scope and never store raw webhook bodies, alert descriptions or remediation prose.
+- No application code or migration changed in this checkpoint. No production data/secret change, merge, worker activation or live Meta delivery.
