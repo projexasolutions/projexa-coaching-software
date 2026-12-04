@@ -4142,3 +4142,21 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 - **Scope and limitations:** this run used remote GitHub source/commit/branch/CI APIs. No local Maven/Node execution, production database access, live Meta API request, credentials change, or worker activation occurred.
 - **Next:** verify restored migration test in CI and reconcile its expected schema version with actual migration history; then build Finance component tests with an approved harness, add Attendance PostgreSQL lock-order tests, and obtain authoritative Meta lifecycle fixtures before V62.
 - No merge, base-branch update, destructive migration, data deletion, or secret modification.
+
+## Scheduled audit checkpoint — 2026-12-05 02:53 IST
+
+### Migration integration-test restoration: CI failure diagnosed and repaired
+
+- **Exact repository comparison:** audit branch is 967 commits ahead / 0 behind feat/phase-1-auth-access; merge base remains 458fa5628e0cca60500046887c17be3011e731d4. PR #10 is open, draft and unmerged.
+- **Restored test failure:** push run #1713 (47419157865) and PR run #1714 (47419166001) failed API compilation; documentation push run #1715 (47419180451) failed the same API compilation and authenticated browser job. Web and static jobs passed. Compiler output: org.testcontainers.containers and org.testcontainers.junit.jupiter packages do not exist, so PhaseOnePostgresMigrationIT was not compilable under the API module dependency graph.
+- **Root cause:** services/api/pom.xml declared Spring Boot test and Spring Security test dependencies but no Testcontainers modules, despite the restored test importing PostgreSQLContainer, @Container and @Testcontainers.
+- **Fix 1:** added test-scoped org.testcontainers:junit-jupiter and org.testcontainers:postgresql dependencies. Versions remain managed by the existing Spring Boot 3.5.6 dependency management; no version override introduced. Commit: b928c512f10e78ed4fdf796f22a464c8abc9774c.
+- **Fix 2:** inspected the actual Flyway migration directory via GitHub Contents API: it contains V1 through V61, with V61 the latest version. Updated the restored integration test's minimum applied count and exact current-version assertion from 35 to 61. Phase 1 table/column/permission assertions remain unchanged. Commit: d4846d0e1380d7355030b9f319af5f12776d5586.
+- **Verification status:** source-level cause is addressed, but no post-fix CI result is available at this checkpoint. Do not claim Maven compilation, Testcontainers startup or fresh-database migration success until new push and PR workflows complete. Prior failed runs remain failures.
+- **Other job outcome:** web unit tests, Playwright and production build passed on runs #1713/#1714/#1715; static source/migration checks also passed. Authenticated backend browser job failed because Maven API startup hit the same Testcontainers compile errors, not because a browser assertion was reported.
+- **Finance:** no new component test harness or Finance React-boundary regression test was introduced. Six helper-level request-sequence tests remain lower-level coverage only.
+- **Attendance:** both deterministic PostgreSQL stream-deactivation/session-creation lock-order tests remain open.
+- **WhatsApp M7b-21b:** no authoritative signed Meta account-lifecycle fixture was added. V61 throughput metadata remains distinct from account restrictions; no restriction ledger/parser/final-send change was made. Keep dispatch default-disabled.
+- **Limitations:** GitHub source/CI APIs only; no local Maven/Node execution, production database access, live Meta request, credential modification, production migration or worker activation.
+- **Next milestone:** verify CI for the dependency and assertion fixes; resolve any further Maven or Testcontainers runtime issue from exact logs. Then return to Finance component tests and Attendance PostgreSQL concurrency tests. Obtain provider-owned account lifecycle fixtures before V62 implementation.
+- No merge, base-branch mutation, destructive migration, data deletion or secret alteration.
