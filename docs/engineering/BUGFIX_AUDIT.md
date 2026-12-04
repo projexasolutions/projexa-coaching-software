@@ -3742,3 +3742,27 @@ No application code, migration, production data, secrets, base branch, PR merge 
 - **Related limitation:** The shared `useList` hook used for invoices has its own independent request lifecycle. The refresh sequence fences the Finance summary and pending-payment state; it does not yet prove that overlapping invoice-list requests cannot race.
 - **Verification:** No new CI run has been observed for this application commit at the time of this update. Do not treat this finding as fully closed until the regression test and relevant CI pass.
 - **Next:** Add focused frontend coverage for overlapping refreshes and separately assess/fence `useList` invoice loading; then run frontend tests and production build.
+
+
+## Scheduled audit checkpoint — 2026-12-04 07:10 IST
+
+### Repository integrity and prior fix
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: 941 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-read the Finance source and the previous Finance audit entry. The refresh-generation guard is present in `LiveFinancePage`; only the current generation publishes summary/pending-payment state and clears summary loading. The cleanup invalidates outstanding summary refreshes.
+- No merge, migration, production data operation, secret change or base-branch modification was performed.
+
+### Finance — remaining invoice-list race made explicit
+- `LiveFinancePage.refresh()` still awaits the shared `useList('/finance/invoices')` loader before fetching summary and pending payments.
+- The shared `useList` implementation has no request generation or cancellation fence: every invocation sets loading/error, then unconditionally publishes rows/error and clears loading in its own `finally`. Therefore overlapping initial load, manual retry and refresh-triggered load can complete out of order. A stale invoice response can overwrite a newer invoice list, and an older completion can clear loading while a newer request remains pending.
+- The existing Finance refresh sequence does not fence these invoice-list writes because `load()` owns its own state and does not accept the Finance sequence. The Finance refresh guard is therefore a partial fix, not full Finance refresh-race closure.
+- Scope is broader than Finance: `useList` is shared by multiple pages in this file. Do not silently alter all consumers without checking their retry, endpoint-change and unmount behavior. Preferred next step: add an optional request-fencing strategy to the shared hook or isolate a fenced invoice loader, then cover stale success, stale failure, overlapping retries, endpoint/enable changes and unmount. Keep other consumers unchanged unless their behavior is separately verified.
+- The web package's current `test:unit` script lists standalone state-helper tests but no Finance component/deferred-promise test. No frontend test or build was executed through the available GitHub source connector in this run. No test result or new application-code fix is claimed.
+
+### Attendance and WhatsApp
+- Attendance stream lifecycle locking remains in source; dedicated PostgreSQL two-transaction stream-deactivation-versus-session-creation test remains outstanding. Do not mark that concurrency scenario complete.
+- WhatsApp V62 remains not started/blocked on verified Meta account-event payload semantics. Existing roadmap still records no durable account_update/account_alerts ledger and no WABA/phone operational-state enforcement in the final-send transaction. Keep dispatch disabled; no live Meta delivery or approval is claimed.
+
+### Next
+1. Close the invoice-list request race with scoped fencing and deterministic tests before marking Finance complete.
+2. Add and run the Attendance PostgreSQL concurrency regression; inspect every stream writer and lock order.
+3. Resume V62 only after authoritative payload fixtures and restriction capability semantics are verified; then implement the forward-only ledger, replay/order/expiry tests and final-send enforcement.
