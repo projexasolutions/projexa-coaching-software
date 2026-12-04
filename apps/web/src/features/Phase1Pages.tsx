@@ -1,6 +1,7 @@
 // @ts-nocheck
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {api} from '../services';
+import {createRequestSequence} from './requestSequence.js';
 import {Alert,Box,Button,Card,CardContent,Chip,Dialog,DialogActions,DialogContent,DialogTitle,Divider,IconButton,InputAdornment,MenuItem,Select,Stack,Table,TableBody,TableCell,TableHead,TableRow,TextField,Typography} from '@mui/material';
 import {AddRounded,DeleteOutlineRounded,EditRounded,RefreshRounded,SearchRounded,PaymentsRounded,EventAvailableRounded,PeopleRounded,TrendingUpRounded} from '@mui/icons-material';
 
@@ -9,25 +10,25 @@ const err=(e:any)=>{const status=e?.response?.status; const body=e?.response?.da
 
 function useList(endpoint:string,enabled=true){
  const [rows,setRows]=useState<any[]>([]),[loading,setLoading]=useState(enabled),[error,setError]=useState('');
- const requestSequence=useRef(0);
+ const requestSequence=useRef(createRequestSequence());
  const load=async()=>{
   if(!enabled)return;
-  const sequence=++requestSequence.current;
+  const sequence=requestSequence.current.begin();
   setLoading(true);setError('');
   try{
    const r=await api.get(endpoint);
-   if(sequence!==requestSequence.current)return;
+   if(!requestSequence.current.isCurrent(sequence))return;
    const d=unwrap(r);setRows(Array.isArray(d)?d:(d?.data??[]));
   }catch(e){
-   if(sequence===requestSequence.current)setError(err(e));
+   if(requestSequence.current.isCurrent(sequence))setError(err(e));
   }finally{
-   if(sequence===requestSequence.current)setLoading(false);
+   if(requestSequence.current.isCurrent(sequence))setLoading(false);
   }
  };
  useEffect(()=>{
   if(enabled){setLoading(true);load();}
-  else{requestSequence.current++;setLoading(false);setError('');}
-  return ()=>{requestSequence.current++;};
+  else{requestSequence.current.invalidate();setLoading(false);setError('');}
+  return ()=>{requestSequence.current.invalidate();};
  },[endpoint,enabled]);
  return {rows,loading,error,load,setRows};
 }
