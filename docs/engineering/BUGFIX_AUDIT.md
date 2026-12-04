@@ -4002,3 +4002,29 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 - **Attendance source recheck:** `AttendanceController.requireBatchLocked` locks batch/academic-year/class rows and then locks the active stream row separately because the stream is on the nullable side of a LEFT JOIN. `StreamService` uses a tenant-scoped pessimistic stream-row lock. This establishes a shared stream lock point, but no two-transaction PostgreSQL race test was executed. The two ordering cases remain required.
 - **Repository integrity:** Branch comparison at the start of this run reported 956 commits ahead and 0 behind, with merge base `458fa5628e0cca60500046887c17be3011e731d4`. No base-branch, production-data, secret, or migration operation was performed.
 - **Next:** Run the deferred-promise tests in CI; add a real PostgreSQL test for both session-create/deactivation lock orderings; continue V62 only with authoritative Meta account-event fixtures and keep dispatch disabled until final-send restriction enforcement is verified.
+
+
+## Scheduled engineering audit — 2026-12-04 19:11 IST
+
+### Repository and CI re-verification
+- Confirmed the dedicated branch exists and compared it directly with `feat/phase-1-auth-access`: 958 commits ahead, 0 behind; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-read the committed request-sequencing implementation and test manifest. `requestSequence.test.js` is included in `npm run test:unit`; it now contains six tests, including actual deferred-promise completion ordering, stale rejection, loading ownership, invalidation and retry. This remains utility-level testing, not a React hook/page lifecycle test.
+- Verified push workflow #47335195802 (run 1695) and PR workflow #47335202976 (run 1696): all four jobs passed in each run — API, static, web (unit/Playwright/build), and backend-authenticated browser tenant isolation.
+
+### Finance
+- The shared `useList` request-generation fence is wired into `Phase1Pages.tsx`; the six utility tests are in the configured unit command.
+- No React component/hook deferred-promise test was found in the audited branch diff. Invoice-list and `LiveFinancePage.refresh` integration behavior therefore remains partially verified, not complete.
+
+### Attendance
+- The branch diff contains no dedicated PostgreSQL stream-deactivation/session-creation race test. Existing locking source review and Mockito verification do not prove transaction interleavings.
+- Required next tests remain both deterministic PostgreSQL orderings: deactivation locks first (session creation waits and rejects inactive stream); session creation locks first (deactivation waits and the persisted session remains valid). Use barriers/latches, not timing-only sleeps.
+
+### WhatsApp M7b-21b
+- No authoritative Meta-owned signed account-lifecycle fixture was supplied or added in this pass. Do not infer restriction scope, expiry or ordering from V61 phone-throughput signals. No speculative ledger migration/parser/enforcement change was made.
+- Keep the worker default-disabled and do not claim live delivery. Implement account restriction ingestion and final-send enforcement only after the provider payload contract and lock ordering are established.
+
+### Work performed, limitations and next steps
+- This pass performed branch comparison, source/test-manifest review and workflow-job verification; no new reproducible application defect was established, so no speculative source patch was made.
+- CI evidence is limited to the two completed GitHub workflows above. No local checkout, local Node/Maven execution, live browser session, production database, or Meta API call was available/performed.
+- Next: add React-boundary Finance deferred-promise tests; add both Attendance PostgreSQL transaction-ordering tests; obtain Meta-owned signed account-event fixtures; then implement and test the tenant/WABA/phone-scoped restriction ledger and final-send enforcement.
+- No merge, migration, data deletion, secret change, production provider request, worker activation, or base-branch modification.
