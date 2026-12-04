@@ -462,15 +462,19 @@ export function LiveFinancePage(){
  const [pendingPayments,setPendingPayments]=useState<any[]>([]),[pendingError,setPendingError]=useState('');
  const [verifyingId,setVerifyingId]=useState('');
  const [open,setOpen]=useState(false),[pay,setPay]=useState<any>(null);
+ const refreshSequence=useRef(0);
  const refresh=async()=>{
-  await load();
+  const sequence=++refreshSequence.current;
   setSummaryLoading(true);setSummaryError('');setPendingError('');
+  await load();
   const results=await Promise.allSettled([api.get('/finance/summary'),api.get('/finance/payments/pending')]);
+  // Only the newest refresh may publish data or change the loading state.
+  if(sequence!==refreshSequence.current)return;
   if(results[0].status==='fulfilled')setSummary(unwrap(results[0].value)||{});else setSummaryError(err(results[0].reason));
   if(results[1].status==='fulfilled')setPendingPayments(unwrap(results[1].value)||[]);else setPendingError(err(results[1].reason));
   setSummaryLoading(false);
  };
- useEffect(()=>{refresh()},[]);
+ useEffect(()=>{refresh();return()=>{refreshSequence.current++}},[]);
  const verify=async(id:string)=>{
   if(verifyingId)return;
   setVerifyingId(id);
