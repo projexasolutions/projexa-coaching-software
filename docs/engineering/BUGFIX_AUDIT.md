@@ -998,7 +998,6 @@ Audit Attendance as a complete module: session creation and lifecycle/status tra
 
 
 ## Communication UI build correction — CI #736 (2026-12-01)
-
 - CI #736 static checks passed and the API job was still running at this correction checkpoint. Web unit tests reported 8/8 because the newly added communication state test was not yet included in the test script; the build failed with TS7016 because the JavaScript helper lacked a declaration file.
 - **Correction:** Added `communicationLoadState.d.ts` and included `communicationLoadState.test.js` in the web unit-test command. CI #737 is pending; the Communication module remains in progress until build and expanded tests pass.
 
@@ -1997,8 +1996,7 @@ Remaining:
 - Tests: success path verifies no initial `FOR UPDATE` and checks the compare-and-set predicates; stale-result test verifies a changed configuration (zero-row conditional update) fails safely. The provider is mocked; no live Meta call.
 - Production commit `80f1ad454272e528e996564421c431b272c79b9f`; test commit `119a1f7d363142c59048816d350adfabb7efcd94`.
 - CI #1137/#1136 are pending at this checkpoint: static passed; API Maven/PostgreSQL and frontend unit/build were running.
-- No credential, secret, tenant data or migration was changed. The operation still only checks connection and sends no message.
-### WhatsApp settings connection-check verification — CI #1139/#1138 (2026-12-02)
+- No credential, secret, tenant data or migration was changed. The operation still only checks connection and sends no message.### WhatsApp settings connection-check verification — CI #1139/#1138 (2026-12-02)
 
 - CI #1139 (push) and #1138 (PR) passed all three jobs for the final-send-safe settings test-connection refactor and regression tests.
 - The earlier #1137/#1136 runs on the production-only commit failed because the existing success-path test had not yet stubbed the conditional update row count. The following test commit added the successful update stub and stale-configuration regression; the new workflows passed. No production assertion or test expectation was weakened.
@@ -2997,8 +2995,7 @@ No V60 migration or live Meta callback has been applied in this audit run. M7b-2
 
 Implementation commits on `audit/continuous-bugfix-loop-2026-11`:
 - `15800b6f` — V60, tenant webhook processor, shared WABA routing, template metadata API/UI and PostgreSQL regression suite.
-- `0c3d6143` — reject stale category snapshots and preserve a pending category until provider data confirms the change.
-- `d804535b` — stale provider snapshot regression.
+- `0c3d6143` — reject stale category snapshots and preserve a pending category until provider data confirms the change.- `d804535b` — stale provider snapshot regression.
 - `e7f3d905` — scheduled-category regression for a newer snapshot that still reports the old active category.
 - `8caca9ba` — fresh migration test expects V60 and asserts new schema objects.
 - `adef38ad` — shared-WABA category callback fan-out regression.
@@ -3997,8 +3994,7 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 - **Scope:** Finance shared-list request sequencing primitive used by `Phase1Pages.tsx`.
 - **Finding:** The previous four tests asserted sequence-token predicates only. In particular, the test named for a stale failure did not actually execute a rejected promise, so it could not demonstrate stale completion behavior.
 - **Change:** Replaced predicate-only coverage with deferred-promise behavior tests for out-of-order success, out-of-order rejection, latest-request loading ownership, invalidation, and a fresh retry. The production utility and hook API were not changed.
-- **Commit:** `f3d600f22d6951ad7bfdf6f8010e7a832b73939a`.
-- **Verification:** Test source committed; GitHub Actions triggered. No local Node execution was available through this GitHub-only run. This remains utility-level coverage, not a React component lifecycle test.
+- **Commit:** `f3d600f22d6951ad7bfdf6f8010e7a832b73939a`.- **Verification:** Test source committed; GitHub Actions triggered. No local Node execution was available through this GitHub-only run. This remains utility-level coverage, not a React component lifecycle test.
 - **Attendance source recheck:** `AttendanceController.requireBatchLocked` locks batch/academic-year/class rows and then locks the active stream row separately because the stream is on the nullable side of a LEFT JOIN. `StreamService` uses a tenant-scoped pessimistic stream-row lock. This establishes a shared stream lock point, but no two-transaction PostgreSQL race test was executed. The two ordering cases remain required.
 - **Repository integrity:** Branch comparison at the start of this run reported 956 commits ahead and 0 behind, with merge base `458fa5628e0cca60500046887c17be3011e731d4`. No base-branch, production-data, secret, or migration operation was performed.
 - **Next:** Run the deferred-promise tests in CI; add a real PostgreSQL test for both session-create/deactivation lock orderings; continue V62 only with authoritative Meta account-event fixtures and keep dispatch disabled until final-send restriction enforcement is verified.
@@ -4110,3 +4106,13 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 - This run used GitHub source reads, branch comparison and Actions results. No local checkout/shell execution, new local Maven/Node run, live production database, live browser session or Meta API call was available/performed.
 - Next: add a supported React test harness and mount Finance/Dashboard for deferred API race tests; add both deterministic Attendance PostgreSQL transaction-order tests; obtain Meta-owned signed account-event fixtures before implementing the tenant/WABA/phone restriction ledger and final-send enforcement.
 - No merge, base-branch update, production migration, data deletion, secret modification, production provider request or worker activation.
+
+## Scheduled audit checkpoint — 2026-12-05 00:01 IST
+
+- **Repository state:** dedicated branch `audit/continuous-bugfix-loop-2026-11` exists; comparison against `feat/phase-1-auth-access` reports 963 commits ahead / 0 behind. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. No merge or base-branch mutation was performed.
+- **Dashboard request fencing:** source recheck confirms `LiveDashboard` uses the shared `createRequestSequence()` guard for data, error and loading publication and invalidates pending work on unmount. Prior application commit `686a1faf3865e9bd198dc312d198c08399a4851d` is included in the verified checkpoint; push run #47380746497 and PR run #47380758611 both completed successfully. This verifies CI for that checkpoint, not a newly added component-specific test.
+- **Finance test limitation:** `apps/web/package.json` uses Node's built-in `node:test` runner and the six `requestSequence.test.js` cases test the pure sequence helper. They do not mount React or exercise Finance invoice/summary/pending-payment component lifecycles. No extra UI-testing dependency was introduced without a scoped dependency review.
+- **Attendance lifecycle:** `AttendanceController.requireBatchLocked()` locks batch/academic-year/class rows and then separately locks the optional active stream row (the stream is nullable in the preceding LEFT JOIN). `StreamService.update/delete` use the tenant-scoped pessimistic stream lock. Existing controller/service tests verify lock calls with mocks; no dedicated two-transaction PostgreSQL stream-deactivation/session-creation test was found in the inspected test files. Both lock-order outcomes remain an explicit verification gap.
+- **WhatsApp M7b-21b:** source roadmap still records account_update/account_alerts as unsupported by the shared router and no WABA/phone operational-state check in the final-send transaction. V61 throughput metadata is not an account restriction ledger. The official Meta contract surfaced so far does not fully establish capability scope, effective/expiry semantics and all alert variants; no speculative schema/parser was added. Keep worker default-disabled.
+- **Verification:** exact prior CI runs #1705 and #1706 passed (API, static, frontend unit/build and authenticated tenant-isolation browser jobs). This run performed remote source inspection only; no local build, new test execution, new code change, migration or provider request was performed.
+- **Next:** add a dedicated Attendance PostgreSQL race test using independent transactions and deterministic latches; design Finance component tests only after selecting/approving a lightweight React DOM harness; obtain Meta-owned signed account lifecycle fixtures before V62 schema/parser and final-send enforcement. Preserve the dispatch default-off gate.
