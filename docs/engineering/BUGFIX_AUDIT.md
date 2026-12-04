@@ -3851,3 +3851,35 @@ No application code, migration, production data, secrets, base branch, PR merge 
 3. Resume V62 only after authoritative account-event fixtures and scope/expiry semantics are verified; then implement the forward-only tenant-safe ledger, dedupe/order tests, compatible lock order and final-send enforcement.
 
 No merge, production data operation, destructive migration, secret modification, or base-branch update was performed in this checkpoint.
+
+
+## Scheduled engineering audit — 2026-12-04 14:17 IST
+
+### Repository state and CI
+- Re-read PR #10, audit branch ref, compare result and exact-head Actions run. PR #10 remains open/draft/unmerged; base is `feat/phase-1-auth-access`, base/merge-base SHA `458fa5628e0cca60500046887c17be3011e731d4`. Branch is 951 commits ahead and 0 behind at this checkpoint.
+- Exact-head PR workflow #1684 (run ID `47292038707`) for `2d5cb0dd6d0131f4b9008cef322580404dad2464` completed successfully. The workflow conclusion is success; this confirms configured CI only and does not close gaps that lack explicit tests.
+- PR description records broader verified milestones through M7b-20 (V60 template quality/category) and M7b-21a (V61 phone throughput). Rechecked source for M7b-21b rather than relying on older checkpoint summaries.
+
+### Finance and Attendance coverage correction
+- Finance request sequencing remains implemented in `requestSequence.js` and the shared `useList` integration. The four helper-level tests do not exercise React component publication/loading behavior for invoice list and summary/pending-payment refresh. Finance remains partially verified; no new Finance source change or test execution was made in this run.
+- Attendance stream writer uses tenant-scoped pessimistic locking; session creation has separate stream locking. The inspected `StreamServiceTest` is Mockito-based and does not prove the two-transaction PostgreSQL race. Dedicated PostgreSQL deactivation-vs-session-creation coverage and a full Attendance UI lifecycle pass remain open.
+
+### WhatsApp M7b-21b contract review
+- Re-read `WhatsAppSharedWebhookService`, `FinanceInvoiceReminderFinalSendService`, `WhatsAppSettingsService` and V61 migration at the current head. Account fields are not durably processed; final-send has no WABA/phone account operational-state gate.
+- Official Meta WhatsApp Business Platform Postman reference lists `account_update` events including `DISABLED_UPDATE` and `VERIFIED_ACCOUNT`, with `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, `REINSTATE`; it also lists `account_alerts`: https://www.postman.com/meta/whatsapp-business-platform/request/j09tht8/components
+- Secondary partner documentation shows additional restriction_info examples, but this is not accepted as authoritative Meta contract for scope/expiry semantics: https://partner-docs.gupshup.io/docs/events
+- Updated `docs/engineering/WHATSAPP_ROADMAP.md` in commit `e6eee0d3e1aa7bc1fc876712b8f0aff41bec3bfe` to record verified vs unresolved fields and the signed-fixture gate.
+- **M7b-21b status: IN PROGRESS / contract-limited.** No parser, ledger migration or final-send enforcement added. Unknown account fields must not change operational state. V61 throughput metadata remains separate from restrictions. Dispatch stays default-disabled.
+
+### Changes and verification in this run
+- Documentation-only commit: `e6eee0d3e1aa7bc1fc876712b8f0aff41bec3bfe` (WhatsApp contract boundary).
+- No application code, migration, tests, provider request, secret, production data or worker setting changed. CI for the new documentation commit has not yet been observed; the successful exact-head workflow above belongs to the previous head.
+
+### Next
+1. Add Finance component-level deferred-promise tests for overlapping invoice list and summary/pending requests, including stale success/failure, latest failure, loading ownership, endpoint change, disable and unmount.
+2. Add Attendance PostgreSQL two-transaction stream-deactivation/session-creation test and complete the Attendance screen/state/API error/empty/loading review.
+3. Obtain Meta-owned signed account event fixtures for the supported `account_update` / `account_alerts` variants, then implement only verified fields in a tenant/WABA/phone-scoped append-only ledger with dedupe, ordering and expiry tests.
+4. Integrate account capabilities into the existing final-send transaction only after lock-order and concurrency tests pass; add account-health UI afterward.
+5. Re-run API/PostgreSQL, web unit, Playwright, build and static CI. Keep PR draft/unmerged and production dispatch disabled.
+
+No merge, destructive migration, data deletion, secret alteration or base-branch modification was performed.
