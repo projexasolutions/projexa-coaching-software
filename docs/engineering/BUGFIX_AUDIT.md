@@ -4028,3 +4028,40 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 - CI evidence is limited to the two completed GitHub workflows above. No local checkout, local Node/Maven execution, live browser session, production database, or Meta API call was available/performed.
 - Next: add React-boundary Finance deferred-promise tests; add both Attendance PostgreSQL transaction-ordering tests; obtain Meta-owned signed account-event fixtures; then implement and test the tenant/WABA/phone-scoped restriction ledger and final-send enforcement.
 - No merge, migration, data deletion, secret change, production provider request, worker activation, or base-branch modification.
+
+
+## Scheduled engineering audit — 2026-12-04 21:01 IST
+
+### Repository state
+- Confirmed `audit/continuous-bugfix-loop-2026-11` exists via branch search.
+- Compared the audit branch directly with `feat/phase-1-auth-access`: **959 commits ahead, 0 behind**. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR metadata lookup was not returned by the connected issue search in this pass; do not infer a changed PR state. No PR/base mutation was performed.
+
+### Finance — source-level boundary confirmed
+- Re-read `requestSequence.js`, `requestSequence.test.js`, `apps/web/package.json` and the exact `useList` / `LiveFinancePage` implementations in `Phase1Pages.tsx`.
+- Confirmed the six deferred-promise tests are included in `npm run test:unit`. They exercise the sequencing helper's out-of-order success/rejection, loading ownership, invalidation and retry behavior.
+- Confirmed `useList` fences each load with a sequence token, invalidates on endpoint/enable changes and cleanup, and only current requests publish rows/errors/loading state. `LiveFinancePage.refresh` separately fences summary/pending-payment publication and awaits the invoice loader.
+- **Remaining evidence gap:** no test mounts the React hook/page or exercises the actual component state transitions. The six tests must not be represented as component lifecycle coverage. A React-boundary test should control invoice, summary and pending-payment promises independently and assert stale completions, endpoint changes and unmount behavior.
+- No concrete production defect was established from this source review; no speculative application patch was made.
+
+### Attendance — still database-race-unverified
+- Re-read `AttendanceControllerTest.java`. The shown test class is Mockito/JdbcTemplate based; it verifies SQL/lock calls but is not a pair of independent PostgreSQL transactions.
+- The two required deterministic transaction orderings remain unverified: (1) deactivation locks stream first, then session creation waits and rejects inactive stream; (2) session creation locks stream first, then deactivation waits and the committed session remains valid.
+- Add the tests using the repository's disposable PostgreSQL integration-test harness and explicit latches/barriers; avoid timing-only sleeps. No migration is needed for this test-only gate.
+
+### WhatsApp roadmap reconciliation
+- Re-read `docs/engineering/WHATSAPP_ROADMAP.md` and the engineering audit. The roadmap records a substantial existing official Meta Cloud API foundation, durable outbound queue, tenant-scoped settings, templates, consent, webhook processing, automation action and homework/finance event work. These are code/CI claims in the repository's own roadmap, not evidence of live Meta credentials, approval or delivery.
+- The roadmap explicitly keeps the worker and dispatch feature gates false by default. Preserve that posture.
+- M7b-21b account restrictions remain contract-limited: do not infer restriction lifecycle semantics from phone throughput tiers. Obtain Meta-owned signed account lifecycle fixtures before defining event fields, ordering, expiry or account-vs-phone scope. No speculative schema/parser/final-send change was made.
+
+### Verification and limitations
+- This run used GitHub source reads and branch comparison. No local checkout or shell runner was available, so no new Node, Maven, PostgreSQL, Playwright or build execution is claimed.
+- Previously recorded CI results remain historical evidence only; this run did not establish a new workflow result for the current branch head.
+- No code change was justified by the source findings. This checkpoint updates the audit record only.
+- No merge, destructive migration, data deletion, secret change, production provider request, worker activation or base-branch modification.
+
+### Next milestone
+1. Add and execute React-boundary Finance tests using deferred API responses; keep helper tests as lower-level coverage.
+2. Add and execute both PostgreSQL Attendance lock-order tests.
+3. Obtain authoritative Meta account lifecycle fixtures; then implement a tenant/WABA/phone-scoped restriction ledger and fail-closed final-send check with idempotency, ordering and concurrency tests.
+4. Run targeted suites followed by API/PostgreSQL, web unit, Playwright, production build and static CI; report exact run IDs and outcomes.
