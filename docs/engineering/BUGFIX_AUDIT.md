@@ -3800,3 +3800,26 @@ No application code, migration, production data, secrets, base branch, PR merge 
 - **Status:** implementation committed; GitHub CI must pass before verification. These tests validate the sequencing primitive; they do not replace a React component-level deferred-promise test of Finance summary/pending/invoice state publication.
 - **Limitations:** Finance summary refresh still uses its own generation ref; dedicated page-level tests remain outstanding. Attendance PostgreSQL archive-vs-session concurrency test remains outstanding. WhatsApp V62 remains blocked pending authoritative account-event fixtures and final-send state enforcement.
 - **Next:** run the frontend unit suite and production build in CI; then add the Attendance two-transaction PostgreSQL regression. Keep WhatsApp dispatch disabled.
+
+
+## Scheduled audit checkpoint — 2026-12-04 12:23 IST
+
+### Finance request-sequence regression primitive — CI re-verification
+- Re-read `requestSequence.js`, `requestSequence.test.js`, the shared hook integration in `Phase1Pages.tsx`, and `apps/web/package.json` on the audit branch.
+- The utility maintains a monotonically increasing generation; stale generations are rejected and invalidation advances the generation. Four deterministic Node tests cover newest-request ownership, stale failure rejection, invalidation, and a fresh request after invalidation.
+- The unit test script includes `requestSequence.test.js`.
+- **CI:** Push workflow run #1678 (run ID 47275416748), for the audit report commit `8f545912c1591c41dad0aed03c005b19e0ae3eaa`, completed with conclusion `success`. This confirms the configured workflow for that commit; it does not prove the missing React component-level Finance race scenarios.
+- **Coverage limitation:** the four tests exercise the sequencing primitive, not the actual `useList` React lifecycle or `LiveFinancePage.refresh()` publication/loading behavior. Finance remains partially verified until deferred-promise component tests cover overlapping invoice requests, stale success/failure, latest failure, loading ownership, endpoint changes, disable/unmount and summary/pending-payment refresh interaction.
+
+### Attendance
+- The tenant-scoped pessimistic stream locks and service-level tests remain present. The corrected query-sequence controller test is recorded in the previous checkpoint.
+- **Still open:** a real PostgreSQL two-transaction test for stream deactivation racing attendance-session creation. Unit tests and general CI are not a substitute for this race reproduction.
+
+### WhatsApp
+- The audit report still records V60/V61 as implemented checkpoints, with V62 account restriction lifecycle and final-send WABA/phone operational-state enforcement outstanding.
+- Keep the WhatsApp worker default-disabled. No live Meta account callback, approved template, or delivery verification is claimed.
+
+### Next
+1. Add component-level deferred-promise tests for `useList` and Finance summary/pending refresh.
+2. Add and run the Attendance PostgreSQL two-transaction race regression; enumerate every stream mutation path and confirm lock order.
+3. Resume V62 only after authoritative Meta account-event payload fixtures and restriction scope/expiry semantics are verified; then implement durable replay/order protection and final-send enforcement.
