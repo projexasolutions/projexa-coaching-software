@@ -3823,3 +3823,31 @@ No application code, migration, production data, secrets, base branch, PR merge 
 1. Add component-level deferred-promise tests for `useList` and Finance summary/pending refresh.
 2. Add and run the Attendance PostgreSQL two-transaction race regression; enumerate every stream mutation path and confirm lock order.
 3. Resume V62 only after authoritative Meta account-event payload fixtures and restriction scope/expiry semantics are verified; then implement durable replay/order protection and final-send enforcement.
+
+
+## Scheduled engineering checkpoint — 2026-12-04 13:16 IST
+
+### Repository and exact-head CI
+- Recompared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: 950 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. Its exact head is `922eb1489994bfb6766414010818c401a962b634`; base SHA remains the merge base above.
+- Exact-head push workflow #47284840460 completed successfully. All four jobs passed: API Maven tests, static source/migration checks, web unit tests + Playwright + production build, and backend-authenticated browser tenant-isolation checks. This is the current exact-head CI evidence; it does not add coverage beyond the configured suites.
+
+### Finance request sequencing — source and coverage recheck
+- Re-read `requestSequence.js`, `requestSequence.test.js`, `Phase1Pages.tsx`, and `apps/web/package.json` from the audit branch.
+- The helper is wired into shared `useList`; current-generation checks guard row/error/loading publication and cleanup invalidates outstanding requests. Four Node tests exercise generation ownership, stale rejection, invalidation and retry generation.
+- **Coverage boundary remains:** these are helper-level tests, not deferred-promise React integration tests. They do not execute `useList` with overlapping API promises, nor `LiveFinancePage.refresh()` with invoice, summary and pending-payment requests together. Finance request-race behavior is therefore improved and CI-green but not fully component-verified. Do not mark Finance complete until integration-level tests cover stale success/failure, latest failure, loading ownership, endpoint/enable changes, unmount and summary/pending/invoice interaction.
+
+### Attendance concurrency
+- Tenant-scoped pessimistic stream update/deactivation locking remains present in `StreamService`; prior CI #1651 verified the configured API/frontend/static/tenant-isolation suites.
+- **Still open:** no dedicated PostgreSQL two-transaction test reproduces stream deactivation racing attendance-session creation. Do not infer full concurrency closure from unit tests or general CI.
+
+### WhatsApp account restrictions
+- Rechecked the latest `WHATSAPP_ROADMAP.md` status: V62 remains **NOT STARTED / contract-blocked**. `account_update` / `account_alerts` are not durably processed, and the finance final-send transaction still lacks WABA/phone operational-state enforcement.
+- V61 throughput metadata is not an account restriction ledger. Keep dispatch default-disabled. Do not infer restriction scope, expiry, scheduled-disable or reinstatement semantics without authoritative fixtures. No live Meta delivery or production approval is claimed.
+
+### Next
+1. Add deferred-promise integration tests around the actual Finance hook/page lifecycle; preserve existing hook consumers and run the complete web suite/build.
+2. Add the Attendance PostgreSQL two-transaction lifecycle race test and enumerate every stream mutation writer/lock order.
+3. Resume V62 only after authoritative account-event fixtures and scope/expiry semantics are verified; then implement the forward-only tenant-safe ledger, dedupe/order tests, compatible lock order and final-send enforcement.
+
+No merge, production data operation, destructive migration, secret modification, or base-branch update was performed in this checkpoint.
