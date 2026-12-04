@@ -4128,3 +4128,17 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 - **Scope of this run:** remote GitHub source/PR/CI inspection and documentation update only. No local Maven/Node execution, live browser session, production database access, Meta API call, credentials change, worker activation, migration, or data operation.
 - **Next milestone:** choose and pin a lightweight React DOM test harness after compatibility review, then mount Finance and test invoice/summary/pending-payment races; add both Attendance PostgreSQL lock-order tests using deterministic latches; obtain Meta-owned signed account lifecycle fixtures before V62 ledger/parser/final-send implementation.
 - No merge, base-branch mutation, destructive migration, data deletion or secret alteration.
+
+
+## Scheduled audit checkpoint — 2026-12-05 01:59 IST
+
+- **Repository comparison:** audit branch exists and is 965 commits ahead / 0 behind `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- **New regression found:** latest branch commit `bd9fb6ef929bd2ce1e4cb28d478e84993354ce8e` deleted `services/api/src/test/java/com/projexa/coaching/auth/PhaseOnePostgresMigrationIT.java`. This removed the disposable PostgreSQL/Flyway fresh-database migration integration test, reducing schema migration verification. The deletion was unrelated to the requested audit and had no replacement test in the commit.
+- **Conservative repair:** restored the test file verbatim from the deletion patch on the audit branch. Restoration commit: `c34244fec9151c8076970ee6ff1e7a3d3eb331a0`. This is a test-only restoration; no schema, migration, production data, or secrets were changed. CI has not yet verified the restored test. Its assertion that the current schema version is exactly 35 must be checked against the repository's current migration inventory during CI; do not weaken it without inspecting migration history.
+- **CI evidence for pre-restoration head:** push workflow run `42965828784` completed successfully. No pull_request run was returned for that exact SHA. This run predates the restoration and does not verify it.
+- **Finance / Dashboard:** latest source confirms Dashboard request fencing and Finance list/summary sequencing protections. The six sequence-helper tests do not mount React components. `apps/web/package.json` uses Node's built-in `node:test`; no React DOM testing library is declared. Component-level race coverage remains pending.
+- **Attendance:** source lock review remains; deterministic two-transaction PostgreSQL tests for both stream deactivation/session creation lock orders remain absent/unverified.
+- **WhatsApp M7b-21b:** account restriction ledger and final-send enforcement remain contract-limited. V61 throughput tiers are not account restrictions. Do not infer expiry/reinstatement semantics or introduce speculative migration/parser behavior. Keep dispatch disabled by default.
+- **Scope and limitations:** this run used remote GitHub source/commit/branch/CI APIs. No local Maven/Node execution, production database access, live Meta API request, credentials change, or worker activation occurred.
+- **Next:** verify restored migration test in CI and reconcile its expected schema version with actual migration history; then build Finance component tests with an approved harness, add Attendance PostgreSQL lock-order tests, and obtain authoritative Meta lifecycle fixtures before V62.
+- No merge, base-branch update, destructive migration, data deletion, or secret modification.
