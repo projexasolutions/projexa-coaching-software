@@ -3731,3 +3731,14 @@ No application code, migration, production data, secrets, base branch, PR merge 
 2. Add Attendance PostgreSQL two-transaction deactivation-versus-session-creation test; enumerate every stream mutation writer.
 3. Continue V62 only with verified Meta account-event fixtures and capability scope; then add durable deduplication/order/expiry tests and final-send enforcement.
 4. Run targeted API/frontend tests and CI for each application-code change before marking any item verified.
+
+
+## Finance refresh concurrency fix — 2026-12-04
+
+- **Finding:** Concurrent calls to `LiveFinancePage.refresh()` could complete out of order. A stale summary or pending-payment response could overwrite newer state, and an earlier request could clear the loading indicator while a later refresh was still active.
+- **Fix committed:** Added a monotonically increasing refresh sequence. Only the newest invocation may publish summary/pending-payment results or clear the summary loading state. The component cleanup invalidates in-flight refreshes on unmount.
+- **Application commit:** `fe82802e13a999c0c5f69d222ff1db4e99407aa0`.
+- **Regression test status:** Not yet added. A deferred-promise component test is still required to prove newest-response-wins, stale-error suppression, loading-state ownership and unmount invalidation. This commit is a source-level fix, not a test-verified closure.
+- **Related limitation:** The shared `useList` hook used for invoices has its own independent request lifecycle. The refresh sequence fences the Finance summary and pending-payment state; it does not yet prove that overlapping invoice-list requests cannot race.
+- **Verification:** No new CI run has been observed for this application commit at the time of this update. Do not treat this finding as fully closed until the regression test and relevant CI pass.
+- **Next:** Add focused frontend coverage for overlapping refreshes and separately assess/fence `useList` invoice loading; then run frontend tests and production build.
