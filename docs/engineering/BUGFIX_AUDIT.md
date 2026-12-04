@@ -4077,3 +4077,36 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 - **Attendance:** existing locking source is present, but deterministic two-transaction PostgreSQL tests for stream deactivation/session creation remain open.
 - **WhatsApp:** V62 account restriction ledger and final-send operational-state enforcement remain blocked pending authoritative Meta-owned signed account-event fixtures. V61 throughput data is not an account restriction. Keep dispatch default-disabled.
 - **Next:** run exact-head CI for this dashboard fix; add dashboard component-level overlap/unmount tests where supported; then complete Attendance PostgreSQL race tests. Resume V62 only with verified provider fixtures.
+
+
+
+## Scheduled engineering audit — 2026-12-04 23:10 IST
+
+### Repository and exact-head CI
+- Reconfirmed the dedicated audit branch exists and compared it with `feat/phase-1-auth-access`: **962 commits ahead, 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-read the committed `LiveDashboard` implementation. Its summary loader now uses `createRequestSequence()`; only the latest request publishes summary/error/loading state, and effect cleanup invalidates outstanding work.
+- Verified exact commit `555e16535a3d6b4f7f55496684a4ac0ec717c3ea` through both GitHub Actions events: push run **#1705** (`47380746497`) and pull-request run **#1706** (`47380758611`). Both completed successfully with all four jobs: API/Maven, static source and migration checks, web (unit tests, Playwright and production build), and backend-authenticated browser tenant isolation.
+- The backend-authenticated job used disposable CI services and seeded isolated tenants; this is not production-data or live-provider evidence.
+
+### Dashboard
+- The committed fix addresses overlapping `/dashboard/summary` calls: stale success/failure and stale `finally` completion cannot publish after a newer request starts; unmount invalidates the active token.
+- The web package's unit command is Node's built-in `node --test` and the dependency manifest does not include a React rendering/hook-testing library. No dashboard component-level deferred-promise test exists. The utility's six deferred-promise tests are lower-level evidence only. A true mounted component test needs an intentional test-harness dependency/fixture decision; no unreviewed dependency was added in this pass.
+
+### Finance
+- Re-read `useList` and `LiveFinancePage.refresh`. The shared list hook fences rows/error/loading by request sequence and invalidates on endpoint/enabled changes and cleanup. Finance summary/pending-payment publication has a separate refresh sequence.
+- Six deferred-promise tests exercise the sequence helper, not the React hook/page. Finance remains **partially verified** until invoice, summary and pending-payment requests are driven independently through a mounted component/hook test harness, including unmount and stale failure cases.
+- No additional concrete Finance production defect was established by this source pass; no speculative code change was made.
+
+### Attendance
+- Existing source-level lock review remains valid, but no deterministic two-transaction PostgreSQL stream-deactivation/session-creation race test was verified in this pass.
+- Required cases remain: (1) deactivation locks the stream first; session creation waits then rejects the inactive stream; (2) session creation locks first; deactivation waits and the persisted session remains valid. Use the disposable PostgreSQL integration harness with latches/barriers rather than timing-only sleeps. No migration is needed for this test gate.
+
+### WhatsApp M7b-21b
+- No authoritative Meta-owned signed account-lifecycle fixture was present in the reviewed evidence. V61 throughput tiers are not account restrictions and must not be used as a substitute.
+- M7b-21b remains **IN PROGRESS / contract-limited**. Do not guess restriction scope, event ordering, expiry or reinstatement semantics; do not add a speculative ledger/parser migration or weaken final-send controls.
+- Keep the WhatsApp worker/dispatch default-disabled. Live Meta credentials, app/WABA approval, approved templates and delivery have not been verified.
+
+### Limitations and next milestone
+- This run used GitHub source reads, branch comparison and Actions results. No local checkout/shell execution, new local Maven/Node run, live production database, live browser session or Meta API call was available/performed.
+- Next: add a supported React test harness and mount Finance/Dashboard for deferred API race tests; add both deterministic Attendance PostgreSQL transaction-order tests; obtain Meta-owned signed account-event fixtures before implementing the tenant/WABA/phone restriction ledger and final-send enforcement.
+- No merge, base-branch update, production migration, data deletion, secret modification, production provider request or worker activation.
