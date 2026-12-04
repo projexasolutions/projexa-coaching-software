@@ -3922,3 +3922,33 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 2. Add the Attendance PostgreSQL two-transaction deactivation/session-creation test after verifying the relationship and lock order; run the targeted test and full API suite.
 3. Resume M7b-21b only with Meta-owned signed account-event fixtures; implement a tenant/WABA/phone-scoped append-only ledger, deduplication/order semantics and final-send enforcement with concurrency tests.
 4. Keep PR #10 draft/unmerged and WhatsApp dispatch disabled until all relevant gates pass.
+
+
+## Scheduled engineering audit — 2026-12-04 15:45 IST
+
+### Exact repository and CI verification
+- Re-fetched PR #10 and compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`.
+- PR remains open, draft and unmerged. Exact head: `d1fd53337f6c10005ceb72089218195f5ef4fb2a`; base: `458fa5628e0cca60500046887c17be3011e731d4`.
+- Comparison: 954 commits ahead, 0 behind; merge base unchanged.
+- Both exact-head workflow runs completed successfully: PR CI #47303465544 and push CI #47303457939. Each reports successful `api`, `static`, `web`, and `Backend-authenticated browser tenant isolation` jobs. This is configured-suite evidence only; it does not close targeted gaps noted below.
+
+### Attendance lock-order and lifecycle review
+- Re-read `AttendanceController.createSession`, `requireBatchLocked`, `StreamService`, and `StreamRepository` at the exact head.
+- Session creation locks batch, academic-year and class rows, then separately locks the referenced active stream. The separate stream lock is required because PostgreSQL cannot lock the nullable side of the LEFT JOIN in the same `FOR UPDATE OF` clause.
+- Stream update/deactivation obtains the tenant-scoped stream row with `PESSIMISTIC_WRITE`. The code comments and SQL establish the intended common stream-row serialization point; session creation also validates the stream is active after acquiring that lock.
+- Existing `StreamServiceTest` is Mockito-only and verifies the service calls the tenant-scoped lock method. It does not prove the interleaving against PostgreSQL. No new PostgreSQL test class for the specific stream-deactivation/session-creation race was confirmed in this pass.
+- **Status: implementation lock path reviewed; real PostgreSQL race proof still pending.** Next test should use two independent transactions and a deterministic latch/barrier: hold stream deactivation's lock, start session creation for a batch referencing that stream, commit deactivation, and assert session creation rejects the now-inactive stream. Also test the reverse ordering (session creation obtains stream lock first, deactivation waits) and assert the created session is valid. Use disposable CI PostgreSQL only; no production data.
+
+### Finance re-verification
+- The shared request-sequence utility and its four deterministic helper tests remain present and included in the web unit command.
+- `LiveFinancePage.refresh` separately fences summary/pending-payment publication by refresh sequence and awaits the invoice-list loader.
+- **Coverage gap remains:** helper tests are not React hook/page lifecycle tests. Add deferred-promise tests for the real `useList` and Finance refresh interaction: stale invoice success/failure, latest failure, loading ownership, summary/pending ordering, endpoint/enabled changes and unmount. Do not mark Finance fully verified until these tests execute in CI.
+
+### WhatsApp M7b-21b
+- No new Meta account event fixture or authoritative restriction contract was added in this pass. V61 phone throughput signals remain distinct from account restrictions.
+- M7b-21b remains **IN PROGRESS / contract-limited**. No guessed account-state schema, parser or enforcement logic was introduced. Keep the worker default-disabled and final-send fail-closed until Meta-owned signed account-event fixtures establish supported scope, event ordering, deduplication and expiry semantics.
+
+### Work performed and next steps
+- This was a read-only source/CI re-verification plus audit-record update; no new application-code defect was proven, so no speculative source patch was made.
+- Next: (1) add the deterministic two-transaction PostgreSQL Attendance race test; (2) add Finance React-boundary deferred-promise coverage; (3) obtain Meta-owned signed account-event fixtures before implementing M7b-21b ledger and final-send enforcement; (4) run full API/PostgreSQL, web unit, Playwright, build and static workflows.
+- No merge, migration, data deletion, secret alteration, production provider request, worker activation or base-branch modification.
