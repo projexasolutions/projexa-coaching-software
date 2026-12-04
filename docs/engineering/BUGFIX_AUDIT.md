@@ -3952,3 +3952,41 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 - This was a read-only source/CI re-verification plus audit-record update; no new application-code defect was proven, so no speculative source patch was made.
 - Next: (1) add the deterministic two-transaction PostgreSQL Attendance race test; (2) add Finance React-boundary deferred-promise coverage; (3) obtain Meta-owned signed account-event fixtures before implementing M7b-21b ledger and final-send enforcement; (4) run full API/PostgreSQL, web unit, Playwright, build and static workflows.
 - No merge, migration, data deletion, secret alteration, production provider request, worker activation or base-branch modification.
+
+
+## Scheduled engineering audit — 2026-12-04 16:59 IST
+
+### Repository and workflow verification
+- Recompared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: 955 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Branch search confirms the dedicated audit branch exists. PR #10 remains the designated draft/unmerged review path; no merge or base update was requested.
+- Both workflow runs associated with the previously recorded audit head completed successfully: push run #47314255498 and PR run #47314263042. Each had four successful jobs: API/Maven, static source and migration checks, web unit + Playwright + production build, and backend-authenticated browser tenant isolation.
+- The backend-authenticated job started the real API with disposable PostgreSQL/Redis/RabbitMQ, seeded isolated test tenants and completed browser checks. This is CI fixture evidence, not a production tenant or provider test.
+- The current web unit command includes `requestSequence.test.js`; the file contains four request-generation utility tests. These are not component/hook-level deferred-promise tests.
+
+### Finance — exact source/test boundary
+- Re-read `requestSequence.js`, `requestSequence.test.js`, `apps/web/package.json`, the shared `useList` implementation and `LiveFinancePage.refresh`.
+- Confirmed request generation is used by the shared list hook and the four utility tests are included in `npm run test:unit`.
+- Confirmed Finance summary/pending-payment publication has a separate refresh generation guard and awaits the invoice-list loader.
+- No additional reproducible application defect was established in this pass; no speculative patch was made.
+- **Status remains partially verified:** CI is green, but the suite does not exercise the actual Finance React hook/page with deferred promises. Required cases remain stale invoice success/failure, newest failure, loading ownership, summary/pending response ordering, endpoint/enabled changes and unmount cleanup.
+
+### Attendance — PostgreSQL race still not proven
+- Rechecked the documented stream-row serialization path: session creation locks batch/academic-year/class, then locks and validates the referenced active stream; stream deactivation obtains the tenant-scoped stream pessimistic lock.
+- Existing service tests prove lock-method invocation but do not establish the two-transaction PostgreSQL interleaving.
+- **Status remains implementation-reviewed / database-race-unverified.** Add deterministic disposable-PostgreSQL tests for both orderings: deactivation owns the stream lock first (session creation must wait then reject inactive stream); session creation owns it first (deactivation waits and the created session remains valid). Avoid timing-only sleeps; use transaction barriers/latches and assert persisted state.
+
+### WhatsApp M7b-21b
+- No Meta-owned signed account lifecycle fixture was found or supplied in the reviewed source/documentation for this pass.
+- Do not infer account restriction scope, expiry or capability from V61 phone throughput signals. No account parser, ledger migration or final-send account restriction gate was added.
+- M7b-21b remains **IN PROGRESS / contract-limited**. Keep dispatch default-disabled and final-send fail-closed pending authoritative event fixtures and lock-order/concurrency design.
+
+### Work performed and limitations
+- This was an exact-source, test-manifest, branch-comparison and CI-job re-verification. No new concrete defect was established, so no application code or migration was changed.
+- Verified push run #47314255498 and PR run #47314263042: all four jobs passed in each workflow.
+- No live Meta call/delivery, production migration, production data operation, secret change, worker activation, merge or base-branch modification.
+
+### Next execution sequence
+1. Add deferred-promise tests against the actual Finance hook/page boundary and include them in the web unit suite.
+2. Add both deterministic Attendance PostgreSQL transaction orderings and run the targeted class plus full API suite.
+3. Obtain Meta-owned signed account lifecycle fixtures; only then implement the tenant/WABA/phone-scoped append-only restriction ledger, dedupe/order/expiry behavior and final-send enforcement with concurrency tests.
+4. Re-run API/PostgreSQL, web unit, Playwright, production build and static checks; retain PR #10 as draft/unmerged until release gates are satisfied.
