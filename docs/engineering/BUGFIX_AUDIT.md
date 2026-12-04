@@ -3990,3 +3990,15 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 2. Add both deterministic Attendance PostgreSQL transaction orderings and run the targeted class plus full API suite.
 3. Obtain Meta-owned signed account lifecycle fixtures; only then implement the tenant/WABA/phone-scoped append-only restriction ledger, dedupe/order/expiry behavior and final-send enforcement with concurrency tests.
 4. Re-run API/PostgreSQL, web unit, Playwright, production build and static checks; retain PR #10 as draft/unmerged until release gates are satisfied.
+
+
+## Request-sequencing regression strengthening — 2026-12-04 18:02 IST
+
+- **Scope:** Finance shared-list request sequencing primitive used by `Phase1Pages.tsx`.
+- **Finding:** The previous four tests asserted sequence-token predicates only. In particular, the test named for a stale failure did not actually execute a rejected promise, so it could not demonstrate stale completion behavior.
+- **Change:** Replaced predicate-only coverage with deferred-promise behavior tests for out-of-order success, out-of-order rejection, latest-request loading ownership, invalidation, and a fresh retry. The production utility and hook API were not changed.
+- **Commit:** `f3d600f22d6951ad7bfdf6f8010e7a832b73939a`.
+- **Verification:** Test source committed; GitHub Actions triggered. No local Node execution was available through this GitHub-only run. This remains utility-level coverage, not a React component lifecycle test.
+- **Attendance source recheck:** `AttendanceController.requireBatchLocked` locks batch/academic-year/class rows and then locks the active stream row separately because the stream is on the nullable side of a LEFT JOIN. `StreamService` uses a tenant-scoped pessimistic stream-row lock. This establishes a shared stream lock point, but no two-transaction PostgreSQL race test was executed. The two ordering cases remain required.
+- **Repository integrity:** Branch comparison at the start of this run reported 956 commits ahead and 0 behind, with merge base `458fa5628e0cca60500046887c17be3011e731d4`. No base-branch, production-data, secret, or migration operation was performed.
+- **Next:** Run the deferred-promise tests in CI; add a real PostgreSQL test for both session-create/deactivation lock orderings; continue V62 only with authoritative Meta account-event fixtures and keep dispatch disabled until final-send restriction enforcement is verified.
