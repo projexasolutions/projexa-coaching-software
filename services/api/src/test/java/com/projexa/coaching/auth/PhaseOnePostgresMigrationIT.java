@@ -27,8 +27,8 @@ class PhaseOnePostgresMigrationIT {
         var result = flyway.migrate();
 
         assertTrue(result.success);
-        assertTrue(flyway.info().applied().length >= 35);
-        assertEquals("35", flyway.info().current().getVersion().getVersion());
+        assertTrue(flyway.info().applied().length >= 61);
+        assertEquals("61", flyway.info().current().getVersion().getVersion());
 
         try (var connection = postgres.createConnection("");
              var statement = connection.createStatement()) {
