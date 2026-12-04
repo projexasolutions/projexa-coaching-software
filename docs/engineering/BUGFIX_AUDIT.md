@@ -3790,3 +3790,13 @@ No application code, migration, production data, secrets, base branch, PR merge 
 3. Run frontend unit tests and production build in CI.
 4. Complete the Attendance PostgreSQL two-transaction lifecycle race test.
 5. Resume V62 only with verified provider event contracts and enforce account operational state immediately before dispatch.
+
+
+## 2026-12-04 — Finance request-fence regression primitive
+
+- Added a small reusable request-sequence primitive and deterministic Node tests for overlapping requests, stale-result rejection, invalidation after endpoint change/unmount, and a fresh request after invalidation.
+- Wired the existing shared `useList` hook to the tested primitive without changing its public API or request behavior.
+- Added the regression file to `npm run test:unit`.
+- **Status:** implementation committed; GitHub CI must pass before verification. These tests validate the sequencing primitive; they do not replace a React component-level deferred-promise test of Finance summary/pending/invoice state publication.
+- **Limitations:** Finance summary refresh still uses its own generation ref; dedicated page-level tests remain outstanding. Attendance PostgreSQL archive-vs-session concurrency test remains outstanding. WhatsApp V62 remains blocked pending authoritative account-event fixtures and final-send state enforcement.
+- **Next:** run the frontend unit suite and production build in CI; then add the Attendance two-transaction PostgreSQL regression. Keep WhatsApp dispatch disabled.
