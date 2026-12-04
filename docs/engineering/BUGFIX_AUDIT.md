@@ -3883,3 +3883,42 @@ No merge, production data operation, destructive migration, secret modification,
 5. Re-run API/PostgreSQL, web unit, Playwright, build and static CI. Keep PR draft/unmerged and production dispatch disabled.
 
 No merge, destructive migration, data deletion, secret alteration or base-branch modification was performed.
+
+
+
+## Scheduled engineering audit — 2026-12-04 14:35 IST
+
+### Repository and exact-head verification
+- Re-fetched PR #10 and compared the audit branch against `feat/phase-1-auth-access`.
+- PR remains open, draft and unmerged. Head: `ff65b0c7f5e5946fc21e53a56f03732b457d6569`; base: `feat/phase-1-auth-access`.
+- Comparison: 953 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact-head PR workflow run #47300671445 completed successfully. Jobs independently reported success: API, web, static checks, and backend-authenticated browser tenant isolation. This verifies configured suites at this head; it does not substitute for missing targeted concurrency scenarios.
+
+### Finance source recheck
+- Re-read `useList`, `requestSequence.js`, `requestSequence.test.js`, and `LiveFinancePage` at the exact head.
+- Shared `useList` fences row/error/loading publication by request generation and invalidates on endpoint/enabled effect cleanup. The four tests exercise the generation primitive.
+- The Finance page's summary/pending-payment refresh has a separate generation guard and awaits the invoice-list loader. No new source defect was established in this read-only pass.
+- **Coverage remains incomplete:** there are still no deferred-promise React integration tests exercising the actual invoice-list hook and Finance summary/pending state together. In particular, stale invoice success/failure, latest failure, loading ownership, endpoint/disable/unmount cleanup and summary/pending response ordering must be tested at the component/hook boundary. Finance is not marked fully verified.
+
+### Attendance lifecycle recheck
+- Re-read `StreamService`, `AttendanceController.createSession`, and `StreamServiceTest`.
+- Stream update/deactivation obtains a tenant-scoped pessimistic stream lock in `StreamService.getForUpdate`; current service tests are Mockito tests proving that repository method is called.
+- Attendance session creation uses a separately locked batch row (`requireBatchLocked`) and performs stream/session validation in its transaction. The existing `StreamServiceTest` does not prove a real PostgreSQL interleaving between stream deactivation and attendance-session creation.
+- **Still open:** enumerate the exact stream-to-batch relationship and writer lock order, then add a disposable-PostgreSQL two-transaction regression that deterministically races deactivation with session creation and asserts the invariant. Do not infer the outcome from mocked lock verification.
+
+### WhatsApp M7b-21b
+- Re-read the shared Meta webhook parser and final-send transaction. The parser currently handles template, phone quality, inbound message and delivery/status events; it does not durably process account lifecycle restrictions.
+- `FinanceInvoiceReminderFinalSendService.sendLocked()` checks tenant, settings, template, consent, invoice/homework linkage, claim, recipient ownership and rate limit, but no WABA/phone account operational-state ledger.
+- M7b-21b remains **IN PROGRESS / contract-limited**. The previous official Meta collection reference lists selected account update/ban states, but does not establish enough normalized restriction scope, expiry and capability semantics to safely enforce all account events. No guessed schema or parser was added.
+- Keep WhatsApp dispatch default-disabled. Do not treat V61 throughput tier as account restriction state. Obtain Meta-owned signed callback fixtures before designing the append-only account-event ledger and compatible final-send lock order.
+
+### Work performed and limitations
+- This checkpoint made no application-code or migration change because no new reproducible defect was established beyond the already documented test gaps. This avoids introducing speculative lock or provider semantics.
+- Exact-head CI run #47300671445: API, web, static and backend-authenticated browser tenant-isolation jobs all succeeded.
+- No live Meta request/delivery, production migration, production data operation, secret change, worker activation, merge, or base-branch modification.
+
+### Next implementation sequence
+1. Add deferred-promise tests at the actual Finance hook/page boundary and include them in the web unit suite; run web unit, Playwright and production build.
+2. Add the Attendance PostgreSQL two-transaction deactivation/session-creation test after verifying the relationship and lock order; run the targeted test and full API suite.
+3. Resume M7b-21b only with Meta-owned signed account-event fixtures; implement a tenant/WABA/phone-scoped append-only ledger, deduplication/order semantics and final-send enforcement with concurrency tests.
+4. Keep PR #10 draft/unmerged and WhatsApp dispatch disabled until all relevant gates pass.
