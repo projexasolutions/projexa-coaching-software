@@ -49,7 +49,9 @@ function Stat({label,value,caption,icon:Icon,trend}:{label:string;value:any;capt
 
 export function LiveDashboard(){
  const [data,setData]=useState<any>({}),[loading,setLoading]=useState(true),[error,setError]=useState('');
- const load=async()=>{setLoading(true);try{setData(unwrap(await api.get('/dashboard/summary'))||{});setError('')}catch(e){setError(err(e))}finally{setLoading(false)}};useEffect(()=>{load()},[]);
+ const requestSequence=useRef(createRequestSequence());
+ const load=async()=>{const sequence=requestSequence.current.begin();setLoading(true);try{const response=await api.get('/dashboard/summary');if(!requestSequence.current.isCurrent(sequence))return;setData(unwrap(response)||{});setError('')}catch(e){if(requestSequence.current.isCurrent(sequence))setError(err(e))}finally{if(requestSequence.current.isCurrent(sequence))setLoading(false)}};
+ useEffect(()=>{load();return()=>{requestSequence.current.invalidate()}},[]);
  return <Stack spacing={2.5}>
   <Stack direction={{xs:'column',sm:'row'}} justifyContent="space-between" alignItems={{sm:'center'}} gap={1}>
    <Box><Typography sx={{fontSize:12,color:'#94a3b8',fontWeight:700}}>TODAY AT A GLANCE</Typography><Typography sx={{fontSize:13,color:'#64748b',mt:.25}}>Monitor the institute from one place.</Typography></Box>
