@@ -9,8 +9,27 @@ const err=(e:any)=>{const status=e?.response?.status; const body=e?.response?.da
 
 function useList(endpoint:string,enabled=true){
  const [rows,setRows]=useState<any[]>([]),[loading,setLoading]=useState(enabled),[error,setError]=useState('');
- const load=async()=>{if(!enabled)return;setLoading(true);setError('');try{const r=await api.get(endpoint);const d=unwrap(r);setRows(Array.isArray(d)?d:(d?.data??[]));}catch(e){setError(err(e));}finally{setLoading(false);}};
- useEffect(()=>{if(enabled){setLoading(true);load();}else{setLoading(false);setError('');}},[endpoint,enabled]); return {rows,loading,error,load,setRows};
+ const requestSequence=useRef(0);
+ const load=async()=>{
+  if(!enabled)return;
+  const sequence=++requestSequence.current;
+  setLoading(true);setError('');
+  try{
+   const r=await api.get(endpoint);
+   if(sequence!==requestSequence.current)return;
+   const d=unwrap(r);setRows(Array.isArray(d)?d:(d?.data??[]));
+  }catch(e){
+   if(sequence===requestSequence.current)setError(err(e));
+  }finally{
+   if(sequence===requestSequence.current)setLoading(false);
+  }
+ };
+ useEffect(()=>{
+  if(enabled){setLoading(true);load();}
+  else{requestSequence.current++;setLoading(false);setError('');}
+  return ()=>{requestSequence.current++;};
+ },[endpoint,enabled]);
+ return {rows,loading,error,load,setRows};
 }
 function Busy({loading,error}:{loading:boolean;error:string}){if(loading)return <Typography sx={{color:'text.secondary',py:4,textAlign:'center'}}>Loading live data…</Typography>;if(error)return <Alert severity="error">{error}</Alert>;return null;}
 function Stat({label,value,caption,icon:Icon,trend}:{label:string;value:any;caption?:string;icon:any;trend?:string}){
