@@ -3766,3 +3766,27 @@ No application code, migration, production data, secrets, base branch, PR merge 
 1. Close the invoice-list request race with scoped fencing and deterministic tests before marking Finance complete.
 2. Add and run the Attendance PostgreSQL concurrency regression; inspect every stream writer and lock order.
 3. Resume V62 only after authoritative payload fixtures and restriction capability semantics are verified; then implement the forward-only ledger, replay/order/expiry tests and final-send enforcement.
+
+
+## Scheduled audit checkpoint — 2026-12-04 08:09 IST
+
+### Finance shared-list request fencing
+- Re-read the actual audit-branch source. The prior Finance summary/pending refresh sequence remains present, but the shared `useList` implementation still had unconditional asynchronous state publication.
+- **Fix committed:** added a per-hook monotonically increasing request sequence. Only the current request may publish rows, publish errors, or clear loading. Effect cleanup invalidates in-flight work on endpoint/enable changes and unmount; disabling the hook also invalidates pending work.
+- **Application commit:** `dededa428461caf529aa49edd4362e6cc84bacf6`.
+- This is a shared hook used by multiple feature pages, so regression coverage must include overlapping success, stale failure after success, latest failure, endpoint change, enabled-to-disabled transition, and unmount. Existing callers retain their API shape.
+- **Verification limitation:** source change committed, but no local test runner is available through the GitHub connector. Do not mark the fix verified until focused tests and frontend unit/build CI pass.
+- Finance remains open pending deterministic tests for both the shared invoice loader and summary/pending refresh sequencing.
+
+### Repository and other milestones
+- Reconfirmed audit branch comparison against `feat/phase-1-auth-access`: 942 commits ahead, 0 behind; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Attendance stream deactivation/session-creation two-transaction PostgreSQL regression remains outstanding.
+- WhatsApp V62 remains gated: no durable account restriction ledger or final-send enforcement is claimed. Keep dispatch worker disabled pending authoritative Meta event fixtures, durable event ordering/replay tests, scope-specific WABA/phone enforcement, and expiry/reinstatement coverage.
+- No merge, destructive migration, production data operation, secret change, or base-branch update was performed.
+
+### Next
+1. Add focused `useList` deferred-promise tests for the race matrix above.
+2. Add Finance page-level refresh tests for summary/pending results and loading ownership.
+3. Run frontend unit tests and production build in CI.
+4. Complete the Attendance PostgreSQL two-transaction lifecycle race test.
+5. Resume V62 only with verified provider event contracts and enforce account operational state immediately before dispatch.
