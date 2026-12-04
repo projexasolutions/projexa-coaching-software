@@ -4065,3 +4065,15 @@ No merge, destructive migration, data deletion, secret alteration or base-branch
 2. Add and execute both PostgreSQL Attendance lock-order tests.
 3. Obtain authoritative Meta account lifecycle fixtures; then implement a tenant/WABA/phone-scoped restriction ledger and fail-closed final-send check with idempotency, ordering and concurrency tests.
 4. Run targeted suites followed by API/PostgreSQL, web unit, Playwright, production build and static CI; report exact run IDs and outcomes.
+
+
+## 2026-12-04 — dashboard refresh race and audit checkpoint
+
+- **Reproducible race found:** `LiveDashboard.load()` allowed overlapping initial/manual summary requests to publish in completion order. A slower earlier response could overwrite newer dashboard data; an earlier request's `finally` could also clear the loading indicator while the newer request was still pending. Component cleanup did not invalidate the outstanding summary request.
+- **Fix:** Reused the existing `createRequestSequence()` fence in `LiveDashboard`. Only the current request may publish summary data, error state or loading completion; the effect invalidates outstanding work on unmount. No API contract or backend behavior changed.
+- **Commit:** `686a1faf3865e9bd198dc312d198c08399a4851d`.
+- **Verification:** Source-level patch applied against the fetched current branch blob. The existing request-sequence tests cover stale success, stale failure, loading ownership and invalidation at utility level; they do not mount `LiveDashboard`. No new CI result is claimed yet. A dashboard-specific deferred-promise component test remains desirable if the frontend test harness supports React rendering.
+- **Finance:** the six request-sequence tests remain helper-level; Finance component lifecycle coverage remains open.
+- **Attendance:** existing locking source is present, but deterministic two-transaction PostgreSQL tests for stream deactivation/session creation remain open.
+- **WhatsApp:** V62 account restriction ledger and final-send operational-state enforcement remain blocked pending authoritative Meta-owned signed account-event fixtures. V61 throughput data is not an account restriction. Keep dispatch default-disabled.
+- **Next:** run exact-head CI for this dashboard fix; add dashboard component-level overlap/unmount tests where supported; then complete Attendance PostgreSQL race tests. Resume V62 only with verified provider fixtures.
