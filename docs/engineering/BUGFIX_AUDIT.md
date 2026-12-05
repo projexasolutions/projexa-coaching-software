@@ -351,3 +351,25 @@ Remote GitHub inspection and documentation update only. No merge, base mutation,
 - This evidence narrows the parser contract but does not by itself authorize account-state enforcement. Before implementation, add signed fixture coverage for DISABLED_UPDATE with each documented state, unknown account_update events, malformed/missing ban_info, duplicate payloads, same-time conflicting payloads, and out-of-order entry.time. Persist an auditable event ledger; only a verified DISABLE should set provider restriction, and REINSTATE may clear only that provider restriction. SCHEDULE_FOR_DISABLE must not be confused with DISABLE.
 - Source: Meta WhatsApp Business Platform Postman collection, Components request: https://www.postman.com/meta/whatsapp-business-platform/request/j09tht8/components. Reviewed 2026-12-06.
 - No application code or migration was changed; V62 remains not implemented. Exact-head CI for the immediately preceding documentation commit was not yet available at the time of this checkpoint.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 02:59 IST
+
+### Exact-branch webhook and roadmap reconciliation
+
+- Re-fetched `WhatsAppSharedWebhookService.java`, `WhatsAppWebhookService.java`, `WhatsAppSharedWebhookPostgresTest.java`, and `WHATSAPP_ROADMAP.md` from the audit branch.
+- Confirmed the shared callback verifies the original raw-body signature before tenant/settings lifecycle locks, requires every WABA in a multi-entry payload to map to active tenant settings, selects exactly one matching Meta App Secret, and routes message events by WABA plus phone-number ID. Preserve this ordering and fail-closed behavior.
+- Confirmed the shared parser explicitly bounds known template, phone-quality and message/status event volumes, but has no `account_update` branch. Unknown fields increment `unroutedIgnored`; they are not durably quarantined. The existing PostgreSQL shared-webhook tests cover multi-WABA message routing, template-status fan-out, mixed-App-Secret rejection and phone mapping uniqueness, but not account lifecycle processing.
+- Reconciled a roadmap inconsistency: an older roadmap checkpoint mentions expiry/capability scope as prospective ledger dimensions, while the newer Meta contract review says those semantics are not established by the available Meta-owned examples. Treat expiry and per-capability restriction scope as **unsupported/unverified**, not as implementation requirements or inferred fields. Do not create auto-expiry or capability suppression based on undocumented values.
+- Current safe V62 boundary: only parse documented event/state values from Meta-owned fixtures; exact payload digest may deduplicate byte-equivalent deliveries, but conflicting same-time payloads must be quarantined. Do not infer stable event IDs, ordering beyond verified timestamps, partner-app ownership, account-alert semantics, or expiry. `FLAGGED` remains a phone/account quality signal unless the exact account event contract establishes otherwise; only a verified `DISABLE` may set provider restriction, and `REINSTATE` may clear only that restriction.
+- Attendance PostgreSQL lock-order tests remain open. Finance mounted-component race/unmount tests and payment-confirmation receipt/live-balance verification remain open. No new defect in those modules was reproduced in this remote source review.
+
+### Work and verification
+
+- Appended this exact-branch source/test/roadmap reconciliation to the audit log.
+- No application source, tests, dependencies, schema or migrations were changed. No local Maven/frontend tests were run in this remote-only checkpoint.
+- Next: obtain/retain Meta-owned signed fixtures for each supported account lifecycle variant; implement a minimal forward-only WABA event ledger only after event identity and transition semantics are testable. Then add PostgreSQL duplicate/conflict/stale-event coverage before final-send integration. Separately complete Attendance lock-order tests and establish reproducible Finance component testing.
+
+### Safety
+
+Remote GitHub inspection and audit documentation only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Local checkout and uncommitted local changes were not accessed.
