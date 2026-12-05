@@ -1,6 +1,6 @@
 # Projexa Coaching OS — WhatsApp automation roadmap
 
-## Current implementation snapshot — 2026-12-02
+## Current implementation snapshot — 2026-12-05
 
 - **M1 settings/provider foundation:** tenant-scoped settings, encrypted credentials, restricted access, official Meta Cloud API abstraction and mocked connection checks are implemented and CI-verified. Live Meta account setup and provider delivery remain external blockers.
 - **M2 outbound dispatch:** persisted queue, claim fencing, idempotency, retry/backoff, rate limits, cancellation, dead-letter handling and shared final-send transaction are implemented. The worker remains default-disabled.
@@ -13,11 +13,14 @@
 - **M7b-12 template status:** V58 webhook event ledger, provider timestamp watermark, stale callback rejection, dedupe and final-send-compatible template locking are verified by push/PR CI #1326/#1327.
 - **M7b-13 shared callback and tenant settings lifecycle:** verified in CI #1373/#1378; 436 API tests passed with no failures. New /api/v1/whatsapp/webhook/meta validates the original raw-body signature against candidate encrypted tenant Meta App Secrets, routes message events by WABA + phone ID, fans out WABA-level template events only to matching active tenants, and uses V59 to enforce unique phone ownership within a WABA.
 - **Operational state:** WhatsApp worker, HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta registration, approved live template or delivery is claimed.
-- **Latest UI checkpoint:** M7b-14 tenant-safe settings/template/message lifecycle verified in CI #1396/#1397; 38 frontend unit tests and 436 API tests passed.
-- **Next:** browser-level tenant/role matrix when an authenticated browser test harness is available, then verified category/quality/account webhook lifecycle contracts.
+- **Latest UI checkpoint:** M7b-14 tenant-safe settings/template/message lifecycle verified in CI #1396/#1397; later frontend/backend authenticated browser CI is tracked separately below.
+- **M7b-20 template quality/category:** verified in push/PR CI #1524/#1525; V60 remains unapplied to production.
+- **M7b-21a phone throughput:** V61 backend signal ledger verified in CI #1562/#1563. The Settings field-name correction for `providerMessagingLimitTier` was verified by push/PR CI #1579/#1580. These signals are operational metadata only and do not represent account restrictions.
+- **M7b-21b WABA account lifecycle:** contract refinement only; implementation is not verified. Meta documents `account_update` / `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, `REINSTATE` and `waba_ban_date`; no expiry semantics are inferred. V62 schema/parser/final-send enforcement remain pending Meta-owned signed fixtures and deterministic ordering tests.
+- **Next:** resolve V62 event identity, scope and ordering from Meta-owned fixtures; then implement append-only account-state handling and final-send enforcement with PostgreSQL regression tests. Attendance PostgreSQL lock-order tests and Finance mounted-component race tests also remain open.
 
 **Branch:** audit/continuous-bugfix-loop-2026-11  
-**Status date:** 2026-12-02  
+**Status date:** 2026-12-05  
 **Provider:** official Meta WhatsApp Business Platform / Cloud API only
 
 ## Architecture contracts verified (M0 discovery)
@@ -28,7 +31,7 @@
 - SEND_WHATSAPP_TEMPLATE is implemented as an asynchronous queue action integrated with the existing Automation Engine. Provider network calls do not run inside domain-event transactions.
 - Retry foundation includes persisted event/action snapshots, per-action execution ledger, bounded retry, stale-claim recovery, tenant/rule disable checks and idempotent queue insertion.
 - Shared final-send revalidates tenant, settings, template approval, consent, invoice/payment state when linked, claim fencing, recipient ownership/contact, and homework assignment/enrollment/submission state. The provider request remains bounded; ambiguous outcomes are not blindly retried.
-- V56 webhook events are tenant-scoped and deduplicated. Webhook processing uses the configured per-tenant app secret, WABA ID, phone-number ID and verification token. The current callback route is per tenant; shared Meta-app callback routing is not yet implemented.
+- V56–V59 webhook processing includes tenant-scoped delivery/inbound/template event handling and the shared Meta callback route `/api/v1/whatsapp/webhook/meta`. It validates the original raw-body signature against candidate encrypted tenant Meta App Secrets, routes message events by WABA + phone ID, routes WABA-level template events only to matching active tenants, and enforces unique phone ownership within a WABA. Reverify against the exact CI head before extending the contract.
 
 ## Security / privacy requirements
 
