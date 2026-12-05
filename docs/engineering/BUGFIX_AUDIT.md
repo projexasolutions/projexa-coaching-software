@@ -1829,3 +1829,44 @@ Remote GitHub inspection and documentation update only. No local checkout or unc
 - Inspected the API job log for that exact PR head: `PhaseOnePostgresMigrationIT` ran against the isolated PostgreSQL 17.12 migration database; Flyway validated 61 migrations; the IT reported 1 test / 0 failures / 0 errors / 0 skipped. The API suite reported 475 / 475 with zero failures/errors/skips and `BUILD SUCCESS`.
 - Workflow #1744 is the authoritative PR-head CI evidence for the 19024e7 commit. The earlier workflow #1742 remains a separate preceding run and is not substituted for this exact-head check.
 - The documentation-only checkpoint commit `abffbd7ae7e2a66e8c133f3c4fc537749c780ffc` has no push workflow run returned by the commit-workflow lookup at inspection time; do not claim that new documentation commit itself has passed CI.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 13:38 IST
+
+### Branch and pull-request state
+
+- Reconfirmed the audit branch exists and compared it with `feat/phase-1-auth-access`: **984 commits ahead, 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open and draft; no merge or base-branch update was performed.
+- The latest evidenced application checkpoint remains `19024e7b438b0c1d83bb357fbdbba632bcce33ba`. This run does not assume later unverified application commits.
+
+### Exact-head CI re-verification
+
+- Fetched workflow runs by exact commit SHA and event type:
+  - Push workflow #1744, run ID `47491211602`: completed, conclusion **success**.
+  - Pull-request workflow #1745, run ID `47491214962`: completed, conclusion **success**.
+- Inspected the PR workflow's job/step records. All four jobs completed successfully:
+  - API: container initialization and `mvn -B test` succeeded.
+  - Static source and migration checks succeeded.
+  - Web: unit tests, Playwright E2E and production build succeeded.
+  - Backend-authenticated browser tenant-isolation job succeeded.
+- The previously recorded exact API log evidence for this same head remains: 475 API tests, zero failures/errors/skips; `PhaseOnePostgresMigrationIT` executed against isolated PostgreSQL 17.12 and validated 61 Flyway migrations with zero skips.
+- This is re-verification of the existing PR-head checkpoint, not a new application-code test run.
+
+### Focused audit decisions
+
+- Attendance remains a demonstrated coverage gap, not a confirmed locking defect. The existing source review shows tenant-qualified pessimistic locking and session/batch/stream lock ordering, but the current test set does not prove both competing operations with independent PostgreSQL transactions. Next change must add deterministic transaction coordination and assert both commit/reject/block outcomes; do not modify locking logic without a failing reproduction.
+- Finance mounted-component request lifecycle tests remain open. Before adding a test-only DOM dependency, review the lockfile and CI Node version. Cover invoice, summary and pending-payment request ordering, stale success/error suppression, loading ownership, retry and unmount cleanup.
+- WhatsApp M7b-21b remains blocked on authoritative current Meta-owned account lifecycle payload fixtures or signed callbacks from a Meta-controlled test WABA. Do not infer restriction scope, expiry, scheduled/effective disable, reinstatement or partner offboarding from throughput signals or secondary-provider examples. No V62 migration/parser is claimed.
+- Existing shared final-send limitations remain explicit: full non-finance recipient ownership/contact revalidation, provider template-approval freshness at send time, provider HTTP outside bounded database locks, and payment-confirmation invoice/payment/receipt linkage. Dispatch remains default-disabled and finance/homework reminder gates remain fail-closed.
+
+### Scope and safety
+
+- This run performed remote branch/PR comparison and exact-head Actions verification, then updated this audit record. No new reproducible application defect was established from this evidence set, so no application source, test, dependency or migration was changed.
+- The remote GitHub connector does not expose the user's local checkout or uncommitted local changes. No merge, base-branch mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation occurred.
+
+### Next implementation sequence
+
+1. Add the two deterministic Attendance PostgreSQL lock-order tests in a focused application commit.
+2. Add Finance mounted-component request lifecycle tests after the test-only DOM harness/lockfile compatibility review.
+3. Obtain authoritative Meta lifecycle fixtures before designing V62 persistence, event ordering/replay handling, expiry semantics or account-aware final-send enforcement.
+4. Run push and PR CI against each application-code head; record executed versus skipped test counts.
