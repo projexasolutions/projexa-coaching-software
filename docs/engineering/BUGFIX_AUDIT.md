@@ -113,3 +113,31 @@ No application source, tests, dependencies or migrations changed in this run; do
 ### Safety
 
 This checkpoint is CI/documentation reconciliation only. No application source, tests, dependencies, schema or migrations changed. No merge, base mutation, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 20:32 IST
+
+### Repository and source verification
+
+- Recomputed compare against `feat/phase-1-auth-access`: **993 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the exact branch source for `StreamServiceTest`, `AttendanceControllerTest`, `apps/web/package.json` and `.github/workflows/ci.yml`.
+- Attendance: `StreamServiceTest` contains two Mockito-only tests for tenant-scoped stream locking; it does not exercise concurrent PostgreSQL transactions. The existing `AttendanceControllerTest` is also Mockito/JdbcTemplate based. No concurrency defect is established by these tests; the two independent-transaction lock-order scenarios remain an explicit coverage gap.
+- Finance frontend test environment: React/React DOM 18.3.1 and Playwright 1.65.1 remain present; unit tests use Node `node:test`. The workflow explicitly uses Node **22**. The branch has no `apps/web/package-lock.json` at the inspected ref (fetch returned 404), while CI uses `npm install`; do not assume a lockfile-pinned dependency graph. Any test-harness addition must be minimal, compatible with Node 22, and accompanied by reproducible CI installation/build verification.
+- Existing web CI runs unit tests, Playwright and production build; API CI uses Java 21 and PostgreSQL 17. This is configuration evidence, not a fresh CI result for this checkpoint.
+
+### WhatsApp roadmap status
+
+- Re-read the branch's WhatsApp roadmap opening snapshot: it now records the 2026-12-05 status and distinguishes M7b-21a throughput metadata from M7b-21b account restrictions.
+- V61 remains a phone-throughput signal ledger, not an account-restriction ledger. V62 persistence/parser/final-send enforcement remain unimplemented/unverified pending authoritative Meta-owned signed fixtures that establish event identity, scope and ordering.
+- Do not infer expiry from `waba_ban_date`; preserve tenant/operator disablement, consent, approved-template, recipient ownership and finance checks on any future REINSTATE path. Worker remains default-disabled; no live provider delivery is claimed.
+
+### Next implementation work
+
+1. Inspect the API test profile, transaction manager and existing PostgreSQL integration-test infrastructure; add the two Attendance lock-order tests using independent transactions and deterministic synchronization (not timing-only sleeps).
+2. Inspect the exact Finance component/API state flows and add a minimal Node-22-compatible mounted React test harness only after establishing install reproducibility; cover invoice/summary/pending-payment races, stale failures, loading ownership and unmount cleanup.
+3. Continue Meta contract verification; only then design a forward-only V62 append-only account-state ledger with duplicate/stale/conflict tests and final-send enforcement.
+4. Run exact-head push and PR CI for application changes and record executed/failed/skipped counts. Do not attribute old workflow results to a new commit.
+
+### Safety and scope
+
+This checkpoint is repository/source inspection and documentation only. No application code, tests, dependencies, schema or migrations changed. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
