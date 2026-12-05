@@ -1782,3 +1782,41 @@ Remote GitHub inspection and documentation update only. No local checkout or unc
 2. Review frontend package/lockfile and select the smallest compatible React DOM test harness; add Finance mounted-component race tests in a separate commit.
 3. Request/obtain authoritative Meta lifecycle fixtures; only then design V62 account-event persistence, replay/order handling and capability-aware final-send checks.
 4. Run the full CI matrix on each application commit and record executed-versus-skipped test counts explicitly.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 13:18 IST
+
+### Branch, PR and CI re-verification
+
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **982 commits ahead, 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. Its head is `19024e7b438b0c1d83bb357fbdbba632bcce33ba`; base remains unchanged.
+- Rechecked workflow run #1742 (run ID 47484026965): all four jobs completed successfully — API, static checks, web (unit, Playwright and production build), and backend-authenticated browser tenant isolation.
+- Inspected the API job log directly. `PhaseOnePostgresMigrationIT` executed against the isolated `projexa_phase1_migration` PostgreSQL 17.12 service; Flyway validated 61 migrations; the IT reported 1 run / 0 failures / 0 errors / 0 skipped. The complete API suite reported 475 tests / 0 failures / 0 errors / 0 skipped and `BUILD SUCCESS`.
+- This is a re-verification of the current PR head's CI, not a new application-code change. No CI success is inferred from a queued status or summary alone.
+
+### Attendance source re-check — exact integration points
+
+- Re-fetched `StreamRepository.java`, `StreamService.java`, `StreamServiceTest.java`, `AttendanceController.java` and `AttendanceControllerTest.java` from the audit branch.
+- Confirmed stream update/deactivation calls `findByIdAndTenantIdForUpdate`, implemented as a tenant-qualified JPA pessimistic write lock.
+- Confirmed attendance session creation locks the active batch/academic-year/class row, then reads and locks the batch's stream row with an active predicate. The existing controller test asserts those SQL fragments and ordering.
+- Confirmed the current stream service tests are Mockito tests and the attendance controller tests mock JdbcTemplate. They do not create independent PostgreSQL transactions or prove blocking/commit ordering.
+- No defect was demonstrated by these source assertions alone. Changing lock code without a failing PostgreSQL reproduction would be unsafe. The two concurrency scenarios remain open as missing regression coverage: (1) deactivation commits first, then session creation rejects; (2) session creation holds the stream lock first, then deactivation blocks and completes only after the session transaction resolves.
+
+### Finance frontend harness review
+
+- Re-fetched `apps/web/package.json`: React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3, Playwright 1.65.1; unit tests use Node's built-in `node:test`. No React DOM mounting/testing library is declared.
+- Do not treat pure request-sequence helper tests as mounted component coverage. Finance invoice, summary and pending-payment request ordering, stale success/error suppression, loading ownership, retry and unmount behavior remain unverified at component level.
+- No dependency was added in this checkpoint: lockfile/Node compatibility and the smallest test-only DOM harness still need a focused review.
+
+### WhatsApp roadmap boundary
+
+- Current PR implementation record continues to identify M7b-20 template quality/category and M7b-21a phone throughput routing as verified; M7b-21b account restrictions remain blocked on authoritative current Meta-owned payload fixtures or signed callbacks from a Meta-controlled test WABA.
+- V61 throughput remains informational and is not account restriction state. Do not infer capability scope, expiry, scheduled/effective disable, reinstatement or partner offboarding semantics from throughput or secondary-provider examples.
+- Existing shared final-send limitations remain open: complete non-finance recipient owner/contact revalidation, provider approval freshness at send time, external provider HTTP inside a bounded transaction, and payment-confirmation invoice/payment/receipt linkage.
+- Dispatch remains default-disabled; finance DUE/OVERDUE and homework reminder gates remain fail-closed/default-disabled. No live Meta delivery or production approval is claimed.
+
+### Work/limitations/next actions
+
+- This checkpoint performed remote GitHub source and CI-log inspection plus an audit-document update. It did not add application code or claim the open concurrency/component test gates are solved.
+- Next application milestone: implement deterministic Attendance PostgreSQL tests using independent transactions and explicit synchronization, then verify both lock orders. Keep Finance component tests as a separate change after test-harness compatibility review. Continue V62 only after authoritative provider fixtures are available.
+- Remote GitHub access did not touch the user's local checkout or uncommitted local changes. No merge, base-branch update, destructive migration, production database access, data deletion, secret modification, live provider request or worker activation.
