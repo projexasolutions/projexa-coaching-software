@@ -1,7 +1,11 @@
 package com.projexa.coaching.results.controller;
 
+import com.projexa.coaching.common.events.DomainEvent;
+import com.projexa.coaching.common.events.DomainEventPublisher;
 import com.projexa.coaching.common.security.ResourceAccess;
 import com.projexa.coaching.common.tenant.TenantContextHolder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -15,7 +19,12 @@ import java.util.*;
 public class ResultsAnalyticsController {
   private final JdbcTemplate db;
   private final ResourceAccess access;
-  public ResultsAnalyticsController(JdbcTemplate db,ResourceAccess access){this.db=db;this.access=access;}
+  private final DomainEventPublisher events;
+
+  @Autowired
+  public ResultsAnalyticsController(JdbcTemplate db,ResourceAccess access,DomainEventPublisher events){this.db=db;this.access=access;this.events=events;}
+
+  public ResultsAnalyticsController(JdbcTemplate db,ResourceAccess access){this(db,access,null);}
 
   @GetMapping("/exams/{examId}/dashboard")
   @PreAuthorize("hasAuthority('results.read') or hasAuthority('results.manage') or hasAuthority('dashboard.read')")
@@ -77,7 +86,8 @@ public class ResultsAnalyticsController {
   @Transactional
   @PreAuthorize("hasAuthority('results.manage') or hasRole('INSTITUTE_OWNER')")
   public Map<String,Object> generate(@PathVariable UUID examId){
-    UUID t=TenantContextHolder.getRequired(); exam(t,examId);
+    UUID t=TenantContextHolder.getRequired(); Map<String,Object> examRow=db.queryForMap("select status,ends_at from exams where id=? and tenant_id=? for update",examId,t); String examStatus=String.valueOf(examRow.get("status")); if(!Set.of("SCHEDULED","LIVE").contains(examStatus)) throw new IllegalArgumentException("Results can only be generated before an exam is completed or archived"); Object examEndsAt=examRow.get("ends_at"); if(examEndsAt instanceof LocalDateTime dt && LocalDateTime.now().isBefore(dt)) throw new IllegalArgumentException("Exam has not ended yet"); if(examEndsAt instanceof java.sql.Timestamp ts && LocalDateTime.now().isBefore(ts.toLocalDateTime())) throw new IllegalArgumentException("Exam has not ended yet");
+    if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=? and status='IN_PROGRESS'",t,examId)>0) throw new IllegalArgumentException("Results cannot be generated while attempts are in progress");
     Double maxValue=db.queryForObject("select coalesce(sum(max_marks),0) from exam_subjects where tenant_id=? and exam_id=?",Double.class,t,examId); double max=maxValue==null?0:maxValue;
     if(max<=0) throw new IllegalArgumentException("Configure exam subjects and maximum marks before generating results");
     List<Map<String,Object>> attempts=db.queryForList("select id attempt_id,student_id,score from exam_attempts where tenant_id=? and exam_id=? and status='SUBMITTED'",t,examId);
@@ -85,7 +95,7 @@ public class ResultsAnalyticsController {
     double previous=Double.NaN; int rank=0;
     for(int i=0;i<attempts.size();i++){
       double score=number(attempts.get(i).get("score"));
-      if(score<0 || score>max) throw new IllegalArgumentException("Attempt score is outside the exam maximum marks");
+      if(score>max) throw new IllegalArgumentException("Attempt score is outside the exam maximum marks");
       if(Double.isNaN(previous)||Double.compare(score,previous)!=0) rank=i+1;
       previous=score;
       UUID student=(UUID)attempts.get(i).get("student_id");
@@ -100,16 +110,18 @@ public class ResultsAnalyticsController {
       UUID rid=db.queryForObject("select id from results where tenant_id=? and exam_id=? and student_id=?",UUID.class,t,examId,student);
       db.update("delete from result_subjects where result_id=?",rid);
       List<Map<String,Object>> subjectMarks=db.queryForList("""
-        select q.subject_id,coalesce(sum(aa.marks_awarded),0) obtained
-        from attempt_answers aa join questions q on q.id=aa.question_id and q.tenant_id=?
-        where aa.attempt_id=? group by q.subject_id
-        """,t,attemptId);
+        select es.subject_id,es.max_marks,coalesce(sum(aa.marks_awarded),0) obtained
+        from exam_subjects es
+        left join exam_questions eq on eq.tenant_id=es.tenant_id and eq.exam_id=es.exam_id and eq.subject_id=es.subject_id
+        left join attempt_answers aa on aa.attempt_id=? and aa.question_id=eq.question_id
+        where es.tenant_id=? and es.exam_id=? group by es.subject_id,es.max_marks order by es.subject_id
+        """,attemptId,t,examId);
       for(Map<String,Object> sm:subjectMarks){
         UUID subjectId=(UUID)sm.get("subject_id");
         Double subjectMax=db.queryForObject("select max_marks from exam_subjects where tenant_id=? and exam_id=? and subject_id=?",Double.class,t,examId,subjectId);
         double subjectObtained=number(sm.get("obtained"));
         if(subjectMax==null) throw new IllegalArgumentException("Result contains a subject not configured for this exam");
-        if(subjectObtained<0 || subjectObtained>subjectMax) throw new IllegalArgumentException("Subject result exceeds maximum marks");
+        if(subjectObtained>subjectMax) throw new IllegalArgumentException("Subject result exceeds maximum marks");
         db.update("insert into result_subjects(id,result_id,subject_id,max_marks,obtained_marks) values(?,?,?,?,?)",UUID.randomUUID(),rid,subjectId,subjectMax,subjectObtained);
       }
     }
@@ -127,10 +139,28 @@ public class ResultsAnalyticsController {
     Object endsAt=examRow.get("ends_at");
     if(endsAt instanceof LocalDateTime dt && LocalDateTime.now().isBefore(dt)) throw new IllegalArgumentException("Exam has not ended yet");
     if(endsAt instanceof java.sql.Timestamp ts && LocalDateTime.now().isBefore(ts.toLocalDateTime())) throw new IllegalArgumentException("Exam has not ended yet");
-    int draft=count("select count(*) from results where tenant_id=? and exam_id=? and status='DRAFT'",t,examId);
-    if(draft==0) throw new IllegalArgumentException("No generated draft results to publish");
-    int n=db.update("update results set status='PUBLISHED',published_at=? where tenant_id=? and exam_id=? and status='DRAFT'",LocalDateTime.now(),t,examId);
+    if(count("select count(*) from exam_attempts where tenant_id=? and exam_id=? and status='IN_PROGRESS'",t,examId)>0) throw new IllegalArgumentException("Results cannot be published while attempts are in progress");
+    List<Map<String,Object>> drafts=db.queryForList(
+      "select id,student_id from results where tenant_id=? and exam_id=? and status='DRAFT' order by student_id",
+      t,examId);
+    if(drafts.isEmpty()) throw new IllegalArgumentException("No generated draft results to publish");
+    LocalDateTime publishedAt=LocalDateTime.now();
+    int n=db.update("update results set status='PUBLISHED',published_at=? where tenant_id=? and exam_id=? and status='DRAFT'",publishedAt,t,examId);
+    if(n!=drafts.size()) throw new IllegalStateException("Result publication count changed while the exam was locked");
     db.update("update exams set status='COMPLETED' where tenant_id=? and id=?",t,examId);
+    if(events!=null){
+      for(Map<String,Object> draft:drafts){
+        UUID resultId=(UUID)draft.get("id");
+        UUID studentId=(UUID)draft.get("student_id");
+        Map<String,Object> payload=new LinkedHashMap<>();
+        payload.put("resultId",resultId);
+        payload.put("examId",examId);
+        payload.put("studentId",studentId);
+        payload.put("publishedAt",publishedAt.toString());
+        payload.put("_automationCooldownKey",studentId.toString());
+        events.publish(new DomainEvent(null,t,"EXAM_RESULT","results.published",resultId,payload));
+      }
+    }
     return Map.of("published",n);
   }
 
@@ -145,7 +175,7 @@ public class ResultsAnalyticsController {
       """,t,studentId);
   }
 
-  private Map<String,Object> exam(UUID t,UUID id){try{return db.queryForMap("select id,name from exams where id=? and tenant_id=?",id,t);}catch(Exception e){throw new IllegalArgumentException("Exam not found");}}
+  private Map<String,Object> exam(UUID t,UUID id){try{return db.queryForMap("select id,name from exams where id=? and tenant_id=?",id,t);}catch(EmptyResultDataAccessException e){throw new IllegalArgumentException("Exam not found");}}
   private int count(String sql,Object... args){Integer n=db.queryForObject(sql,Integer.class,args);return n==null?0:n;}
   private double number(Object v){return v==null?0:((Number)v).doubleValue();}
 }

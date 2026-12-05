@@ -82,8 +82,15 @@ function Shell({children}:{children:ReactNode}){
  const visibleNavGroups=navGroups.map(group=>({...group,items:group.items.filter((item:any)=>{
    const path=String(item[0]);
    if(path.startsWith('/admin/')) return session?.roles?.includes('PLATFORM_ADMIN');
+   if(path==='/owner/settings') return session?.roles?.includes('INSTITUTE_OWNER') || session?.permissions?.some((permission:string)=>['settings.manage','whatsapp.settings.manage','whatsapp.templates.manage','whatsapp.messages.manage'].includes(permission));
+   if(path==='/owner/setup') return session?.roles?.includes('INSTITUTE_OWNER') || session?.permissions?.some((permission:string)=>['setup.read','setup.manage','settings.manage','dashboard.read'].includes(permission));
    if(path==='/owner/roles') return session?.permissions?.includes('roles.manage');
    if(path==='/owner/users') return session?.permissions?.includes('users.manage')||session?.permissions?.includes('settings.manage');
+   if(path==='/owner/homework') return session?.permissions?.some(permission=>['homework.manage','dashboard.read'].includes(permission));
+   if(path==='/owner/faculty') return session?.permissions?.some(permission=>['teachers.read','dashboard.read'].includes(permission));
+   if(path==='/owner/timetable') return session?.permissions?.some(permission=>['timetable.manage','dashboard.read'].includes(permission));
+   if(path==='/owner/exams') return session?.permissions?.some(permission=>['exams.manage','exams.read','dashboard.read'].includes(permission));
+   if(path==='/owner/results') return session?.permissions?.some(permission=>['results.manage','results.read','dashboard.read'].includes(permission));
    return true;
   })})).filter(group=>group.items.length);
 
@@ -135,7 +142,7 @@ function Shell({children}:{children:ReactNode}){
       <Typography noWrap sx={{fontSize:10.5,color:'#94a3b8'}}>Academic workspace</Typography>
      </Box>
      <Button size="small" variant="outlined" sx={{display:{xs:'none',sm:'inline-flex'},borderColor:'#e2e8f0',color:'#475569',borderRadius:2,textTransform:'none',fontWeight:700}}>Help</Button>
-     <IconButton onClick={e=>setAnchor(e.currentTarget)} sx={{p:.35}}>
+     <IconButton aria-label="Open account menu" onClick={e=>setAnchor(e.currentTarget)} sx={{p:.35}}>
       <Avatar sx={{width:34,height:34,bgcolor:'#0f766e',fontSize:12,fontWeight:800}}>OP</Avatar>
      </IconButton>
      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={()=>setAnchor(null)} PaperProps={{sx:{mt:1,borderRadius:2.5,minWidth:150}}}>
@@ -181,7 +188,9 @@ function PortalShell({children}:{children:ReactNode}){
  </Box>;
 }
 function PlatformGuard({children}:{children:ReactNode}){const session=useAuth(s=>s.session);return session?.roles?.includes('PLATFORM_ADMIN')?children:<Navigate to="/owner" replace/>}
-function PermissionGuard({permission,children}:{permission:string;children:ReactNode}){const session=useAuth(s=>s.session);return session?.permissions?.includes(permission)?children:<Navigate to="/owner" replace/>}
+function PermissionGuard({permission,anyOf,children}:{permission?:string;anyOf?:string[];children:ReactNode}){const session=useAuth(s=>s.session);const granted=session?.permissions??[];const allowed=permission?granted.includes(permission):(anyOf??[]).some(value=>granted.includes(value));return allowed?children:<Navigate to="/owner" replace/>}
+function SettingsGuard({children}:{children:ReactNode}){const session=useAuth(s=>s.session);const allowed=session?.roles?.includes('INSTITUTE_OWNER')||(session?.permissions??[]).some(value=>['settings.manage','whatsapp.settings.manage','whatsapp.templates.manage','whatsapp.messages.manage'].includes(value));return allowed?children:<Navigate to="/owner" replace/>}
+function SetupGuard({children}:{children:ReactNode}){const session=useAuth(s=>s.session);const allowed=session?.roles?.includes('INSTITUTE_OWNER')||(session?.permissions??[]).some(value=>['setup.read','setup.manage','settings.manage','dashboard.read'].includes(value));return allowed?children:<Navigate to="/owner" replace/>}
 function Profile(){const {id}=useParams();return <LiveStudentProfile id={id||''}/>}
 
 function Placeholder({title}:{title:string}){return <Box sx={{p:5,textAlign:'center',bgcolor:'#fff',border:'1px solid #e5e7eb',borderRadius:3}}><Typography sx={{fontSize:22,fontWeight:900}}>{title}</Typography><Typography sx={{color:'#64748b',mt:1}}>This module is scheduled for the next implementation stage. Phase 1 operational modules are live.</Typography><Chip label="Phase 1 in progress" sx={{mt:2}}/></Box>}
@@ -200,23 +209,23 @@ export default function App(){return <BrowserRouter><Routes>
  <Route path="/owner/academics" element={<Guard><Shell><Page title="Academics" subtitle="Configure academic years, classes, streams, subjects and batches."><AcademicsWorkspacePage/></Page></Shell></Guard>}/>
  <Route path="/owner/attendance" element={<Guard><Shell><Page title="Attendance" subtitle="Create sessions and mark live attendance."><LiveAttendancePage/></Page></Shell></Guard>}/>
  <Route path="/owner/finance" element={<Guard><Shell><Page title="Finance" subtitle="Manage invoices, collections and outstanding fees."><LiveFinancePage/></Page></Shell></Guard>}/>
- <Route path="/owner/timetable" element={<Guard><Shell><Page title="Timetable Management" subtitle="Schedule batches, teachers and classrooms with conflict protection."><TimetablePage/></Page></Shell></Guard>}/>
- <Route path="/owner/faculty" element={<Guard><Shell><Page title="Faculty Management" subtitle="Manage teachers, teaching assignments and classroom resources."><FacultyPage/></Page></Shell></Guard>}/>
- <Route path="/owner/homework" element={<Guard><Shell><Page title="Teaching & Learning" subtitle="Create homework and track student submissions."><HomeworkPage/></Page></Shell></Guard>}/>
- <Route path="/owner/exams" element={<Guard><Shell><Page title="Exams & Results" subtitle="Build exams, configure subjects and manage question sets."><ExamsPage/></Page></Shell></Guard>}/>
- <Route path="/owner/results" element={<Guard><Shell><Page title="Results & Analytics" subtitle="Generate, publish and analyze examination performance."><ResultsPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/timetable" element={<Guard><PermissionGuard anyOf={["timetable.manage","dashboard.read"]}><Shell><Page title="Timetable Management" subtitle="Schedule batches, teachers and classrooms with conflict protection."><TimetablePage/></Page></Shell></PermissionGuard></Guard>}/>
+ <Route path="/owner/faculty" element={<Guard><PermissionGuard anyOf={["teachers.read","dashboard.read"]}><Shell><Page title="Faculty Management" subtitle="Manage teachers, teaching assignments and classroom resources."><FacultyPage/></Page></Shell></PermissionGuard></Guard>}/>
+ <Route path="/owner/homework" element={<Guard><PermissionGuard anyOf={["homework.manage","dashboard.read"]}><Shell><Page title="Teaching & Learning" subtitle="Create homework and track student submissions."><HomeworkPage/></Page></Shell></PermissionGuard></Guard>}/>
+ <Route path="/owner/exams" element={<Guard><PermissionGuard anyOf={["exams.manage","exams.read","dashboard.read"]}><Shell><Page title="Exams & Results" subtitle="Build exams, configure subjects and manage question sets."><ExamsPage/></Page></Shell></PermissionGuard></Guard>}/>
+ <Route path="/owner/results" element={<Guard><PermissionGuard anyOf={["results.manage","results.read","dashboard.read"]}><Shell><Page title="Results & Analytics" subtitle="Generate, publish and analyze examination performance."><ResultsPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/intelligence" element={<Guard><Shell><Page title="AI Intelligence" subtitle="Prioritize institute risks and learning opportunities from operational data."><IntelligencePage/></Page></Shell></Guard>}/>
  <Route path="/portal" element={<PortalGuard><PortalShell><Page title="My Learning" subtitle="Your attendance, fees, results and homework in one workspace."><PortalPage/></Page></PortalShell></PortalGuard>}/>\n <Route path="/student" element={<Navigate to="/portal" replace/>}/>
  <Route path="/owner/communication" element={<Guard><Shell><Page title="Communication" subtitle="Internal conversations and institute communication workspace."><CommunicationPage/></Page></Shell></Guard>}/>
- <Route path="/owner/admissions" element={<Guard><Shell><Page title="Admissions CRM" subtitle="Manage enquiries, counselling, demos, follow-ups and conversions."><AdmissionsPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/admissions" element={<Guard><PermissionGuard permission="admissions.manage"><Shell><Page title="Admissions CRM" subtitle="Manage enquiries, counselling, demos, follow-ups and conversions."><AdmissionsPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="/owner/reports" element={<Guard><Shell><Page title="Reports" subtitle="Institute performance, collections and attendance reporting."><ReportsPage/></Page></Shell></Guard>}/>
  <Route path="/owner/support" element={<Guard><Shell><Page title="Support" subtitle="Track institute support requests and operational issues."><SupportPage/></Page></Shell></Guard>}/>
- <Route path="/owner/settings" element={<Guard><Shell><Page title="Settings" subtitle="Configure institute-level operational policies."><SettingsPage/></Page></Shell></Guard>}/>
- <Route path="/owner/setup" element={<Guard><Shell><Page title="Institute Setup Center" subtitle="Configure the institute structure, onboarding progress and go-live readiness."><InstituteSetupPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/settings" element={<Guard><SettingsGuard><Shell><Page title="Settings" subtitle="Configure institute-level operational policies."><SettingsPage/></Page></Shell></SettingsGuard></Guard>}/>
+ <Route path="/owner/setup" element={<Guard><SetupGuard><Shell><Page title="Institute Setup Center" subtitle="Configure the institute structure, onboarding progress and go-live readiness."><InstituteSetupPage/></Page></Shell></SetupGuard></Guard>}/>
  <Route path="/admin/institutes" element={<PlatformGuard><Shell><Page title="Platform Institutes" subtitle="Manage Projexa customer institutes and onboarding readiness."><PlatformInstitutesPage/></Page></Shell></PlatformGuard>}/>
  <Route path="/admin/institutes/:id" element={<PlatformGuard><Shell><Page title="Institute Setup" subtitle="Configure a customer institute before go-live."><PlatformInstituteSetupPage/></Page></Shell></PlatformGuard>}/>
  <Route path="/owner/automation" element={<Guard><Shell><Page title="Automation Center" subtitle="Create controlled event-driven workflows for repetitive operations."><AutomationPage/></Page></Shell></Guard>}/>
  <Route path="/owner/notifications" element={<Guard><Shell><Page title="Notifications" subtitle="System alerts and workflow notifications."><NotificationsPage/></Page></Shell></Guard>}/>
- <Route path="/owner/questions" element={<Guard><Shell><Page title="Question Bank" subtitle="Build reusable objective questions for the universal exam engine."><QuestionBankPage/></Page></Shell></Guard>}/>
+ <Route path="/owner/questions" element={<Guard><PermissionGuard anyOf={["questions.manage","exams.manage"]}><Shell><Page title="Question Bank" subtitle="Build reusable objective questions for the universal exam engine."><QuestionBankPage/></Page></Shell></PermissionGuard></Guard>}/>
  <Route path="*" element={<Navigate to="/owner" replace/>}/>
  </Routes></BrowserRouter>}

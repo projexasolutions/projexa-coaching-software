@@ -102,7 +102,7 @@ public class StudentController {
 
     @PostMapping("/{id}/enrollment")
     @Transactional
-    @PreAuthorize("hasAuthority('settings.manage') or hasAuthority('students.update')")
+    @PreAuthorize("hasAuthority('settings.manage') or hasAuthority('students.update') or hasAuthority('students.manage')")
     public Map<String, Object> enroll(@PathVariable UUID id, @RequestBody EnrollmentRequest req) {
         UUID tenantId = TenantContextHolder.getRequired();
         requireTenantRow("students", id, tenantId, "Student");
@@ -116,8 +116,13 @@ public class StudentController {
         if (req.streamId() != null) {
             requireTenantRow("streams", req.streamId(), tenantId, "Stream");
         }
-        if (req.programId() != null) {
-            requireTenantRow("programs", req.programId(), tenantId, "Program");
+
+        // Enrollment must not reactivate records against archived/inactive academic resources.
+        requireActiveStatus("students", id, tenantId, "Student");
+        requireActiveStatus("academic_years", req.academicYearId(), tenantId, "Academic year");
+        requireActiveFlag("classes", req.classId(), tenantId, "Class");
+        if (req.streamId() != null) {
+            requireActiveFlag("streams", req.streamId(), tenantId, "Stream");
         }
 
         Map<String, Object> batch = db.queryForMap("""
@@ -162,6 +167,8 @@ public class StudentController {
         }
 
         if (effectiveProgramId != null) {
+            requireTenantRow("programs", effectiveProgramId, tenantId, "Program");
+            requireActiveFlag("programs", effectiveProgramId, tenantId, "Program");
             int active = count("""
                     select count(*) from program_subjects
                     where tenant_id=? and program_id=? and active=true
@@ -244,6 +251,26 @@ public class StudentController {
         );
         if (count == null || count == 0) {
             throw new ApiException("NOT_FOUND", label + " not found");
+        }
+    }
+
+    private void requireActiveStatus(String table, UUID id, UUID tenantId, String label) {
+        String status = db.queryForObject(
+                "select status from " + table + " where id=? and tenant_id=? for share",
+                String.class, id, tenantId
+        );
+        if (!"ACTIVE".equalsIgnoreCase(status == null ? "" : status.trim())) {
+            throw new ApiException("VALIDATION_ERROR", label + " is not active");
+        }
+    }
+
+    private void requireActiveFlag(String table, UUID id, UUID tenantId, String label) {
+        Boolean active = db.queryForObject(
+                "select active from " + table + " where id=? and tenant_id=? for share",
+                Boolean.class, id, tenantId
+        );
+        if (!Boolean.TRUE.equals(active)) {
+            throw new ApiException("VALIDATION_ERROR", label + " is not active");
         }
     }
 

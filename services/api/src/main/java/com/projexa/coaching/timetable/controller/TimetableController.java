@@ -2,17 +2,17 @@ package com.projexa.coaching.timetable.controller;
 
 import com.projexa.coaching.common.tenant.TenantContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.*;
-import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/v1/timetable")
 public class TimetableController {
+  private static final String RESOURCE_LOCK_SQL = "select pg_advisory_xact_lock(hashtext(?),hashtext(?))";
   private final JdbcTemplate db;
 
   public TimetableController(JdbcTemplate db){this.db=db;}
@@ -67,8 +67,9 @@ public class TimetableController {
   public Map<String,Object> create(@RequestBody EntryRequest r){
     UUID t=TenantContextHolder.getRequired();
     validate(r);
-    requireBatch(t,r.batchId());
+    requireBatchLocked(t,r.batchId());
     validateReferences(t,r);
+    lockConflictResources(t,r);
     ensureNoConflict(t,r,null);
     UUID id=UUID.randomUUID();
     db.update("""
@@ -84,8 +85,13 @@ public class TimetableController {
   @org.springframework.transaction.annotation.Transactional
   public Map<String,Object> update(@PathVariable UUID id,@RequestBody EntryRequest r){
     UUID t=TenantContextHolder.getRequired();
-    if(!exists(id,t)) throw new IllegalArgumentException("Timetable entry not found");
-    validate(r); requireBatch(t,r.batchId()); validateReferences(t,r); ensureNoConflict(t,r,id);
+    if(db.queryForList("select id from timetable_entries where id=? and tenant_id=? for update",UUID.class,id,t).isEmpty())
+      throw new IllegalArgumentException("Timetable entry not found");
+    validate(r);
+    requireBatchLocked(t,r.batchId());
+    validateReferences(t,r);
+    lockConflictResources(t,r);
+    ensureNoConflict(t,r,id);
     db.update("""
       update timetable_entries set batch_id=?,subject_id=?,teacher_id=?,classroom_id=?,
       day_of_week=?,start_time=?,end_time=? where id=? and tenant_id=?
@@ -97,8 +103,8 @@ public class TimetableController {
   @PreAuthorize("hasAuthority('timetable.manage')")
   public Map<String,Object> delete(@PathVariable UUID id){
     UUID t=TenantContextHolder.getRequired();
-    if(!exists(id,t)) throw new IllegalArgumentException("Timetable entry not found");
-    db.update("delete from timetable_entries where id=? and tenant_id=?",id,t);
+    int deleted=db.update("delete from timetable_entries where id=? and tenant_id=?",id,t);
+    if(deleted!=1) throw new IllegalArgumentException("Timetable entry not found");
     return Map.of("deleted",true);
   }
 
@@ -112,32 +118,58 @@ public class TimetableController {
   }
 
   private void validateReferences(UUID t,EntryRequest r){
-    if(r.subjectId()!=null && count("select count(*) from subjects where id=? and tenant_id=? and active=true",r.subjectId(),t)==0)
-      throw new IllegalArgumentException("Subject is invalid for this institute");
-    if(r.teacherId()!=null && count("select count(*) from teachers where id=? and tenant_id=? and status='ACTIVE'",r.teacherId(),t)==0)
-      throw new IllegalArgumentException("Teacher is invalid for this institute");
-    if(r.classroomId()!=null && count("select count(*) from classrooms where id=? and tenant_id=? and active=true",r.classroomId(),t)==0)
-      throw new IllegalArgumentException("Classroom is invalid for this institute");
-    if(r.teacherId()!=null && r.subjectId()!=null &&
-       count("select count(*) from teacher_subjects ts join teachers th on th.id=ts.teacher_id where ts.teacher_id=? and ts.subject_id=? and th.tenant_id=?",r.teacherId(),r.subjectId(),t)==0)
+    if(r.subjectId()!=null){
+      if(db.queryForList("select id from subjects where id=? and tenant_id=? and active=true for share",UUID.class,r.subjectId(),t).isEmpty())
+        throw new IllegalArgumentException("Subject is invalid for this institute");
+      if(db.queryForList("""
+        select cs.id from class_subjects cs
+        join batches b on b.tenant_id=cs.tenant_id and b.academic_year_id=cs.academic_year_id and b.class_id=cs.class_id
+        where b.id=? and b.tenant_id=? and b.status='ACTIVE' and cs.subject_id=?
+        for share of cs
+        """,UUID.class,r.batchId(),t,r.subjectId()).isEmpty())
+        throw new IllegalArgumentException("Subject is not assigned to this batch's class and academic year");
+    }
+    if(r.teacherId()!=null){
+      if(db.queryForList("select id from teachers where id=? and tenant_id=? and status='ACTIVE' for share",UUID.class,r.teacherId(),t).isEmpty())
+        throw new IllegalArgumentException("Teacher is not active for this institute");
+      if(db.queryForList("""
+        select teacher_id from teacher_batch_assignments
+        where teacher_id=? and batch_id=? for share
+        """,UUID.class,r.teacherId(),r.batchId()).isEmpty())
+        throw new IllegalArgumentException("Teacher is not assigned to this active batch");
+    }
+    if(r.teacherId()!=null && r.subjectId()!=null
+        && db.queryForList("""
+          select teacher_id from teacher_subjects where teacher_id=? and subject_id=? for share
+          """,UUID.class,r.teacherId(),r.subjectId()).isEmpty())
       throw new IllegalArgumentException("Teacher is not assigned to this subject");
+    if(r.classroomId()!=null
+        && db.queryForList("select id from classrooms where id=? and tenant_id=? and active=true for share",UUID.class,r.classroomId(),t).isEmpty())
+      throw new IllegalArgumentException("Classroom is invalid for this institute");
+  }
+
+  private void lockConflictResources(UUID t,EntryRequest r){
+    List<String> keys=new ArrayList<>();
+    keys.add("BATCH:"+r.batchId());
+    if(r.teacherId()!=null) keys.add("TEACHER:"+r.teacherId());
+    if(r.classroomId()!=null) keys.add("CLASSROOM:"+r.classroomId());
+    keys.sort(String::compareTo);
+    for(String key:keys)
+      db.query(RESOURCE_LOCK_SQL,(RowCallbackHandler)rs->{},t.toString(),key);
   }
 
   private void ensureNoConflict(UUID t,EntryRequest r,UUID currentId){
     String exclusion=currentId==null?"":" and te.id<>?";
-    String time="te.start_time < ? and te.end_time > ?";
     if(r.teacherId()!=null){
       List<Object> a=new ArrayList<>(List.of(t,r.teacherId(),r.dayOfWeek(),r.endTime(),r.startTime()));
       if(currentId!=null)a.add(currentId);
-      if(count("select count(*) from timetable_entries te where te.tenant_id=? and te.teacher_id=? and te.day_of_week=? and "+time.replace("te.start_time < ? and te.end_time > ?","te.start_time < ? and te.end_time > ?")+exclusion,a.toArray())>0)
+      if(count("select count(*) from timetable_entries te where te.tenant_id=? and te.teacher_id=? and te.day_of_week=? and te.start_time < ? and te.end_time > ?"+exclusion,a.toArray())>0)
         throw new IllegalArgumentException("Teacher has a timetable conflict");
     }
-    if(r.batchId()!=null){
-      List<Object> a=new ArrayList<>(List.of(t,r.batchId(),r.dayOfWeek(),r.endTime(),r.startTime()));
-      if(currentId!=null)a.add(currentId);
-      if(count("select count(*) from timetable_entries te where te.tenant_id=? and te.batch_id=? and te.day_of_week=? and te.start_time < ? and te.end_time > ?"+exclusion,a.toArray())>0)
-        throw new IllegalArgumentException("Batch has a timetable conflict");
-    }
+    List<Object> b=new ArrayList<>(List.of(t,r.batchId(),r.dayOfWeek(),r.endTime(),r.startTime()));
+    if(currentId!=null)b.add(currentId);
+    if(count("select count(*) from timetable_entries te where te.tenant_id=? and te.batch_id=? and te.day_of_week=? and te.start_time < ? and te.end_time > ?"+exclusion,b.toArray())>0)
+      throw new IllegalArgumentException("Batch has a timetable conflict");
     if(r.classroomId()!=null){
       List<Object> a=new ArrayList<>(List.of(t,r.classroomId(),r.dayOfWeek(),r.endTime(),r.startTime()));
       if(currentId!=null)a.add(currentId);
@@ -150,6 +182,27 @@ public class TimetableController {
     if(count("select count(*) from batches where id=? and tenant_id=? and status='ACTIVE'",id,t)==0)
       throw new IllegalArgumentException("Batch is invalid for this institute");
   }
+
+  private void requireBatchLocked(UUID t,UUID id){
+    List<Map<String,Object>> rows=db.queryForList("""
+      select b.id,b.academic_year_id,b.class_id,b.stream_id
+      from batches b join academic_years ay on ay.id=b.academic_year_id and ay.tenant_id=b.tenant_id
+      join classes c on c.id=b.class_id and c.tenant_id=b.tenant_id
+      where b.id=? and b.tenant_id=? and b.status='ACTIVE' and ay.status='ACTIVE' and c.active=true
+        and (b.stream_id is null or exists(select 1 from streams st where st.id=b.stream_id and st.tenant_id=b.tenant_id and st.active=true))
+        and (b.stream_id is null or exists(select 1 from class_streams cs where cs.tenant_id=b.tenant_id and cs.academic_year_id=b.academic_year_id and cs.class_id=b.class_id and cs.stream_id=b.stream_id))
+      for update of b,ay,c
+      """,id,t);
+    if(rows.isEmpty()) throw new IllegalArgumentException("Batch or its academic resources are inactive or invalid for this institute");
+    UUID streamId=(UUID)rows.get(0).get("stream_id");
+    if(streamId!=null){
+      if(db.queryForList("select id from streams where id=? and tenant_id=? and active=true for update",UUID.class,streamId,t).isEmpty())
+        throw new IllegalArgumentException("Batch stream is inactive or invalid for this institute");
+      if(db.queryForList("select id from class_streams where tenant_id=? and academic_year_id=? and class_id=? and stream_id=? for update",UUID.class,t,rows.get(0).get("academic_year_id"),rows.get(0).get("class_id"),streamId).isEmpty())
+        throw new IllegalArgumentException("Batch stream is not configured for its class and academic year");
+    }
+  }
+
   private void validateDay(int d){if(d<1||d>7)throw new IllegalArgumentException("dayOfWeek must be between 1 and 7");}
   private int count(String sql,Object...args){Integer n=db.queryForObject(sql,Integer.class,args);return n==null?0:n;}
   private boolean exists(UUID id,UUID t){return count("select count(*) from timetable_entries where id=? and tenant_id=?",id,t)>0;}

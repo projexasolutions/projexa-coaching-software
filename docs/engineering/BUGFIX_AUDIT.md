@@ -1,0 +1,403 @@
+
+
+## Scheduled engineering checkpoint — 2026-12-05 16:50 IST
+
+### Repository and CI re-verification
+
+- Recomputed branch comparison against `feat/phase-1-auth-access`: **988 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No base update or merge.
+- Resolved the prior documentation checkpoint `098ab5dca01455766eeb3bd680b06fc2f3374536` to push workflow #1756 (run 47509720868). All four jobs passed: API/PostgreSQL, static checks, frontend unit + Playwright + production build, and backend-authenticated tenant-isolation browser checks. This is documentation-head CI; it does not close outstanding application test gaps.
+- Re-fetched the exact Attendance source paths from the audit branch. `StreamService.update/delete` use tenant-qualified `findByIdAndTenantIdForUpdate`; the repository applies `PESSIMISTIC_WRITE`. The existing `StreamServiceTest` has two Mockito tests for update/delete lock invocation, not real database contention. No reproducible service defect was established. The two independent-transaction PostgreSQL lock-order tests remain a coverage gap.
+- Reconfirmed the web manifest: React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3, Playwright 1.65.1; unit suite is Node `node:test`. No mounted React DOM test harness is declared. Finance component race coverage remains open; inspect lockfile and CI Node version before adding a test-only renderer.
+
+### WhatsApp M7b-21b boundary
+
+- Re-read `docs/engineering/WHATSAPP_ROADMAP.md` and V61 migration. V61 stores deduplicated, tenant-bound phone throughput signals and a normalized unique WABA/phone mapping; its SQL comment explicitly says throughput is operational metadata, not an account restriction.
+- The documented Meta account signal contract from the preceding checkpoint remains bounded to `account_update` / `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, `REINSTATE` and `waba_ban_date`. No source evidence establishes `waba_ban_date` as an expiry timestamp or complete partner offboarding semantics.
+- No V62 migration/parser/final-send change is made in this run. Before code, resolve the exact shared webhook router/processor source paths and verify app-secret-to-WABA mapping, current timestamp semantics, and event identity. Preserve tenant/operator disablement and consent/template/recipient/payment checks on REINSTATE. Worker remains default-disabled.
+
+### Work and next steps
+
+- This checkpoint is a source/CI re-verification only; no new application defect was reproduced. No speculative code, test, dependency or migration changes were made.
+- Next: (1) add Attendance's two deterministic PostgreSQL transaction-order tests after confirming test fixture and transaction boundaries; (2) select a minimal Finance mounted-component harness after lockfile/Node compatibility review; (3) implement V62 only with bounded event identity/order semantics and PostgreSQL tests, then integrate DISABLE into the existing final-send preflight.
+- Run exact-head push and PR CI for every application-code change and record executed/skipped counts.
+
+### Safety
+
+Remote GitHub inspection only. The remote connector does not expose the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 17:29 IST
+
+### Repository state and documentation reconciliation
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **989 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No merge/base update.
+- Re-fetched the exact branch versions of `StreamService`, `StreamRepository`, `StreamServiceTest`, `apps/web/package.json`, `BUGFIX_AUDIT.md` and `WHATSAPP_ROADMAP.md`.
+- Attendance source still uses tenant-qualified `PESSIMISTIC_WRITE` stream locking for update/deactivation. The only two tests in `StreamServiceTest` verify repository invocation with Mockito; they do not exercise independent PostgreSQL transactions. No production defect was reproduced in this read-only pass. The two real lock-order tests remain open.
+- Finance frontend manifest still has React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3 and Playwright 1.65.1. Unit tests run with Node `node:test`; no mounted React component renderer is declared. Do not add a dependency until lockfile and CI Node compatibility are inspected.
+- Found a documentation drift: `WHATSAPP_ROADMAP.md` still labels its top implementation snapshot/status date as 2026-12-02 and contains older statements that the shared callback was not implemented, while its later M7b-13 section records shared callback routing as verified. Treat the later dated milestone entries and exact CI evidence as authoritative; reconcile the summary in a dedicated documentation edit so readers are not misled.
+
+### WhatsApp M7b-21b boundary
+
+- V61 remains a phone-throughput signal ledger, not an account-restriction ledger. No V62 schema/parser or final-send code was changed.
+- The preceding Meta contract review remains limited to `account_update` / `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, `REINSTATE` and `waba_ban_date`. Do not interpret the date as expiry without authoritative evidence. REINSTATE must not override tenant/operator disablement, consent, template approval, recipient ownership or finance preflight.
+- Before V62 implementation, resolve the shared callback processor's exact event identity/order and app-secret-to-WABA mapping; then add duplicate, stale, conflicting and multi-tenant PostgreSQL tests before enforcing DISABLE at final-send.
+- Worker remains default-disabled; no live Meta request, account approval or delivery is claimed.
+
+### Next work
+
+1. Add Attendance's two deterministic PostgreSQL transaction-order tests after verifying the existing test fixture and lock order; avoid timing-only sleeps.
+2. Inspect web lockfile and CI Node version, then choose the smallest compatible mounted React DOM harness for Finance race/unmount tests.
+3. Reconcile the WhatsApp roadmap's top summary against verified M7b milestones.
+4. Implement V62 only after event identity/order and account routing semantics are established, with forward-only migration and PostgreSQL migration/concurrency tests.
+5. Resolve exact-head push and PR workflows and inspect job results for every application change; never infer CI from a previous commit.
+
+### Safety
+
+This checkpoint made no application source, test, dependency or migration change. Remote GitHub operations do not access the user's local checkout or uncommitted changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 19:00 IST
+
+### Repository and CI
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **990 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No base mutation.
+- Verified push workflow #1760 for prior audit commit `e187dfae0e834e6137d01ae5ccb05b13dc93ae1e` (run 47517303547): all four jobs completed successfully — API/PostgreSQL, static, web (unit/Playwright/build), and backend-authenticated browser tenant isolation. This verifies that prior documentation checkpoint only; it does not close Attendance/Finance test gaps.
+- Re-read the complete WhatsApp roadmap and found a material stale statement in its M0 architecture summary claiming shared Meta-app callback routing was not implemented, despite later M7b-13 verification. Also found its opening snapshot dated 2026-12-02 and not reflecting M7b-20/M7b-21a evidence.
+
+### Documentation correction committed
+
+- Updated the roadmap opening snapshot/status date to 2026-12-05.
+- Reconciled the summary with recorded M7b-20 verification (#1524/#1525), V61 throughput backend verification (#1562/#1563), and the Settings field-contract fix verification (#1579/#1580).
+- Corrected the M0 callback-routing summary to reflect the verified shared route and V59 WABA/phone routing; retained historical milestone entries without rewriting their history.
+- Explicitly states M7b-21b remains contract-refinement only, with V62 implementation and final-send enforcement pending Meta-owned fixtures and PostgreSQL tests. No delivery or live Meta integration claimed.
+
+### Remaining engineering gates
+
+- Attendance: StreamService update/deactivation currently share tenant-qualified pessimistic stream locking, but existing tests are Mockito invocation checks. Add two independent-transaction PostgreSQL tests for deactivation-first rejection and session-create-first serialization.
+- Finance: React 18.3.1 / React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3, Playwright 1.65.1; Node `node:test` is used and no mounted React component renderer is declared. Inspect lockfile and CI Node version before adding a compatible test-only harness; cover invoice/summary/pending-payment races, stale errors, loading ownership and unmount.
+- WhatsApp: do not implement V62 from partner-only payloads or infer expiry from `waba_ban_date`. Obtain Meta-owned signed fixtures for supported event identity/scope/order; then add append-only tenant/WABA ledger, duplicate/stale/conflict handling and final-send checks with PostgreSQL tests. REINSTATE must not override tenant/operator disablement, consent, template approval, recipient ownership or finance checks.
+- Worker remains default-disabled. Existing due/overdue queue remains fail-closed. Finance payment-confirmation linkage/live receipt-balance preflight remains outstanding.
+
+### Safety
+
+No application source, tests, dependencies or migrations changed in this run; documentation only. No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 19:50 IST
+
+### Exact-head CI reconciliation
+
+- Re-fetched the current audit document and verified the two workflows associated with the preceding documentation head `ca5061cc11cce0aa1aa7cf1092417bca823de949`.
+- Push workflow #1763 (run 47525388328): completed successfully; jobs `api`, `static`, `web`, and `Backend-authenticated browser tenant isolation` all succeeded.
+- Pull-request workflow #1764 (run 47525391373): completed successfully; the same four jobs all succeeded.
+- These runs validate the prior documentation checkpoint. They do not provide the missing Attendance PostgreSQL lock-order tests, Finance mounted-component race tests, or V62 account-lifecycle tests.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47525388328 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47525391373.
+
+### Implementation status — no unsupported claims
+
+- Attendance: current evidence still establishes tenant-qualified pessimistic stream locking and Mockito invocation coverage only. The two independent-transaction PostgreSQL scenarios remain unimplemented/unverified.
+- Finance: mounted React tests remain a gap. Before adding a harness, inspect the branch lockfile and workflow Node version; then cover invoice/summary/pending-payment races, stale failures, loading ownership and unmount.
+- WhatsApp: M7b-21b remains blocked on authoritative Meta-owned signed fixtures establishing event identity, account scope and ordering. Do not infer expiry from `waba_ban_date`. V62 ledger, duplicate/stale/conflict tests and account-aware final-send enforcement are not claimed complete.
+- Existing worker remains default-disabled; finance due/overdue remains fail-closed; payment-confirmation receipt/balance linkage remains outstanding.
+
+### Next actions
+
+1. Inspect Attendance PostgreSQL integration-test fixtures and transaction boundaries; implement deterministic two-order tests without timing-only sleeps.
+2. Inspect frontend lockfile and CI Node version; select a minimal compatible mounted React test harness.
+3. Continue Meta contract verification before V62; once fixtures establish the contract, implement append-only persistence and replay/order regression tests before final-send enforcement.
+4. For each application-code change, run and record exact-head push and PR CI, including executed/failed/skipped counts.
+
+### Safety
+
+This checkpoint is CI/documentation reconciliation only. No application source, tests, dependencies, schema or migrations changed. No merge, base mutation, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 20:32 IST
+
+### Repository and source verification
+
+- Recomputed compare against `feat/phase-1-auth-access`: **993 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the exact branch source for `StreamServiceTest`, `AttendanceControllerTest`, `apps/web/package.json` and `.github/workflows/ci.yml`.
+- Attendance: `StreamServiceTest` contains two Mockito-only tests for tenant-scoped stream locking; it does not exercise concurrent PostgreSQL transactions. The existing `AttendanceControllerTest` is also Mockito/JdbcTemplate based. No concurrency defect is established by these tests; the two independent-transaction lock-order scenarios remain an explicit coverage gap.
+- Finance frontend test environment: React/React DOM 18.3.1 and Playwright 1.65.1 remain present; unit tests use Node `node:test`. The workflow explicitly uses Node **22**. The branch has no `apps/web/package-lock.json` at the inspected ref (fetch returned 404), while CI uses `npm install`; do not assume a lockfile-pinned dependency graph. Any test-harness addition must be minimal, compatible with Node 22, and accompanied by reproducible CI installation/build verification.
+- Existing web CI runs unit tests, Playwright and production build; API CI uses Java 21 and PostgreSQL 17. This is configuration evidence, not a fresh CI result for this checkpoint.
+
+### WhatsApp roadmap status
+
+- Re-read the branch's WhatsApp roadmap opening snapshot: it now records the 2026-12-05 status and distinguishes M7b-21a throughput metadata from M7b-21b account restrictions.
+- V61 remains a phone-throughput signal ledger, not an account-restriction ledger. V62 persistence/parser/final-send enforcement remain unimplemented/unverified pending authoritative Meta-owned signed fixtures that establish event identity, scope and ordering.
+- Do not infer expiry from `waba_ban_date`; preserve tenant/operator disablement, consent, approved-template, recipient ownership and finance checks on any future REINSTATE path. Worker remains default-disabled; no live provider delivery is claimed.
+
+### Next implementation work
+
+1. Inspect the API test profile, transaction manager and existing PostgreSQL integration-test infrastructure; add the two Attendance lock-order tests using independent transactions and deterministic synchronization (not timing-only sleeps).
+2. Inspect the exact Finance component/API state flows and add a minimal Node-22-compatible mounted React test harness only after establishing install reproducibility; cover invoice/summary/pending-payment races, stale failures, loading ownership and unmount cleanup.
+3. Continue Meta contract verification; only then design a forward-only V62 append-only account-state ledger with duplicate/stale/conflict tests and final-send enforcement.
+4. Run exact-head push and PR CI for application changes and record executed/failed/skipped counts. Do not attribute old workflow results to a new commit.
+
+### Safety and scope
+
+This checkpoint is repository/source inspection and documentation only. No application code, tests, dependencies, schema or migrations changed. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-05 22:21 IST
+
+### Repository state and exact source inspection
+
+- Recomputed compare against `feat/phase-1-auth-access`: **994 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The compare reports the audit branch is ahead and not behind. No branch update, merge, or base mutation was performed.
+- Re-fetched this branch's `StreamService`, `StreamRepository`, `StreamServiceTest`, `AttendanceController`, web `package.json`, CI workflow and current audit document.
+- Attendance lock order is explicit: `AttendanceController.requireBatchLocked` locks batch/academic-year/class rows, then separately locks the stream row because PostgreSQL cannot lock the nullable side of the LEFT JOIN; `StreamService.update/delete` lock the same tenant-qualified stream row using JPA `PESSIMISTIC_WRITE`. Session creation is transactional. Existing `StreamServiceTest` covers only Mockito lock invocation, not PostgreSQL contention.
+- The API test infrastructure already includes PostgreSQL 17 CI service and examples of transaction-proxy integration tests. One existing concurrency test uses a timing sleep to infer blocking; prefer polling `pg_stat_activity` / `pg_blocking_pids` with a bounded deadline for the new Attendance tests, rather than copying timing-only assertions.
+- Finance frontend manifest is pinned to React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3 and Playwright 1.65.1. CI uses Node 22 and runs `npm install`, unit tests, Playwright and build. No `apps/web/package-lock.json` exists at this branch ref (GitHub contents lookup returned 404). Do not add an unpinned test dependency casually; first decide whether to introduce a lockfile in a separately reviewed reproducibility change or use existing browser test infrastructure.
+- Current web unit script explicitly enumerates helper tests; mounted React component tests are not part of the script.
+
+### WhatsApp architecture checkpoint
+
+- Existing branch contains a substantial implementation surface: AutomationExecutionService/AutomationEngine, outbox publisher and JDBC domain event publisher, FinanceInvoiceReminderEventService/Scheduler/QueueGuard, HomeworkReminderEventService/Scheduler, shared WhatsApp webhook routing, dispatch worker, settings, templates and consent services. This is a source inventory, not a claim that every requested automation path is production verified.
+- V61 remains specifically phone-throughput signal metadata; it is not a WABA account restriction ledger. V62 account restriction persistence and final-send enforcement remain unimplemented/unverified.
+- Before V62, trace the complete webhook path (raw-body signature verification -> event extraction -> WABA/phone mapping -> durable deduplication -> state transition) and establish authoritative Meta event identity/scope/order fixtures. Do not derive expiry from `waba_ban_date`. REINSTATE must never override tenant/operator disablement, consent, template approval, recipient ownership or finance preflight. Worker remains default-disabled.
+
+### Coverage checklist and next work
+
+- [x] Branch comparison and merge-base check.
+- [x] Attendance service/repository/controller lock-path inspection.
+- [x] Confirmed PostgreSQL integration-test infrastructure exists in CI.
+- [x] Confirmed Node 22 web CI and absence of web lockfile.
+- [ ] Attendance PostgreSQL test: deactivation commits first, then session creation rejects.
+- [ ] Attendance PostgreSQL test: session creation holds stream lock, then deactivation demonstrably waits and proceeds after release.
+- [ ] Finance mounted-component race/unmount tests; first settle reproducible dependency installation and test-harness strategy.
+- [ ] Full WhatsApp webhook lifecycle contract trace and Meta-owned fixtures.
+- [ ] V62 append-only WABA restriction ledger, duplicate/stale/conflict PostgreSQL tests, and final-send enforcement.
+- [ ] Finance payment-confirmation live balance/receipt linkage verification.
+- Next implementation milestone: Attendance lock-order integration tests. Use independent transactions and deterministic lock-wait observation; do not alter production lock ordering unless a test reproduces a defect.
+
+### Verification and limitations
+
+- No application source, tests, dependencies, schema or migrations were changed in this checkpoint; this is repository/source audit and documentation only.
+- No new test suite or build was executed in this run. Previous CI results must not be attributed to this checkpoint.
+- Exact-head CI should be checked after this documentation commit; report only returned workflow/job results.
+
+### Safety
+
+Remote GitHub inspection only. The connector does not access the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 23:02 IST
+
+### Exact-head verification and implementation readiness
+
+- Reconfirmed the audit branch exists and fetched its current README, engineering audit, web package manifest, API Maven manifest and WhatsApp roadmap. The repository is publicly visible through the linked GitHub installation; remote operations do not expose the user's local checkout.
+- Verified push workflow #1769 for commit `0303ce605f0d43ccee75aa7929fa79d1382571d4`: completed successfully. This run is the prior checkpoint's documentation-head CI, not a new application-code verification. No job-level test counts were available from the workflow-run summary in this check.
+- The current web manifest explicitly enumerates helper tests in `test:unit`; it still has no mounted React component harness. `apps/web/package-lock.json` is absent at the audit branch ref, while README/CI use npm installation. Treat dependency reproducibility as an explicit prerequisite for introducing a renderer; do not claim the manifest alone establishes an immutable install graph.
+- The API Maven manifest confirms Spring Boot 3.5.6, Java 21, Testcontainers JUnit/PostgreSQL test dependencies, and Surefire includes `*IT.java`. The test source directory is a directory and the file-fetch endpoint cannot enumerate it; exact integration-test fixture/source paths still need a repository tree/contents-capable read before writing a concurrency test. Do not guess a test path or fabricate a test result.
+- The current audit already records the two Attendance PostgreSQL lock-order tests as open. The locking source review remains: tenant-qualified pessimistic stream lock shared by stream update/deactivation and attendance session creation; Mockito tests do not establish real contention. No production defect has been reproduced.
+- WhatsApp roadmap confirms V62 remains not implemented: shared webhook service does not durably process account_update/account_alerts and the finance final-send transaction does not yet enforce WABA/phone operational state. Keep the worker default-disabled. The authoritative Meta event contract remains insufficient for guessed restriction scope/expiry/partner ownership; no V62 schema/parser change is safe until exact Meta fixtures and webhook routing identity/order are established.
+
+### This run's result and next action
+
+- No application source, test, dependency, schema or migration was changed. This run verified the previous exact-head CI and refreshed the implementation prerequisites; it did not execute a new test/build.
+- Next action: obtain a repository-tree-capable view of `services/api/src/test/java` and the exact Attendance integration-test fixtures, then implement both independent-transaction lock-order tests using bounded PostgreSQL lock-wait observation. In parallel only after dependency strategy is settled, add Finance mounted-component race/unmount tests. Keep V62 blocked until Meta event identity, scope and ordering are authoritative.
+- For every application change, run targeted tests first, then exact-head push/PR CI and record executed/failed/skipped counts. Do not attribute this prior CI result to a later commit.
+
+### Safety
+
+No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. No access to or modification of local/uncommitted work.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 23:51 IST
+
+### Repository state and exact-head verification
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **996 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The audit branch exists. No base update, merge, or force push was performed.
+- Verified exact previous documentation commit `def8b620eb853da95eada78b20b55ca1e5d2c742`: push workflow #1771 (run 47548433049) and PR workflow #1772 (run 47548438416) both completed successfully. These are four-job CI workflow runs for that prior checkpoint; they are not evidence for this new checkpoint or for missing Attendance/V62 cases.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47548433049 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47548438416.
+
+### Attendance source/test-path correction
+
+- The actual service package is `com.projexa.coaching.academics.service`, not `com.projexa.coaching.attendance.service`. The exact branch test is `services/api/src/test/java/com/projexa/coaching/academics/service/StreamServiceTest.java`.
+- Re-fetched `StreamService`, `StreamRepository`, and `StreamServiceTest`. Update and delete are transactional and call the same tenant-qualified `findByIdAndTenantIdForUpdate`; the repository uses JPA `PESSIMISTIC_WRITE`. The two current tests only verify mocked repository calls.
+- Existing PostgreSQL integration-test patterns are available in `ExamSubmissionConcurrencyPostgresTest` and `HomeworkLifecycleConcurrencyPostgresTest`. Their fixture style uses an isolated PostgreSQL database, Flyway migrations, `TransactionTemplate`, separate executor threads, and transactional proxies. One example relies on a short sleep to assert blocking; new Attendance tests should improve this with bounded lock-wait observation where practical.
+- Required tests remain: (1) deactivate/commit first, then session creation rejects; (2) session creation holds stream lock first, deactivation demonstrably blocks and proceeds after release. No production locking defect is established by current evidence.
+
+### WhatsApp shared webhook — concrete implementation gap
+
+- Re-fetched the exact `WhatsAppSharedWebhookService` and `WhatsAppSharedWebhookPostgresTest` sources.
+- The shared router currently explicitly handles `message_template_status_update`, template quality/category signals, `phone_number_quality_update`, and `messages`. Every other change field increments `unroutedIgnored`.
+- Therefore a Meta `account_update` lifecycle change is currently accepted as an unrecognized/ignored field by this router; it is not durably recorded or applied to account state. This is a concrete missing feature relative to the requested WABA restriction roadmap, not proof of a Meta delivery defect.
+- V62 must not be improvised from this observation. Before implementation, confirm the official Meta account-update payload's event identity, account scope, timestamp/version semantics, and supported state fields with Meta-owned fixtures. Then implement an append-only, WABA-scoped event/state ledger, duplicate/stale/conflict handling, and PostgreSQL tests. Do not infer expiry from `waba_ban_date`.
+- Existing shared webhook protections visible in source include raw-body signature verification against mapped WABA settings, tenant/phone routing, settings lifecycle locks, payload-size/count bounds, and delegation to tenant webhook processing. These do not substitute for account lifecycle handling.
+- Final-send restriction enforcement remains pending. A future DISABLE gate must be applied inside the existing transactional final-send preflight and must preserve independent tenant/operator disablement, consent, approved-template, recipient-owner and finance-balance checks. REINSTATE may clear only the provider restriction.
+
+### Finance and UI
+
+- Existing Finance invoice reminder boundary and final-send preflight remain the relevant integration point. Payment-confirmation receipt/balance linkage still needs an end-to-end source-event and live-balance audit before wiring.
+- Frontend manifest/CI constraints recorded above remain: Node 22 CI, React 18.3.1, Vite 7.1.9, Playwright 1.65.1; no mounted React component harness is declared and no web package lockfile was found at the inspected ref. Do not add dependencies without reproducible install strategy.
+
+### Checklist and next milestone
+
+- [x] Branch comparison and merge-base verification.
+- [x] Exact prior-head push and PR CI verification.
+- [x] Correct Attendance package and Mockito-only test coverage identified.
+- [x] Existing PostgreSQL concurrency test patterns inspected.
+- [x] Shared WhatsApp webhook's unhandled account lifecycle branch identified.
+- [ ] Attendance deactivation-first PostgreSQL regression test.
+- [ ] Attendance session-first lock contention PostgreSQL regression test.
+- [ ] Finance mounted-component race/unmount coverage with reproducible dependency installation.
+- [ ] Meta-owned account_update fixtures and precise event identity/order contract.
+- [ ] V62 append-only account-state ledger, replay/staleness/conflict PostgreSQL tests.
+- [ ] Account-aware final-send restriction and full negative-path regression matrix.
+- [ ] End-to-end Finance payment-confirmation event, receipt and live-balance revalidation.
+- Next application milestone: Attendance's two independent-transaction PostgreSQL tests. Do not change production lock ordering absent a reproducible failing test.
+
+### Verification and limitations
+
+- This checkpoint performed remote source inspection and exact previous-head CI verification. No new application test/build was executed.
+- No application code, tests, dependency manifests, schema or migrations were changed in this checkpoint; this entry records source-backed findings and gates only.
+- No live Meta request, real credential verification, approved-template verification or provider delivery is claimed.
+
+### Safety
+
+Remote GitHub inspection only. The connector does not access the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-06 01:20 IST
+
+### Repository and exact-head CI
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **997 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains open, draft and unmerged.
+- Verified push workflow #1773 (run 47553317780) for the preceding audit checkpoint. All four jobs completed successfully: `static`, `api`, `web` (unit tests, Playwright and production build), and `Backend-authenticated browser tenant isolation`. This is exact prior-head verification only; it does not close the missing Attendance concurrency or Finance mounted-component cases.
+- The web job installed dependencies with `npm install --no-audit --no-fund`, ran unit tests, Playwright and `npm run build`; the API job ran `mvn -B test`. The authenticated browser job started the real API with disposable PostgreSQL/Redis/RabbitMQ and ran tenant-isolation checks. Do not infer individual test counts from the job summary.
+
+### Source-backed WhatsApp finding revalidated
+
+- Re-fetched `WhatsAppSharedWebhookService.java` from the audit branch. Its field dispatch explicitly recognizes `message_template_status_update`, template quality/category fields, `phone_number_quality_update`, and `messages`. All other fields increment `unroutedIgnored`.
+- Thus `account_update` lifecycle notifications are currently accepted into the unrecognized-field path and are neither durably recorded nor applied to a WABA account state. This remains a concrete missing feature relative to the requested account-restriction roadmap.
+- The current shared route already performs raw-body signature verification against candidate encrypted tenant app secrets, verifies WABA mapping, takes tenant/settings lifecycle locks after signature validation, and routes message changes by WABA + phone ID. These controls are useful foundations but do not implement account lifecycle persistence.
+- Do not add an account parser/schema based solely on assumed field names or inferred expiry. V62 remains blocked until Meta-owned fixtures establish the exact event identity, account scope, timestamp/version semantics and supported state values. Once established: add append-only WABA event/state persistence, duplicate/stale/conflict handling and PostgreSQL tests before applying any restriction at final-send.
+- Any eventual `REINSTATE` transition may clear only provider restriction state; it must not override tenant suspension, operator disablement, consent revocation, template approval, recipient ownership or finance preflight. Worker remains default-disabled.
+
+### Attendance and Finance gates
+
+- Re-fetched the exact `StreamServiceTest.java`: both tests are Mockito-only and verify calls to tenant-qualified `findByIdAndTenantIdForUpdate`; they do not establish PostgreSQL lock contention. The production update/delete paths share the pessimistic tenant-scoped stream lock.
+- Existing PostgreSQL concurrency test infrastructure/patterns are present, but the two Attendance tests remain open: (1) deactivation commits first and later session creation rejects; (2) session creation holds the lock first and deactivation waits, then proceeds after release. Use independent transactions and bounded lock-wait observation rather than timing-only assertions.
+- Finance mounted React race/unmount coverage remains open. The web manifest still has no mounted component renderer and no `apps/web/package-lock.json`; CI currently installs with npm on Node 22. Do not add a test dependency until its install strategy is reproducible and the exact component/API request lifecycle is covered.
+- Finance payment-confirmation event/receipt linkage and live-balance revalidation remain unverified; do not infer them from the existing due/overdue reminder pipeline.
+
+### Checklist / next implementation milestone
+
+- [x] Branch comparison and merge-base verification.
+- [x] Exact prior-head push CI verification (#1773; all four jobs passed).
+- [x] Reconfirm shared webhook account lifecycle field is currently unrouted/ignored.
+- [x] Reconfirm Attendance unit tests are Mockito-only.
+- [ ] Attendance deactivation-first PostgreSQL regression test.
+- [ ] Attendance session-first lock contention PostgreSQL regression test.
+- [ ] Finance mounted-component race/unmount tests with reproducible dependency installation.
+- [ ] Meta-owned account lifecycle fixtures and precise identity/scope/order contract.
+- [ ] V62 append-only account-state ledger and duplicate/stale/conflict PostgreSQL tests.
+- [ ] Account-aware final-send restriction and negative-path regression matrix.
+- [ ] Finance payment-confirmation source event, receipt linkage and live-balance revalidation.
+
+### Verification and limitations
+
+- This checkpoint reverified remote source and the preceding exact-head CI; it did not execute a new local/Maven/frontend test run.
+- No application source, tests, dependencies, schema or migrations were changed in this checkpoint; this entry records verified findings and explicit gates.
+- No live Meta request, credential validation, approved production template, provider delivery or production readiness is claimed.
+
+### Safety
+
+Remote GitHub operations only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes are not accessible through this remote operation and were not touched.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 01:55 IST
+
+### Current-branch source revalidation
+
+- Re-fetched the audit branch's current WhatsAppSharedWebhookService.java, WhatsAppWebhookService.java, and WHATSAPP_ROADMAP.md.
+- The shared processor validates the original raw-body signature against encrypted tenant Meta App Secrets, maps WABA ownership, and routes the currently supported template, phone-quality and message fields. Its final fallback still increments unroutedIgnored; there is no explicit account_update branch.
+- The roadmap's latest snapshot explicitly labels M7b-21b WABA account lifecycle as contract refinement only; V62 schema/parser/final-send enforcement are not verified. The existing V61 throughput signal must not be treated as an account restriction.
+- This confirms a missing account-lifecycle capability, but not enough to safely implement it: no Meta-owned signed fixture or fully established event identity/scope/order contract was available in this run. Do not derive an idempotency identity from guessed fields or infer expiry from waba_ban_date.
+- Existing shared webhook security boundary remains: raw-body signature verification precedes tenant/settings lifecycle locks; each WABA must map to active settings; messages route by WABA + phone-number ID; ambiguous phone ownership fails closed. Preserve these invariants when implementing V62.
+
+### Other module gates
+
+- Attendance: tenant-qualified PESSIMISTIC_WRITE locking remains present for stream update/deactivation. Existing stream service tests are Mockito invocation checks; independent PostgreSQL transaction tests for deactivation-first rejection and session-first serialization remain open.
+- Finance: the prior frontend test-harness/lockfile limitation remains unresolved. Mounted component race/unmount tests and payment-confirmation receipt/live-balance preflight remain open.
+- No application defect in these modules was newly reproduced in this run.
+
+### Work and verification
+
+- Appended this exact-branch source revalidation and implementation gate to this audit log.
+- No application source, tests, dependencies, schema or migrations changed. No local Maven/frontend tests were run in this remote-only run.
+- Next: acquire/confirm Meta-owned lifecycle fixtures and event ordering; implement V62 only after the contract is grounded, then add PostgreSQL duplicate/stale/conflict and final-send negative-path tests. Continue Attendance PostgreSQL lock-order tests and Finance test-harness work without repeating prior source-only checks.
+
+### Safety
+
+Remote GitHub inspection and documentation update only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Meta account-update contract refinement — 2026-12-06 01:55 IST follow-up
+
+- Reviewed Meta's official WhatsApp Business Platform Postman collection for webhook components. It documents account_update as a supported changes field and identifies entry.id as the WABA ID and entry.time as the change-trigger time. Its account_update value includes an event discriminator; for DISABLED_UPDATE, ban_info contains waba_ban_state and waba_ban_date.
+- The official collection lists WABA ban states SCHEDULE_FOR_DISABLE, DISABLE and REINSTATE. Do not reuse FLAGGED as a WABA ban state: the same Meta webhook field catalogue lists FLAGGED among phone-number quality events. Keep phone quality and account enforcement as separate state dimensions.
+- waba_ban_date is documented as a date string for the ban event, not a guaranteed expiry. Do not use it to automatically re-enable messaging.
+- Meta's generic webhook envelope does not expose a universal stable event ID in the documented account_update shape. A deterministic payload digest can identify exact duplicate deliveries, but timestamp ties with different payloads must be treated as conflicts/quarantined rather than resolved by arbitrary ordering.
+- This evidence narrows the parser contract but does not by itself authorize account-state enforcement. Before implementation, add signed fixture coverage for DISABLED_UPDATE with each documented state, unknown account_update events, malformed/missing ban_info, duplicate payloads, same-time conflicting payloads, and out-of-order entry.time. Persist an auditable event ledger; only a verified DISABLE should set provider restriction, and REINSTATE may clear only that provider restriction. SCHEDULE_FOR_DISABLE must not be confused with DISABLE.
+- Source: Meta WhatsApp Business Platform Postman collection, Components request: https://www.postman.com/meta/whatsapp-business-platform/request/j09tht8/components. Reviewed 2026-12-06.
+- No application code or migration was changed; V62 remains not implemented. Exact-head CI for the immediately preceding documentation commit was not yet available at the time of this checkpoint.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 02:59 IST
+
+### Exact-branch webhook and roadmap reconciliation
+
+- Re-fetched `WhatsAppSharedWebhookService.java`, `WhatsAppWebhookService.java`, `WhatsAppSharedWebhookPostgresTest.java`, and `WHATSAPP_ROADMAP.md` from the audit branch.
+- Confirmed the shared callback verifies the original raw-body signature before tenant/settings lifecycle locks, requires every WABA in a multi-entry payload to map to active tenant settings, selects exactly one matching Meta App Secret, and routes message events by WABA plus phone-number ID. Preserve this ordering and fail-closed behavior.
+- Confirmed the shared parser explicitly bounds known template, phone-quality and message/status event volumes, but has no `account_update` branch. Unknown fields increment `unroutedIgnored`; they are not durably quarantined. The existing PostgreSQL shared-webhook tests cover multi-WABA message routing, template-status fan-out, mixed-App-Secret rejection and phone mapping uniqueness, but not account lifecycle processing.
+- Reconciled a roadmap inconsistency: an older roadmap checkpoint mentions expiry/capability scope as prospective ledger dimensions, while the newer Meta contract review says those semantics are not established by the available Meta-owned examples. Treat expiry and per-capability restriction scope as **unsupported/unverified**, not as implementation requirements or inferred fields. Do not create auto-expiry or capability suppression based on undocumented values.
+- Current safe V62 boundary: only parse documented event/state values from Meta-owned fixtures; exact payload digest may deduplicate byte-equivalent deliveries, but conflicting same-time payloads must be quarantined. Do not infer stable event IDs, ordering beyond verified timestamps, partner-app ownership, account-alert semantics, or expiry. `FLAGGED` remains a phone/account quality signal unless the exact account event contract establishes otherwise; only a verified `DISABLE` may set provider restriction, and `REINSTATE` may clear only that restriction.
+- Attendance PostgreSQL lock-order tests remain open. Finance mounted-component race/unmount tests and payment-confirmation receipt/live-balance verification remain open. No new defect in those modules was reproduced in this remote source review.
+
+### Work and verification
+
+- Appended this exact-branch source/test/roadmap reconciliation to the audit log.
+- No application source, tests, dependencies, schema or migrations were changed. No local Maven/frontend tests were run in this remote-only checkpoint.
+- Next: obtain/retain Meta-owned signed fixtures for each supported account lifecycle variant; implement a minimal forward-only WABA event ledger only after event identity and transition semantics are testable. Then add PostgreSQL duplicate/conflict/stale-event coverage before final-send integration. Separately complete Attendance lock-order tests and establish reproducible Finance component testing.
+
+### Safety
+
+Remote GitHub inspection and audit documentation only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Local checkout and uncommitted local changes were not accessed.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 03:52 IST
+
+### Current-branch revalidation
+
+- Confirmed the dedicated branch exists: `audit/continuous-bugfix-loop-2026-11`. This remote inspection does not expose or modify the user's local checkout.
+- Re-fetched the current branch versions of `WhatsAppSharedWebhookService.java`, `WhatsAppSharedWebhookPostgresTest.java`, `WHATSAPP_ROADMAP.md` and this audit log.
+- The shared webhook validates the original raw-body signature against tenant-encrypted Meta App Secrets before taking tenant/settings lifecycle locks. It requires all WABAs in a multi-entry callback to map to active settings and requires exactly one matching App Secret. Message events route by WABA plus phone-number ID; phone-quality events require a unique verified display-number match. Preserve these invariants.
+- The parser still has no explicit `account_update` branch. Unsupported fields reach `unroutedIgnored`; they are not durably quarantined. The PostgreSQL webhook test class currently covers signed multi-WABA message routing, WABA template-status fan-out, mixed-App-Secret rejection and phone mapping uniqueness, but has no account lifecycle fixture or state-transition assertions.
+- The latest WhatsApp roadmap review narrows V62 to Meta-documented `account_update` / `DISABLED_UPDATE` and `ban_info.waba_ban_state` values. Keep phone quality separate from WABA restriction state. `SCHEDULE_FOR_DISABLE` is not an effective disable; only a verified `DISABLE` should apply provider restriction; `REINSTATE` may clear only that provider restriction. Do not infer expiry from `waba_ban_date`, invent a universal event ID, or order conflicting same-time payloads arbitrarily. Exact payload digests can detect byte-identical replays; conflicting timestamp ties require quarantine.
+- The existing tests do not yet establish Meta account lifecycle behavior. No Meta-owned signed lifecycle fixture was present in the inspected repository test class. V62 remains unimplemented pending fixture/contract coverage for valid, malformed, unknown, duplicate, conflicting and out-of-order events.
+
+### Remaining module coverage
+
+- **Attendance:** tenant-qualified `PESSIMISTIC_WRITE` locking for stream update/deactivation remains present. Existing service tests are Mockito invocation tests. The independent-transaction PostgreSQL tests for deactivation-first rejection and session-first serialization remain open.
+- **Finance:** mounted React race/unmount coverage remains open. The prior branch review found no `apps/web/package-lock.json` and CI uses Node 22 with `npm install`; dependency reproducibility must be addressed before adding a test renderer. Payment-confirmation receipt linkage and live balance revalidation also remain open.
+- No new reproducible Attendance or Finance production defect was established in this run.
+
+### Work, verification and next milestone
+
+- Appended this exact-branch source/test coverage checkpoint. No application source, tests, dependencies, schema or migrations changed; no local Maven/frontend tests were run in this remote-only run.
+- Next: add the two Attendance PostgreSQL transaction-order tests using deterministic database lock observation; establish reproducible Node 22 frontend dependency installation before introducing mounted-component tests; for V62, add Meta-owned signed fixtures and PostgreSQL tests before implementing the minimal forward-only account-event ledger and final-send restriction check.
+- No CI result is attributed to this documentation update until workflows for its exact commit are retrieved and completed.
+
+### Safety
+
+Remote GitHub inspection and documentation update only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes were not accessible and were not touched.
