@@ -373,3 +373,31 @@ Remote GitHub inspection and documentation update only. No merge, base mutation,
 ### Safety
 
 Remote GitHub inspection and audit documentation only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Local checkout and uncommitted local changes were not accessed.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 03:52 IST
+
+### Current-branch revalidation
+
+- Confirmed the dedicated branch exists: `audit/continuous-bugfix-loop-2026-11`. This remote inspection does not expose or modify the user's local checkout.
+- Re-fetched the current branch versions of `WhatsAppSharedWebhookService.java`, `WhatsAppSharedWebhookPostgresTest.java`, `WHATSAPP_ROADMAP.md` and this audit log.
+- The shared webhook validates the original raw-body signature against tenant-encrypted Meta App Secrets before taking tenant/settings lifecycle locks. It requires all WABAs in a multi-entry callback to map to active settings and requires exactly one matching App Secret. Message events route by WABA plus phone-number ID; phone-quality events require a unique verified display-number match. Preserve these invariants.
+- The parser still has no explicit `account_update` branch. Unsupported fields reach `unroutedIgnored`; they are not durably quarantined. The PostgreSQL webhook test class currently covers signed multi-WABA message routing, WABA template-status fan-out, mixed-App-Secret rejection and phone mapping uniqueness, but has no account lifecycle fixture or state-transition assertions.
+- The latest WhatsApp roadmap review narrows V62 to Meta-documented `account_update` / `DISABLED_UPDATE` and `ban_info.waba_ban_state` values. Keep phone quality separate from WABA restriction state. `SCHEDULE_FOR_DISABLE` is not an effective disable; only a verified `DISABLE` should apply provider restriction; `REINSTATE` may clear only that provider restriction. Do not infer expiry from `waba_ban_date`, invent a universal event ID, or order conflicting same-time payloads arbitrarily. Exact payload digests can detect byte-identical replays; conflicting timestamp ties require quarantine.
+- The existing tests do not yet establish Meta account lifecycle behavior. No Meta-owned signed lifecycle fixture was present in the inspected repository test class. V62 remains unimplemented pending fixture/contract coverage for valid, malformed, unknown, duplicate, conflicting and out-of-order events.
+
+### Remaining module coverage
+
+- **Attendance:** tenant-qualified `PESSIMISTIC_WRITE` locking for stream update/deactivation remains present. Existing service tests are Mockito invocation tests. The independent-transaction PostgreSQL tests for deactivation-first rejection and session-first serialization remain open.
+- **Finance:** mounted React race/unmount coverage remains open. The prior branch review found no `apps/web/package-lock.json` and CI uses Node 22 with `npm install`; dependency reproducibility must be addressed before adding a test renderer. Payment-confirmation receipt linkage and live balance revalidation also remain open.
+- No new reproducible Attendance or Finance production defect was established in this run.
+
+### Work, verification and next milestone
+
+- Appended this exact-branch source/test coverage checkpoint. No application source, tests, dependencies, schema or migrations changed; no local Maven/frontend tests were run in this remote-only run.
+- Next: add the two Attendance PostgreSQL transaction-order tests using deterministic database lock observation; establish reproducible Node 22 frontend dependency installation before introducing mounted-component tests; for V62, add Meta-owned signed fixtures and PostgreSQL tests before implementing the minimal forward-only account-event ledger and final-send restriction check.
+- No CI result is attributed to this documentation update until workflows for its exact commit are retrieved and completed.
+
+### Safety
+
+Remote GitHub inspection and documentation update only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes were not accessible and were not touched.
