@@ -1820,3 +1820,12 @@ Remote GitHub inspection and documentation update only. No local checkout or unc
 - This checkpoint performed remote GitHub source and CI-log inspection plus an audit-document update. It did not add application code or claim the open concurrency/component test gates are solved.
 - Next application milestone: implement deterministic Attendance PostgreSQL tests using independent transactions and explicit synchronization, then verify both lock orders. Keep Finance component tests as a separate change after test-harness compatibility review. Continue V62 only after authoritative provider fixtures are available.
 - Remote GitHub access did not touch the user's local checkout or uncommitted local changes. No merge, base-branch update, destructive migration, production database access, data deletion, secret modification, live provider request or worker activation.
+
+
+### Addendum — PR-head workflow #1744 (2026-12-05 13:20 IST)
+
+- After reconciling the PR head SHA `19024e7b438b0c1d83bb357fbdbba632bcce33ba`, fetched the push workflow runs associated with that exact commit. Workflow #1744 (run ID 47491211602) completed successfully.
+- All four jobs passed: API, static checks, web (unit tests, Playwright and production build), and backend-authenticated browser tenant isolation.
+- Inspected the API job log for that exact PR head: `PhaseOnePostgresMigrationIT` ran against the isolated PostgreSQL 17.12 migration database; Flyway validated 61 migrations; the IT reported 1 test / 0 failures / 0 errors / 0 skipped. The API suite reported 475 / 475 with zero failures/errors/skips and `BUILD SUCCESS`.
+- Workflow #1744 is the authoritative PR-head CI evidence for the 19024e7 commit. The earlier workflow #1742 remains a separate preceding run and is not substituted for this exact-head check.
+- The documentation-only checkpoint commit `abffbd7ae7e2a66e8c133f3c4fc537749c780ffc` has no push workflow run returned by the commit-workflow lookup at inspection time; do not claim that new documentation commit itself has passed CI.
