@@ -340,3 +340,14 @@ Remote GitHub operations only. No merge, base mutation, destructive migration, p
 ### Safety
 
 Remote GitHub inspection and documentation update only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Meta account-update contract refinement — 2026-12-06 01:55 IST follow-up
+
+- Reviewed Meta's official WhatsApp Business Platform Postman collection for webhook components. It documents account_update as a supported changes field and identifies entry.id as the WABA ID and entry.time as the change-trigger time. Its account_update value includes an event discriminator; for DISABLED_UPDATE, ban_info contains waba_ban_state and waba_ban_date.
+- The official collection lists WABA ban states SCHEDULE_FOR_DISABLE, DISABLE and REINSTATE. Do not reuse FLAGGED as a WABA ban state: the same Meta webhook field catalogue lists FLAGGED among phone-number quality events. Keep phone quality and account enforcement as separate state dimensions.
+- waba_ban_date is documented as a date string for the ban event, not a guaranteed expiry. Do not use it to automatically re-enable messaging.
+- Meta's generic webhook envelope does not expose a universal stable event ID in the documented account_update shape. A deterministic payload digest can identify exact duplicate deliveries, but timestamp ties with different payloads must be treated as conflicts/quarantined rather than resolved by arbitrary ordering.
+- This evidence narrows the parser contract but does not by itself authorize account-state enforcement. Before implementation, add signed fixture coverage for DISABLED_UPDATE with each documented state, unknown account_update events, malformed/missing ban_info, duplicate payloads, same-time conflicting payloads, and out-of-order entry.time. Persist an auditable event ledger; only a verified DISABLE should set provider restriction, and REINSTATE may clear only that provider restriction. SCHEDULE_FOR_DISABLE must not be confused with DISABLE.
+- Source: Meta WhatsApp Business Platform Postman collection, Components request: https://www.postman.com/meta/whatsapp-business-platform/request/j09tht8/components. Reviewed 2026-12-06.
+- No application code or migration was changed; V62 remains not implemented. Exact-head CI for the immediately preceding documentation commit was not yet available at the time of this checkpoint.
