@@ -207,3 +207,60 @@ Remote GitHub inspection only. The connector does not access the user's local ch
 ### Safety
 
 No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. No access to or modification of local/uncommitted work.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 23:51 IST
+
+### Repository state and exact-head verification
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **996 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The audit branch exists. No base update, merge, or force push was performed.
+- Verified exact previous documentation commit `def8b620eb853da95eada78b20b55ca1e5d2c742`: push workflow #1771 (run 47548433049) and PR workflow #1772 (run 47548438416) both completed successfully. These are four-job CI workflow runs for that prior checkpoint; they are not evidence for this new checkpoint or for missing Attendance/V62 cases.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47548433049 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47548438416.
+
+### Attendance source/test-path correction
+
+- The actual service package is `com.projexa.coaching.academics.service`, not `com.projexa.coaching.attendance.service`. The exact branch test is `services/api/src/test/java/com/projexa/coaching/academics/service/StreamServiceTest.java`.
+- Re-fetched `StreamService`, `StreamRepository`, and `StreamServiceTest`. Update and delete are transactional and call the same tenant-qualified `findByIdAndTenantIdForUpdate`; the repository uses JPA `PESSIMISTIC_WRITE`. The two current tests only verify mocked repository calls.
+- Existing PostgreSQL integration-test patterns are available in `ExamSubmissionConcurrencyPostgresTest` and `HomeworkLifecycleConcurrencyPostgresTest`. Their fixture style uses an isolated PostgreSQL database, Flyway migrations, `TransactionTemplate`, separate executor threads, and transactional proxies. One example relies on a short sleep to assert blocking; new Attendance tests should improve this with bounded lock-wait observation where practical.
+- Required tests remain: (1) deactivate/commit first, then session creation rejects; (2) session creation holds stream lock first, deactivation demonstrably blocks and proceeds after release. No production locking defect is established by current evidence.
+
+### WhatsApp shared webhook — concrete implementation gap
+
+- Re-fetched the exact `WhatsAppSharedWebhookService` and `WhatsAppSharedWebhookPostgresTest` sources.
+- The shared router currently explicitly handles `message_template_status_update`, template quality/category signals, `phone_number_quality_update`, and `messages`. Every other change field increments `unroutedIgnored`.
+- Therefore a Meta `account_update` lifecycle change is currently accepted as an unrecognized/ignored field by this router; it is not durably recorded or applied to account state. This is a concrete missing feature relative to the requested WABA restriction roadmap, not proof of a Meta delivery defect.
+- V62 must not be improvised from this observation. Before implementation, confirm the official Meta account-update payload's event identity, account scope, timestamp/version semantics, and supported state fields with Meta-owned fixtures. Then implement an append-only, WABA-scoped event/state ledger, duplicate/stale/conflict handling, and PostgreSQL tests. Do not infer expiry from `waba_ban_date`.
+- Existing shared webhook protections visible in source include raw-body signature verification against mapped WABA settings, tenant/phone routing, settings lifecycle locks, payload-size/count bounds, and delegation to tenant webhook processing. These do not substitute for account lifecycle handling.
+- Final-send restriction enforcement remains pending. A future DISABLE gate must be applied inside the existing transactional final-send preflight and must preserve independent tenant/operator disablement, consent, approved-template, recipient-owner and finance-balance checks. REINSTATE may clear only the provider restriction.
+
+### Finance and UI
+
+- Existing Finance invoice reminder boundary and final-send preflight remain the relevant integration point. Payment-confirmation receipt/balance linkage still needs an end-to-end source-event and live-balance audit before wiring.
+- Frontend manifest/CI constraints recorded above remain: Node 22 CI, React 18.3.1, Vite 7.1.9, Playwright 1.65.1; no mounted React component harness is declared and no web package lockfile was found at the inspected ref. Do not add dependencies without reproducible install strategy.
+
+### Checklist and next milestone
+
+- [x] Branch comparison and merge-base verification.
+- [x] Exact prior-head push and PR CI verification.
+- [x] Correct Attendance package and Mockito-only test coverage identified.
+- [x] Existing PostgreSQL concurrency test patterns inspected.
+- [x] Shared WhatsApp webhook's unhandled account lifecycle branch identified.
+- [ ] Attendance deactivation-first PostgreSQL regression test.
+- [ ] Attendance session-first lock contention PostgreSQL regression test.
+- [ ] Finance mounted-component race/unmount coverage with reproducible dependency installation.
+- [ ] Meta-owned account_update fixtures and precise event identity/order contract.
+- [ ] V62 append-only account-state ledger, replay/staleness/conflict PostgreSQL tests.
+- [ ] Account-aware final-send restriction and full negative-path regression matrix.
+- [ ] End-to-end Finance payment-confirmation event, receipt and live-balance revalidation.
+- Next application milestone: Attendance's two independent-transaction PostgreSQL tests. Do not change production lock ordering absent a reproducible failing test.
+
+### Verification and limitations
+
+- This checkpoint performed remote source inspection and exact previous-head CI verification. No new application test/build was executed.
+- No application code, tests, dependency manifests, schema or migrations were changed in this checkpoint; this entry records source-backed findings and gates only.
+- No live Meta request, real credential verification, approved-template verification or provider delivery is claimed.
+
+### Safety
+
+Remote GitHub inspection only. The connector does not access the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
