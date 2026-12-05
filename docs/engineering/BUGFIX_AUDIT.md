@@ -313,3 +313,30 @@ Remote GitHub inspection only. The connector does not access the user's local ch
 ### Safety
 
 Remote GitHub operations only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes are not accessible through this remote operation and were not touched.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 01:55 IST
+
+### Current-branch source revalidation
+
+- Re-fetched the audit branch's current WhatsAppSharedWebhookService.java, WhatsAppWebhookService.java, and WHATSAPP_ROADMAP.md.
+- The shared processor validates the original raw-body signature against encrypted tenant Meta App Secrets, maps WABA ownership, and routes the currently supported template, phone-quality and message fields. Its final fallback still increments unroutedIgnored; there is no explicit account_update branch.
+- The roadmap's latest snapshot explicitly labels M7b-21b WABA account lifecycle as contract refinement only; V62 schema/parser/final-send enforcement are not verified. The existing V61 throughput signal must not be treated as an account restriction.
+- This confirms a missing account-lifecycle capability, but not enough to safely implement it: no Meta-owned signed fixture or fully established event identity/scope/order contract was available in this run. Do not derive an idempotency identity from guessed fields or infer expiry from waba_ban_date.
+- Existing shared webhook security boundary remains: raw-body signature verification precedes tenant/settings lifecycle locks; each WABA must map to active settings; messages route by WABA + phone-number ID; ambiguous phone ownership fails closed. Preserve these invariants when implementing V62.
+
+### Other module gates
+
+- Attendance: tenant-qualified PESSIMISTIC_WRITE locking remains present for stream update/deactivation. Existing stream service tests are Mockito invocation checks; independent PostgreSQL transaction tests for deactivation-first rejection and session-first serialization remain open.
+- Finance: the prior frontend test-harness/lockfile limitation remains unresolved. Mounted component race/unmount tests and payment-confirmation receipt/live-balance preflight remain open.
+- No application defect in these modules was newly reproduced in this run.
+
+### Work and verification
+
+- Appended this exact-branch source revalidation and implementation gate to this audit log.
+- No application source, tests, dependencies, schema or migrations changed. No local Maven/frontend tests were run in this remote-only run.
+- Next: acquire/confirm Meta-owned lifecycle fixtures and event ordering; implement V62 only after the contract is grounded, then add PostgreSQL duplicate/stale/conflict and final-send negative-path tests. Continue Attendance PostgreSQL lock-order tests and Finance test-harness work without repeating prior source-only checks.
+
+### Safety
+
+Remote GitHub inspection and documentation update only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
