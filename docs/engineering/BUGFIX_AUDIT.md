@@ -1898,3 +1898,33 @@ Remote GitHub inspection and documentation update only. No local checkout or unc
 ### Safety
 
 Remote GitHub inspection and audit-document update only. No local checkout or local uncommitted changes were accessed. No merge, base-branch mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 15:59 IST
+
+### Repository and PR head
+
+- Re-read PR #10 metadata: head `70eb7e9f3d12078eb8a7185377664a8a83a08c60`, base `feat/phase-1-auth-access` at `458fa5628e0cca60500046887c17be3011e731d4`; open, draft and unmerged.
+- Re-ran branch comparison: 986 commits ahead, 0 behind. No base update or merge.
+- Re-fetched the current Attendance stream service/repository/controller and the current audit record. Stream deactivation uses tenant-qualified pessimistic write locking; session creation locks batch/academic/class rows and then the nullable stream row. Existing StreamService tests are Mockito-based; no PostgreSQL attendance lock-order class appears in the current PR changed-file inventory. This confirms a test-coverage gap, not a proven locking defect.
+- Rechecked the frontend package manifest: React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3, Playwright 1.65.1; unit script uses Node `node:test`. No React DOM mounted-component test harness is declared.
+
+### M7b-21b — updated official Meta contract evidence
+
+- Freshly reviewed Meta's official WhatsApp Business Platform Postman collection and Graph API WABA reference. The official webhook example documents `account_update` in the WhatsApp Business Account webhook envelope and a `ban_info` object with `waba_ban_state` values `FLAGGED`, `DISABLE`, `REINSTATE`, plus `waba_ban_date`. It also documents a separate WABA `status` field (default ACTIVE) and `health_status` field for send health.
+- Sources: [Meta Postman — WhatsApp Business Platform webhook components](https://www.postman.com/meta/whatsapp-business-platform/request/j09tht8/components); [Meta Graph API — WhatsApp Business Account reference](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/); [Meta Webhooks reference](https://developers.facebook.com/docs/graph-api/webhooks/reference).
+- This narrows the payload contract enough to design a conservative WABA-level event ledger, but does not establish that `waba_ban_date` is an expiry timestamp, nor provide complete partner app installation/offboarding semantics or all send-capability transitions. Do not treat FLAGGED as DISABLE; do not infer expiry/reinstatement from date arithmetic; preserve independent operator/tenant disable state.
+- Existing shared webhook router currently handles template, phone-throughput and messages fields; unknown fields are counted as ignored. V62 still needs explicit WABA-level routing by verified WABA + app-secret mapping, bounded event validation, dedupe and monotonic event ordering before any final-send gate is changed.
+- No V62 schema/parser/final-send behavior was added in this checkpoint. This is a deliberate safety boundary: the next implementation must keep provider account health distinct from tenant configuration/dispatch enablement and must fail closed only for explicitly documented DISABLE, without allowing REINSTATE to override tenant/operator disablement.
+
+### Next implementation sequence
+
+1. Implement V62 as a forward-only WABA account-signal ledger using only documented `ban_info.waba_ban_state` and `waba_ban_date`; preserve raw payload minimization and never store alert prose. Add strict field/state/date validation, event-key dedupe, per-WABA transaction lock and timestamp ordering.
+2. Add PostgreSQL tests for FLAGGED (alert only), DISABLE (account-level block), REINSTATE (clears only provider restriction), duplicate replay, stale event, conflicting same-time event, multi-tenant WABA routing and mixed-app-secret rejection.
+3. Integrate the account block into existing shared final-send preflight without overriding tenant/settings/consent/template/recipient/payment checks. Keep worker default-disabled.
+4. Separately implement Attendance's two independent-transaction PostgreSQL lock-order tests and Finance mounted-component request lifecycle tests after harness compatibility review.
+5. Run exact-head push and PR CI; no milestone is verified until the corresponding tests execute without skips.
+
+### Safety
+
+This checkpoint performed remote source/PR inspection and documentation update only. No application source, test, dependency or migration was changed; no production data, secrets, worker settings or base branch were touched. No live Meta request, delivery, merge or destructive operation occurred.
