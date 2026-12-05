@@ -401,3 +401,38 @@ Remote GitHub inspection and audit documentation only. No merge, base mutation, 
 ### Safety
 
 Remote GitHub inspection and documentation update only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes were not accessible and were not touched.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-06 05:10 IST
+
+### Branch and source revalidation
+
+- Queried the exact audit branch and compared it with `feat/phase-1-auth-access`: **1,002 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the current branch versions of `WhatsAppSharedWebhookService.java` and `WhatsAppSharedWebhookPostgresTest.java`; the webhook service source SHA is `f26e3eab1a02251ed592e0caeb01e14db2b1d7c1`, and the PostgreSQL test source SHA is `e8844af4841b720d82aa2c7239bbd5b1d336789d`.
+- Parser review confirms bounded validation for template status, template quality/category, phone quality and message/status events. There is still no explicit `account_update` branch; unsupported change fields are not durably quarantined. Preserve raw-body signature verification, active-tenant/WABA mapping, exact matching App Secret selection and existing phone ownership checks.
+- The PostgreSQL webhook fixture uses a dedicated `projexa_phase1` database URL, runs Flyway with `cleanDisabled(true)`, and creates randomized tenant fixtures. Its current cases do not establish WABA account lifecycle transitions. No database tests were executed in this remote-only run.
+- The test helper's cleanup deletes only its own randomized test-tenant fixtures. Do not point this suite at production or any shared non-disposable database; the required dedicated test database boundary must be verified before execution.
+
+### V62 contract and status
+
+- Current roadmap and audit agree that V62 is not implemented. Do not add inferred expiry, universal event IDs, partner-only restriction payloads or undocumented capability scopes.
+- Safe boundary remains: only provider-documented and fixture-backed account states may alter provider restriction state; exact payload digest can deduplicate byte-identical deliveries; conflicting same-time events must be quarantined; unknown states fail closed. Phone quality/throughput signals remain separate from WABA account restriction state.
+- No V62 migration, parser, ledger, final-send enforcement or account-health UI is claimed. Dispatch remains subject to existing disabled-by-default operational controls.
+
+### Remaining module checklist
+
+- **Attendance:** tenant-qualified pessimistic stream locking is present; the two independent-transaction PostgreSQL order tests (deactivation-first rejection and session-first serialization) remain outstanding.
+- **Finance:** mounted React race/unmount coverage, reproducible dependency installation, and payment-confirmation receipt/live-balance verification remain outstanding.
+- **WhatsApp:** authoritative Meta-owned signed account lifecycle fixtures, durable event quarantine/ledger, replay/conflict tests and final-send account restriction checks remain outstanding.
+- No new reproducible production defect in Attendance or Finance was established in this source-only run.
+
+### Work, verification and next milestone
+
+- Appended this exact-branch revalidation. No application source, test, dependency, schema or migration was changed. No local Maven/frontend test or CI job was run in this remote-only run.
+- Next: (1) implement Attendance's two deterministic PostgreSQL lock-order tests after confirming test transaction boundaries and dedicated DB isolation; (2) establish Node 22 reproducible frontend installation before adding mounted React tests; (3) continue V62 only with Meta-owned signed fixtures, then implement forward-only persistence and PostgreSQL replay/conflict tests before final-send enforcement.
+- Exact-head push/PR CI must be retrieved for this documentation commit before reporting its result.
+
+### Safety
+
+Remote GitHub branch/source inspection and audit documentation only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
