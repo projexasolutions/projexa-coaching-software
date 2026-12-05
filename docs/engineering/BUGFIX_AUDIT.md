@@ -141,3 +141,47 @@ This checkpoint is CI/documentation reconciliation only. No application source, 
 ### Safety and scope
 
 This checkpoint is repository/source inspection and documentation only. No application code, tests, dependencies, schema or migrations changed. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-05 22:21 IST
+
+### Repository state and exact source inspection
+
+- Recomputed compare against `feat/phase-1-auth-access`: **994 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The compare reports the audit branch is ahead and not behind. No branch update, merge, or base mutation was performed.
+- Re-fetched this branch's `StreamService`, `StreamRepository`, `StreamServiceTest`, `AttendanceController`, web `package.json`, CI workflow and current audit document.
+- Attendance lock order is explicit: `AttendanceController.requireBatchLocked` locks batch/academic-year/class rows, then separately locks the stream row because PostgreSQL cannot lock the nullable side of the LEFT JOIN; `StreamService.update/delete` lock the same tenant-qualified stream row using JPA `PESSIMISTIC_WRITE`. Session creation is transactional. Existing `StreamServiceTest` covers only Mockito lock invocation, not PostgreSQL contention.
+- The API test infrastructure already includes PostgreSQL 17 CI service and examples of transaction-proxy integration tests. One existing concurrency test uses a timing sleep to infer blocking; prefer polling `pg_stat_activity` / `pg_blocking_pids` with a bounded deadline for the new Attendance tests, rather than copying timing-only assertions.
+- Finance frontend manifest is pinned to React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3 and Playwright 1.65.1. CI uses Node 22 and runs `npm install`, unit tests, Playwright and build. No `apps/web/package-lock.json` exists at this branch ref (GitHub contents lookup returned 404). Do not add an unpinned test dependency casually; first decide whether to introduce a lockfile in a separately reviewed reproducibility change or use existing browser test infrastructure.
+- Current web unit script explicitly enumerates helper tests; mounted React component tests are not part of the script.
+
+### WhatsApp architecture checkpoint
+
+- Existing branch contains a substantial implementation surface: AutomationExecutionService/AutomationEngine, outbox publisher and JDBC domain event publisher, FinanceInvoiceReminderEventService/Scheduler/QueueGuard, HomeworkReminderEventService/Scheduler, shared WhatsApp webhook routing, dispatch worker, settings, templates and consent services. This is a source inventory, not a claim that every requested automation path is production verified.
+- V61 remains specifically phone-throughput signal metadata; it is not a WABA account restriction ledger. V62 account restriction persistence and final-send enforcement remain unimplemented/unverified.
+- Before V62, trace the complete webhook path (raw-body signature verification -> event extraction -> WABA/phone mapping -> durable deduplication -> state transition) and establish authoritative Meta event identity/scope/order fixtures. Do not derive expiry from `waba_ban_date`. REINSTATE must never override tenant/operator disablement, consent, template approval, recipient ownership or finance preflight. Worker remains default-disabled.
+
+### Coverage checklist and next work
+
+- [x] Branch comparison and merge-base check.
+- [x] Attendance service/repository/controller lock-path inspection.
+- [x] Confirmed PostgreSQL integration-test infrastructure exists in CI.
+- [x] Confirmed Node 22 web CI and absence of web lockfile.
+- [ ] Attendance PostgreSQL test: deactivation commits first, then session creation rejects.
+- [ ] Attendance PostgreSQL test: session creation holds stream lock, then deactivation demonstrably waits and proceeds after release.
+- [ ] Finance mounted-component race/unmount tests; first settle reproducible dependency installation and test-harness strategy.
+- [ ] Full WhatsApp webhook lifecycle contract trace and Meta-owned fixtures.
+- [ ] V62 append-only WABA restriction ledger, duplicate/stale/conflict PostgreSQL tests, and final-send enforcement.
+- [ ] Finance payment-confirmation live balance/receipt linkage verification.
+- Next implementation milestone: Attendance lock-order integration tests. Use independent transactions and deterministic lock-wait observation; do not alter production lock ordering unless a test reproduces a defect.
+
+### Verification and limitations
+
+- No application source, tests, dependencies, schema or migrations were changed in this checkpoint; this is repository/source audit and documentation only.
+- No new test suite or build was executed in this run. Previous CI results must not be attributed to this checkpoint.
+- Exact-head CI should be checked after this documentation commit; report only returned workflow/job results.
+
+### Safety
+
+Remote GitHub inspection only. The connector does not access the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
