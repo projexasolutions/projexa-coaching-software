@@ -25,3 +25,34 @@
 ### Safety
 
 Remote GitHub inspection only. The remote connector does not expose the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 17:29 IST
+
+### Repository state and documentation reconciliation
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **989 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No merge/base update.
+- Re-fetched the exact branch versions of `StreamService`, `StreamRepository`, `StreamServiceTest`, `apps/web/package.json`, `BUGFIX_AUDIT.md` and `WHATSAPP_ROADMAP.md`.
+- Attendance source still uses tenant-qualified `PESSIMISTIC_WRITE` stream locking for update/deactivation. The only two tests in `StreamServiceTest` verify repository invocation with Mockito; they do not exercise independent PostgreSQL transactions. No production defect was reproduced in this read-only pass. The two real lock-order tests remain open.
+- Finance frontend manifest still has React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3 and Playwright 1.65.1. Unit tests run with Node `node:test`; no mounted React component renderer is declared. Do not add a dependency until lockfile and CI Node compatibility are inspected.
+- Found a documentation drift: `WHATSAPP_ROADMAP.md` still labels its top implementation snapshot/status date as 2026-12-02 and contains older statements that the shared callback was not implemented, while its later M7b-13 section records shared callback routing as verified. Treat the later dated milestone entries and exact CI evidence as authoritative; reconcile the summary in a dedicated documentation edit so readers are not misled.
+
+### WhatsApp M7b-21b boundary
+
+- V61 remains a phone-throughput signal ledger, not an account-restriction ledger. No V62 schema/parser or final-send code was changed.
+- The preceding Meta contract review remains limited to `account_update` / `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, `REINSTATE` and `waba_ban_date`. Do not interpret the date as expiry without authoritative evidence. REINSTATE must not override tenant/operator disablement, consent, template approval, recipient ownership or finance preflight.
+- Before V62 implementation, resolve the shared callback processor's exact event identity/order and app-secret-to-WABA mapping; then add duplicate, stale, conflicting and multi-tenant PostgreSQL tests before enforcing DISABLE at final-send.
+- Worker remains default-disabled; no live Meta request, account approval or delivery is claimed.
+
+### Next work
+
+1. Add Attendance's two deterministic PostgreSQL transaction-order tests after verifying the existing test fixture and lock order; avoid timing-only sleeps.
+2. Inspect web lockfile and CI Node version, then choose the smallest compatible mounted React DOM harness for Finance race/unmount tests.
+3. Reconcile the WhatsApp roadmap's top summary against verified M7b milestones.
+4. Implement V62 only after event identity/order and account routing semantics are established, with forward-only migration and PostgreSQL migration/concurrency tests.
+5. Resolve exact-head push and PR workflows and inspect job results for every application change; never infer CI from a previous commit.
+
+### Safety
+
+This checkpoint made no application source, test, dependency or migration change. Remote GitHub operations do not access the user's local checkout or uncommitted changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
