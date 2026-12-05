@@ -1687,3 +1687,39 @@ The worker performs policy preparation twice, including after rate reservation, 
 ### Scope and safety
 
 Remote GitHub source/branch/CI inspection only. No local checkout or uncommitted local work was accessed. No base-branch mutation, merge, destructive migration, production database access, data deletion, secret modification, live provider request or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 09:36 IST
+
+### Branch and PR state revalidated
+
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **979 commits ahead, 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open and draft. No merge or base-branch mutation.
+- Reconciled the latest PR implementation summary with this file's older historical V62 notes: M7b-21a phone-number throughput routing is reported verified by PR #10's latest implementation record; M7b-21b account restrictions remain the next unverified milestone. V61 throughput remains strictly separate from account restriction state.
+
+### M7b-21b — provider contract evidence review
+
+- Rechecked the existing V61 boundary and shared callback contract. The shared webhook currently handles verified message/template/phone-quality fields; account lifecycle fields are not yet durably ingested. Final-send must not assume account state from throughput metadata.
+- Reviewed Meta's official WhatsApp Business Platform Postman collection for webhook envelope fields and account update examples. It documents the WABA `account_update` envelope and `ban_info.waba_ban_state` examples including `FLAGGED`, `DISABLE` and `REINSTATE`. Reference: https://www.postman.com/meta/whatsapp-business-platform/request/j09tht8/components
+- Reviewed the current account_update reference mirror, which documents partner installation/uninstallation, account deletion, policy violations and partner business-verification events. It is useful for discovery but is not itself a Meta-owned specification: https://github.com/kapso-meta-docs/documentation/blob/main/documentation/whatsapp/webhooks/reference/account_update.mdx
+- Secondary provider documentation shows `restriction_info[]` examples with restriction types and expiration timestamps, but those examples are not sufficient to establish the exact Meta-owned contract for every current event/version: https://partner-docs.gupshup.io/docs/events
+- **Decision:** do not add V62 schema/parser/final-send behavior in this pass. Officially surfaced evidence is adequate to recognize some account lifecycle concepts, but not sufficient to safely normalize every restriction capability, expiry/effective timing, alert discriminator or partner ownership mapping. Do not treat secondary provider examples as authoritative Meta fixtures.
+- Required acceptance evidence before implementation: Meta-owned current payload examples or signed callbacks from a Meta-controlled test WABA for each supported account event; explicit WABA/phone scope; event timestamp/order semantics; restriction capability and expiration semantics; scheduled versus effective disable; partner app installation/offboarding ownership mapping. Unknown or incomplete events must fail closed and must never enable dispatch.
+- No V62 migration, parser, production code, secret, provider request or worker setting changed in this contract-review checkpoint. Outbound dispatch remains default-disabled.
+
+### Attendance and Finance coverage gates
+
+- Attendance source and tests remain reviewed; current controller/Mockito coverage does not prove the two independent-PostgreSQL-transaction lock orderings for stream deactivation versus session creation. No new reproducible defect was established by the current source review; the concurrency test gap remains open.
+- Finance's existing request-sequencing helper tests do not establish mounted React component lifecycle behavior. Invoice, summary and pending-payment request ordering, stale failures, loading ownership and unmount remain open. Component test-harness selection requires a compatibility review before adding dependencies.
+- No new application fix is claimed in this checkpoint. Avoid changing already-correct locking code without a deterministic failing reproduction.
+
+### Next milestone
+
+1. Obtain Meta-owned account lifecycle fixtures and complete the V62 field/semantics matrix.
+2. Only then implement a separate forward-only WABA/phone account-event ledger, idempotency/order/conflict handling and capability-aware final-send enforcement with PostgreSQL concurrency tests.
+3. Add Attendance's two deterministic PostgreSQL lock-order tests and Finance mounted-component race tests as separate focused changes.
+4. Run static, API/PostgreSQL, frontend, Playwright and backend-authenticated browser CI on each application-code head.
+
+### Safety
+
+Remote GitHub inspection and documentation update only. No local checkout or uncommitted local changes were accessed. No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request or worker activation.
