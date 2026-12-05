@@ -1723,3 +1723,23 @@ Remote GitHub source/branch/CI inspection only. No local checkout or uncommitted
 ### Safety
 
 Remote GitHub inspection and documentation update only. No local checkout or uncommitted local changes were accessed. No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 10:58 IST
+
+### State reconciliation and next-step decision
+
+- Re-fetched this audit document from `audit/continuous-bugfix-loop-2026-11`. The latest dated engineering entry in the file is 09:36 IST; this checkpoint adds no claim that subsequent application work or CI occurred without evidence.
+- The fresh PostgreSQL migration gate remains verified by the exact application-head evidence recorded at 08:20 IST: `PhaseOnePostgresMigrationIT` executed against the isolated PostgreSQL 17.12 CI service, Flyway validated 61 migrations, and the test reported 1 run / 0 failures / 0 errors / 0 skipped. Push/PR runs #1731/#1732 passed all four jobs. The later 08:52 and 09:36 entries were documentation/source-review checkpoints, not new application test runs.
+- Attendance remains a test-coverage gap, not a confirmed production defect: existing controller and Mockito tests do not demonstrate the two real PostgreSQL transaction orderings (stream deactivation first; session creation first). Do not modify locking logic without a deterministic reproduction. Next implementation must use independent transactions and explicit barriers/latches; avoid sleep-only synchronization.
+- Finance mounted-component race tests remain open. Before adding a React DOM harness, inspect the exact Vite/React/Node versions and lockfile compatibility, keep the dependency test-only, and test invoice, summary and pending-payment response ordering, stale errors, loading ownership and unmount cancellation.
+- WhatsApp: the latest implementation record identifies M7b-21a phone throughput routing as verified; M7b-21b account lifecycle/restriction ingestion remains blocked on authoritative Meta-owned current payload fixtures or signed callbacks from a Meta-controlled test WABA. Do not infer restriction scope, expiry, scheduled/effective disable or reinstatement from throughput metadata or secondary-provider examples. Existing dispatch and queue gates remain default-disabled/fail-closed. No V62 schema/parser was added.
+- The broad module audit roadmap remains tracked in this file. This checkpoint did not claim that every module has been re-audited in this run; no new source-level reproducible defect was established from the available evidence.
+- **Scope:** remote GitHub branch/documentation inspection. No local checkout or local uncommitted changes were accessible. No application code, migration, dependency, secret, production data, worker setting or base branch changed. No merge, data deletion, destructive migration or live Meta request occurred.
+
+### Next focused implementation sequence
+
+1. Inspect exact Attendance test fixtures and schema dependencies; add two deterministic PostgreSQL lock-order integration tests in a separate application commit.
+2. Review frontend package/lockfile and select the smallest compatible React DOM test harness; add Finance mounted-component race tests in a separate commit.
+3. Request/obtain authoritative Meta lifecycle fixtures; only then design V62 account-event persistence, replay/order handling and capability-aware final-send checks.
+4. Run the full CI matrix on each application commit and record executed-versus-skipped test counts explicitly.
