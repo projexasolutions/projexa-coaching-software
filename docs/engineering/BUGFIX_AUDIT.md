@@ -1870,3 +1870,31 @@ Remote GitHub inspection and documentation update only. No local checkout or unc
 2. Add Finance mounted-component request lifecycle tests after the test-only DOM harness/lockfile compatibility review.
 3. Obtain authoritative Meta lifecycle fixtures before designing V62 persistence, event ordering/replay handling, expiry semantics or account-aware final-send enforcement.
 4. Run push and PR CI against each application-code head; record executed versus skipped test counts.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 14:50 IST
+
+### Exact-head CI verification for the current audit documentation
+
+- Re-read PR #10 metadata and confirmed head `860eaf069fe8430bd685aafc4cd1ea46565173dc`, base `feat/phase-1-auth-access`, state open/draft/unmerged. The dedicated audit branch exists; no base update or merge was performed.
+- Queried Actions by the exact PR head SHA and event type. Push workflow #1750 (run `47497573556`) and pull-request workflow #1751 (run `47497577533`) both completed with conclusion `success`.
+- Inspected all job and step records for both runs. Each run passed all four jobs: API (`mvn -B test`), static source/migration checks, web (unit tests, Playwright and production build), and backend-authenticated browser tenant isolation. The real API/browser job initialized disposable services and completed its authenticated browser checks successfully.
+- This closes the earlier uncertainty recorded in the previous checkpoint about whether the documentation commit itself had a push workflow. These are CI results for the exact documentation head; no new application code was included in that head, so they do not close the Attendance or Finance coverage gaps.
+
+### Source-access limitation and next implementation decision
+
+- Rechecked the frontend manifest on the audit branch: React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3, Playwright 1.65.1; unit tests currently run through Node's built-in `node:test`. No mounted React component test harness is declared.
+- Attempted to resolve the Attendance test source through the remote repository file/search endpoints, but the candidate paths were not found and code search returned no matching excerpts (the connector's code search covers the default branch, not this feature branch). No source edit was attempted from guessed paths. This is a tooling/path-discovery limitation, not evidence that the tests or module are absent.
+- Attendance's two independent-PostgreSQL-transaction lock orderings remain an explicit test gap. Finance mounted-component request lifecycle coverage remains open. Do not mark either verified until source paths, fixtures and actual test execution are confirmed.
+- WhatsApp M7b-21b remains blocked on authoritative current Meta-owned account lifecycle fixtures or signed callbacks from a Meta-controlled test WABA. No V62 schema/parser or account restriction behavior is claimed. Existing outbound dispatch remains default-disabled/fail-closed; no live provider request or message delivery occurred.
+
+### Next focused work
+
+1. Resolve the exact Attendance test/source paths from the branch tree/PR changed-file metadata, then implement the two deterministic PostgreSQL transaction-order tests in a focused application commit.
+2. Review the web lockfile and CI Node version before selecting a minimal test-only React DOM harness; add Finance mounted-component tests separately.
+3. Continue V62 only after authoritative Meta lifecycle payload evidence establishes scope, ordering, expiry and reinstatement semantics.
+4. Run exact-head push and PR CI for each application commit and record executed-versus-skipped test counts.
+
+### Safety
+
+Remote GitHub inspection and audit-document update only. No local checkout or local uncommitted changes were accessed. No merge, base-branch mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
