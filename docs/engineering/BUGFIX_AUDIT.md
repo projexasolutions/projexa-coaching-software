@@ -4,6 +4,45 @@
 **Audit branch:** `audit/continuous-bugfix-loop-2026-11`  
 **Base:** `feat/phase-1-auth-access`
 
+
+## Authoritative checkpoint — 2026-12-05 12:22 IST
+
+### Repository/PR state reconciliation
+
+- Revalidated the dedicated branch exists: `audit/continuous-bugfix-loop-2026-11`.
+- Re-read draft PR #10's current implementation record. It remains open, draft and unmerged, based on `feat/phase-1-auth-access`; no base-branch update or merge is authorized.
+- The PR's latest implementation summary is more current than several older historical snapshot paragraphs below. For WhatsApp status, use the explicit M7b-20/M7b-21 sections and this checkpoint rather than older references to M7b-13 or V59.
+
+### Latest evidenced WhatsApp implementation boundary
+
+- **M7b-20 template quality/category:** verified by push/PR CI #1524/#1525. The PR records API/PostgreSQL 466 tests, V60 PostgreSQL webhook tests 7/7, frontend unit 38/38, Chromium 23/23, production build and backend-authenticated browser coverage.
+- **M7b-21a phone throughput routing:** verified by push/PR CI #1562/#1563. The PR records API/PostgreSQL 472 tests with zero failures/errors/skips, V61 fresh migration on PostgreSQL 17.12, frontend unit 38/38, Playwright 23/23 and backend-authenticated tenant-isolation 1/1. V61 uses the provider-verified display number, normalized WABA/phone uniqueness, tenant/WABA-bound HMAC fingerprints, idempotency and stale/conflicting timestamp handling. The throughput tier is informational and does not itself enable or disable dispatch.
+- **M7b-21b account restrictions/lifecycle:** not implemented and still blocked on authoritative current Meta-owned payload fixtures or signed callbacks from a Meta-controlled test WABA. Do not infer account restriction scope, expiry, scheduled/effective disable, reinstatement or partner offboarding semantics from V61 throughput signals or secondary-provider examples. No V62 schema/parser is claimed.
+- Existing safety gates remain: WhatsApp dispatch default-disabled; finance DUE/OVERDUE and homework reminder gates fail-closed/default-disabled. No live Meta delivery, production migration, production approval or credential validation is claimed.
+
+### Remaining engineering audit gates
+
+- **Attendance:** the source review records tenant-scoped queries, permission checks, active enrollment/student validation, session/batch/stream locks and transactional event publication. Existing controller/Mockito tests do not prove PostgreSQL lock contention. The two independent-transaction scenarios remain open: (1) stream deactivation commits first and session creation rejects; (2) session creation holds the required locks first and deactivation waits. Add deterministic barriers/latches and assert committed outcomes; do not rely on sleeps alone or alter correct locking code without a failing reproduction.
+- **Finance frontend:** `apps/web/package.json` pins React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3 and Node's built-in `node:test`; there is no mounted React component test harness. Existing request-sequencing helper tests do not prove component lifecycle behavior. Review lockfile/CI Node compatibility before adding a test-only DOM renderer. Required cases: invoice/summary/pending-payment request ordering, stale success and failure suppression, loading ownership, retry and unmount cleanup.
+- **Finance/WhatsApp final-send:** PR #10 records remaining limits in the shared final-send boundary: recipient ownership/contact-linkage revalidation is not yet locked for every non-finance message; provider-side template approval can change before synchronization; external provider HTTP currently occurs inside a bounded transaction; payment-confirmation invoice/payment/receipt linkage remains incomplete. Treat these as explicit gaps; do not claim universal final-send completion.
+
+### Work performed in this checkpoint
+
+- Reconciled the full current audit document against PR #10's latest implementation summary and corrected the authoritative status above without rewriting historical entries.
+- Rechecked the actual frontend dependency manifest and API Maven configuration. Surefire includes `**/*IT.java`; Testcontainers JUnit/PostgreSQL dependencies are test-scoped. The earlier fresh PostgreSQL migration test remains a historical verified checkpoint; no new test execution is claimed in this documentation-only checkpoint.
+- No new reproducible application defect was established in this pass, so no application source, test, dependency or migration was changed.
+
+### Next sequence
+
+1. Implement Attendance's two deterministic PostgreSQL lock-order integration tests as a focused application change, after deriving fixture setup from the exact current schema and transaction boundaries.
+2. Select the smallest compatible React DOM test harness and add Finance mounted-component request lifecycle tests in a separate change.
+3. Obtain authoritative Meta account lifecycle fixtures before implementing V62 ledger, replay/order handling, expiry semantics or final-send enforcement.
+4. Run the full CI matrix on each application-code head and record executed-versus-skipped counts. Keep PR #10 draft and unmerged.
+
+### Safety
+
+Remote GitHub inspection/documentation only. The remote connector does not expose the user's local checkout or uncommitted local changes. No merge, base-branch mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
 ## Current audit snapshot — 2026-12-05
 
 - **Latest verified WhatsApp checkpoint:** M7b-13 shared Meta app-level callback routing and V59 unique WABA/phone ownership. Push/PR CI #1373/#1378 passed; API suite reached 436 tests with zero failures/errors/skips.
