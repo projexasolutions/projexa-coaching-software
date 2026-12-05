@@ -56,3 +56,31 @@ Remote GitHub inspection only. The remote connector does not expose the user's l
 ### Safety
 
 This checkpoint made no application source, test, dependency or migration change. Remote GitHub operations do not access the user's local checkout or uncommitted changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 19:00 IST
+
+### Repository and CI
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **990 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No base mutation.
+- Verified push workflow #1760 for prior audit commit `e187dfae0e834e6137d01ae5ccb05b13dc93ae1e` (run 47517303547): all four jobs completed successfully — API/PostgreSQL, static, web (unit/Playwright/build), and backend-authenticated browser tenant isolation. This verifies that prior documentation checkpoint only; it does not close Attendance/Finance test gaps.
+- Re-read the complete WhatsApp roadmap and found a material stale statement in its M0 architecture summary claiming shared Meta-app callback routing was not implemented, despite later M7b-13 verification. Also found its opening snapshot dated 2026-12-02 and not reflecting M7b-20/M7b-21a evidence.
+
+### Documentation correction committed
+
+- Updated the roadmap opening snapshot/status date to 2026-12-05.
+- Reconciled the summary with recorded M7b-20 verification (#1524/#1525), V61 throughput backend verification (#1562/#1563), and the Settings field-contract fix verification (#1579/#1580).
+- Corrected the M0 callback-routing summary to reflect the verified shared route and V59 WABA/phone routing; retained historical milestone entries without rewriting their history.
+- Explicitly states M7b-21b remains contract-refinement only, with V62 implementation and final-send enforcement pending Meta-owned fixtures and PostgreSQL tests. No delivery or live Meta integration claimed.
+
+### Remaining engineering gates
+
+- Attendance: StreamService update/deactivation currently share tenant-qualified pessimistic stream locking, but existing tests are Mockito invocation checks. Add two independent-transaction PostgreSQL tests for deactivation-first rejection and session-create-first serialization.
+- Finance: React 18.3.1 / React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3, Playwright 1.65.1; Node `node:test` is used and no mounted React component renderer is declared. Inspect lockfile and CI Node version before adding a compatible test-only harness; cover invoice/summary/pending-payment races, stale errors, loading ownership and unmount.
+- WhatsApp: do not implement V62 from partner-only payloads or infer expiry from `waba_ban_date`. Obtain Meta-owned signed fixtures for supported event identity/scope/order; then add append-only tenant/WABA ledger, duplicate/stale/conflict handling and final-send checks with PostgreSQL tests. REINSTATE must not override tenant/operator disablement, consent, template approval, recipient ownership or finance checks.
+- Worker remains default-disabled. Existing due/overdue queue remains fail-closed. Finance payment-confirmation linkage/live receipt-balance preflight remains outstanding.
+
+### Safety
+
+No application source, tests, dependencies or migrations changed in this run; documentation only. No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
