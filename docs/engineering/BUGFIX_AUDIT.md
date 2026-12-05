@@ -84,3 +84,32 @@ This checkpoint made no application source, test, dependency or migration change
 ### Safety
 
 No application source, tests, dependencies or migrations changed in this run; documentation only. No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 19:50 IST
+
+### Exact-head CI reconciliation
+
+- Re-fetched the current audit document and verified the two workflows associated with the preceding documentation head `ca5061cc11cce0aa1aa7cf1092417bca823de949`.
+- Push workflow #1763 (run 47525388328): completed successfully; jobs `api`, `static`, `web`, and `Backend-authenticated browser tenant isolation` all succeeded.
+- Pull-request workflow #1764 (run 47525391373): completed successfully; the same four jobs all succeeded.
+- These runs validate the prior documentation checkpoint. They do not provide the missing Attendance PostgreSQL lock-order tests, Finance mounted-component race tests, or V62 account-lifecycle tests.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47525388328 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47525391373.
+
+### Implementation status — no unsupported claims
+
+- Attendance: current evidence still establishes tenant-qualified pessimistic stream locking and Mockito invocation coverage only. The two independent-transaction PostgreSQL scenarios remain unimplemented/unverified.
+- Finance: mounted React tests remain a gap. Before adding a harness, inspect the branch lockfile and workflow Node version; then cover invoice/summary/pending-payment races, stale failures, loading ownership and unmount.
+- WhatsApp: M7b-21b remains blocked on authoritative Meta-owned signed fixtures establishing event identity, account scope and ordering. Do not infer expiry from `waba_ban_date`. V62 ledger, duplicate/stale/conflict tests and account-aware final-send enforcement are not claimed complete.
+- Existing worker remains default-disabled; finance due/overdue remains fail-closed; payment-confirmation receipt/balance linkage remains outstanding.
+
+### Next actions
+
+1. Inspect Attendance PostgreSQL integration-test fixtures and transaction boundaries; implement deterministic two-order tests without timing-only sleeps.
+2. Inspect frontend lockfile and CI Node version; select a minimal compatible mounted React test harness.
+3. Continue Meta contract verification before V62; once fixtures establish the contract, implement append-only persistence and replay/order regression tests before final-send enforcement.
+4. For each application-code change, run and record exact-head push and PR CI, including executed/failed/skipped counts.
+
+### Safety
+
+This checkpoint is CI/documentation reconciliation only. No application source, tests, dependencies, schema or migrations changed. No merge, base mutation, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
