@@ -264,3 +264,52 @@ No merge, base mutation, destructive migration, production database access, data
 ### Safety
 
 Remote GitHub inspection only. The connector does not access the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-06 01:20 IST
+
+### Repository and exact-head CI
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **997 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains open, draft and unmerged.
+- Verified push workflow #1773 (run 47553317780) for the preceding audit checkpoint. All four jobs completed successfully: `static`, `api`, `web` (unit tests, Playwright and production build), and `Backend-authenticated browser tenant isolation`. This is exact prior-head verification only; it does not close the missing Attendance concurrency or Finance mounted-component cases.
+- The web job installed dependencies with `npm install --no-audit --no-fund`, ran unit tests, Playwright and `npm run build`; the API job ran `mvn -B test`. The authenticated browser job started the real API with disposable PostgreSQL/Redis/RabbitMQ and ran tenant-isolation checks. Do not infer individual test counts from the job summary.
+
+### Source-backed WhatsApp finding revalidated
+
+- Re-fetched `WhatsAppSharedWebhookService.java` from the audit branch. Its field dispatch explicitly recognizes `message_template_status_update`, template quality/category fields, `phone_number_quality_update`, and `messages`. All other fields increment `unroutedIgnored`.
+- Thus `account_update` lifecycle notifications are currently accepted into the unrecognized-field path and are neither durably recorded nor applied to a WABA account state. This remains a concrete missing feature relative to the requested account-restriction roadmap.
+- The current shared route already performs raw-body signature verification against candidate encrypted tenant app secrets, verifies WABA mapping, takes tenant/settings lifecycle locks after signature validation, and routes message changes by WABA + phone ID. These controls are useful foundations but do not implement account lifecycle persistence.
+- Do not add an account parser/schema based solely on assumed field names or inferred expiry. V62 remains blocked until Meta-owned fixtures establish the exact event identity, account scope, timestamp/version semantics and supported state values. Once established: add append-only WABA event/state persistence, duplicate/stale/conflict handling and PostgreSQL tests before applying any restriction at final-send.
+- Any eventual `REINSTATE` transition may clear only provider restriction state; it must not override tenant suspension, operator disablement, consent revocation, template approval, recipient ownership or finance preflight. Worker remains default-disabled.
+
+### Attendance and Finance gates
+
+- Re-fetched the exact `StreamServiceTest.java`: both tests are Mockito-only and verify calls to tenant-qualified `findByIdAndTenantIdForUpdate`; they do not establish PostgreSQL lock contention. The production update/delete paths share the pessimistic tenant-scoped stream lock.
+- Existing PostgreSQL concurrency test infrastructure/patterns are present, but the two Attendance tests remain open: (1) deactivation commits first and later session creation rejects; (2) session creation holds the lock first and deactivation waits, then proceeds after release. Use independent transactions and bounded lock-wait observation rather than timing-only assertions.
+- Finance mounted React race/unmount coverage remains open. The web manifest still has no mounted component renderer and no `apps/web/package-lock.json`; CI currently installs with npm on Node 22. Do not add a test dependency until its install strategy is reproducible and the exact component/API request lifecycle is covered.
+- Finance payment-confirmation event/receipt linkage and live-balance revalidation remain unverified; do not infer them from the existing due/overdue reminder pipeline.
+
+### Checklist / next implementation milestone
+
+- [x] Branch comparison and merge-base verification.
+- [x] Exact prior-head push CI verification (#1773; all four jobs passed).
+- [x] Reconfirm shared webhook account lifecycle field is currently unrouted/ignored.
+- [x] Reconfirm Attendance unit tests are Mockito-only.
+- [ ] Attendance deactivation-first PostgreSQL regression test.
+- [ ] Attendance session-first lock contention PostgreSQL regression test.
+- [ ] Finance mounted-component race/unmount tests with reproducible dependency installation.
+- [ ] Meta-owned account lifecycle fixtures and precise identity/scope/order contract.
+- [ ] V62 append-only account-state ledger and duplicate/stale/conflict PostgreSQL tests.
+- [ ] Account-aware final-send restriction and negative-path regression matrix.
+- [ ] Finance payment-confirmation source event, receipt linkage and live-balance revalidation.
+
+### Verification and limitations
+
+- This checkpoint reverified remote source and the preceding exact-head CI; it did not execute a new local/Maven/frontend test run.
+- No application source, tests, dependencies, schema or migrations were changed in this checkpoint; this entry records verified findings and explicit gates.
+- No live Meta request, credential validation, approved production template, provider delivery or production readiness is claimed.
+
+### Safety
+
+Remote GitHub operations only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes are not accessible through this remote operation and were not touched.
