@@ -1614,3 +1614,23 @@ The worker performs policy preparation twice, including after rate reservation, 
 - **Next:** fix the CI Testcontainers Docker API compatibility at the runner/test dependency boundary only after confirming the supported Docker-java/Testcontainers API configuration from the exact workflow and dependency tree; then require the migration test result to be non-skipped. Follow with Attendance's deterministic PostgreSQL lock-order tests and Finance mounted-component tests.
 - **Scope:** remote GitHub branch/source/Actions inspection and CI retry only. No local checkout access, production database, live Meta request, secret modification, production migration, worker activation, merge, data deletion or destructive operation.
 - No base-branch mutation, destructive migration, data deletion or secret alteration.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 06:34 IST
+
+### Fresh PostgreSQL migration integration test: CI no longer depends on Testcontainers Docker API negotiation
+
+- **Evidence:** Push CI #1725 API log reported Testcontainers 1.21.3, runner Docker daemon API 1.54, but the Testcontainers Docker client negotiated API 1.32 and received HTTP 400 (minimum server API 1.40). The class was discovered but skipped (Tests run: 1, Skipped: 1). The earlier report correctly did not count this as a migration pass.
+- **Root cause boundary:** The failure is in the Testcontainers-to-runner Docker API negotiation, not in Flyway or a migration assertion. The API workflow already provisions a disposable PostgreSQL service for its ordinary integration tests.
+- **Conservative fix:** Added a second isolated PostgreSQL 17 service (postgres-migration) to the API CI job on host port 5433 with a fresh database projexa_phase1_migration. Added dedicated PHASE1_MIGRATION_TEST_DATABASE_URL, username and password environment variables. The migration IT now prefers that explicit CI database and executes Flyway directly against it; when the variable is absent, it retains a local Testcontainers fallback. The Testcontainers JUnit extension/disabled-without-Docker annotation was removed so CI cannot silently skip this migration test before it reads the configured service URL. The test still has cleanDisabled(true) and does not clean or drop any database.
+- **Commits:** dd922f22226c53cfb8d4f43c2d112f8ff2a2d06c (isolated CI PostgreSQL service and environment); 6938d8b9cd1b5f13adbe3953aa7b8859691eb083 (migration test uses dedicated service, local Testcontainers fallback).
+- **Verification status:** Both changed files were re-fetched from the audit branch and confirmed to contain the dedicated service and test URL wiring. No workflow run had appeared for the test commit at checkpoint time. Therefore this is implemented, awaiting CI, not yet a verified migration pass. Acceptance requires PhaseOnePostgresMigrationIT to report exactly one test with zero failures/errors/skips and the API job to pass.
+- **Safety:** The additional database is an ephemeral GitHub Actions service, separate from the API job's existing PostgreSQL service. No persistent or production database is addressed. No migration is run against user/production data; only Flyway forward migrations run against the fresh disposable CI database.
+- **Next:** Inspect the exact CI job log and require the IT to execute with zero skips. If the dedicated service fails readiness or migration, diagnose that specific failure; do not restore the previous skip guard or weaken schema assertions.
+
+### Other module gates rechecked
+
+- **Attendance:** Existing AttendanceControllerTest has 13 controller tests, but they do not prove the two competing PostgreSQL stream/session lock orderings. The dedicated deterministic two-transaction tests remain open; no lock behavior is claimed verified by controller tests.
+- **Finance:** Existing deferred request-sequencing utility tests are not mounted React component tests. Invoice, summary and pending-payment refresh ordering plus unmount behavior remain open.
+- **WhatsApp:** The latest source audit already records M7b-6b shared final-send serialization and its limitations. The separate V62 Meta account lifecycle/restriction contract is not evidenced by authoritative fixtures in this checkpoint. Keep account restriction handling blocked rather than infer it from phone throughput signals; worker remains default-disabled.
+- **Branch integrity:** All writes target audit/continuous-bugfix-loop-2026-11; base feat/phase-1-auth-access is untouched. No merge, destructive migration, data deletion, secret change, production send or worker activation.
