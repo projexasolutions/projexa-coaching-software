@@ -3475,3 +3475,16 @@ V61 is only phone-throughput metadata plus verified display-number ownership. Do
 - **Decision:** M7b-21b remains **IN PROGRESS / contract-limited**. Do not parse partner-only restriction shapes as Meta guarantees, do not infer disable timing from human-readable dates, and do not equate `FLAGGED` with messaging disabled. V61 throughput tier remains separate from account enforcement.
 - **Implementation gate:** obtain Meta-owned signed example payloads (or captured callbacks from a Meta-controlled test WABA) for every supported `account_update` / `account_alerts` event, including event time, ban state, violation/alert discriminator, restriction scope and expiry. Then design a normalized append-only ledger, deterministic duplicate/conflict handling and final-send lock ordering. Unknown events must be durably quarantined/ignored without enabling dispatch.
 - No code, migration, provider request, credential, production data or worker setting changed in this contract review. Keep dispatch default-disabled.
+
+
+## M7b-21b contract refinement — 2026-12-05
+
+Official Meta documentation now provides a bounded starting contract for WABA account lifecycle events:
+
+- The WhatsApp Business Platform webhook collection documents the `account_update` field and `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, and `REINSTATE`, together with `waba_ban_date`.
+- The Graph API WABA reference separately exposes WABA `status` (default ACTIVE) and `health_status` describing whether the WABA, Business and App can send. These must not be conflated with local tenant configuration or operator dispatch enablement.
+- Official references: [Meta Postman webhook components](https://www.postman.com/meta/whatsapp-business-platform/request/j09tht8/components), [Meta Graph API WABA reference](https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/), [Meta Webhooks reference](https://developers.facebook.com/docs/graph-api/webhooks/reference).
+
+**Implementation status: IN PROGRESS / not verified.** V62 should add a forward-only, tenant/WABA-scoped signal ledger, exact enum/date validation, deduplication, per-WABA serialization and stale/conflicting event protection. FLAGGED is an alert only; DISABLE is an explicit provider restriction; REINSTATE may clear only the provider restriction and must never override tenant suspension, settings disable, operator kill switch, consent, template approval or recipient/payment checks. `waba_ban_date` is not treated as an expiry timestamp. Partner app installation/offboarding semantics remain out of scope until separately documented by Meta.
+
+Required PostgreSQL cases: FLAGGED no-send-state mutation, DISABLE final-send block, REINSTATE preserving independent disable gates, duplicate replay, stale event, conflicting same-time event, multi-tenant WABA fan-out restricted to the verified app-secret set, mixed-secret rejection and unknown-state fail-closed handling. No migration/parser/final-send behavior is claimed until those tests pass CI. Worker remains default-disabled.
