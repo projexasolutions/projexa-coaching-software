@@ -185,3 +185,25 @@ This checkpoint is repository/source inspection and documentation only. No appli
 ### Safety
 
 Remote GitHub inspection only. The connector does not access the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 23:02 IST
+
+### Exact-head verification and implementation readiness
+
+- Reconfirmed the audit branch exists and fetched its current README, engineering audit, web package manifest, API Maven manifest and WhatsApp roadmap. The repository is publicly visible through the linked GitHub installation; remote operations do not expose the user's local checkout.
+- Verified push workflow #1769 for commit `0303ce605f0d43ccee75aa7929fa79d1382571d4`: completed successfully. This run is the prior checkpoint's documentation-head CI, not a new application-code verification. No job-level test counts were available from the workflow-run summary in this check.
+- The current web manifest explicitly enumerates helper tests in `test:unit`; it still has no mounted React component harness. `apps/web/package-lock.json` is absent at the audit branch ref, while README/CI use npm installation. Treat dependency reproducibility as an explicit prerequisite for introducing a renderer; do not claim the manifest alone establishes an immutable install graph.
+- The API Maven manifest confirms Spring Boot 3.5.6, Java 21, Testcontainers JUnit/PostgreSQL test dependencies, and Surefire includes `*IT.java`. The test source directory is a directory and the file-fetch endpoint cannot enumerate it; exact integration-test fixture/source paths still need a repository tree/contents-capable read before writing a concurrency test. Do not guess a test path or fabricate a test result.
+- The current audit already records the two Attendance PostgreSQL lock-order tests as open. The locking source review remains: tenant-qualified pessimistic stream lock shared by stream update/deactivation and attendance session creation; Mockito tests do not establish real contention. No production defect has been reproduced.
+- WhatsApp roadmap confirms V62 remains not implemented: shared webhook service does not durably process account_update/account_alerts and the finance final-send transaction does not yet enforce WABA/phone operational state. Keep the worker default-disabled. The authoritative Meta event contract remains insufficient for guessed restriction scope/expiry/partner ownership; no V62 schema/parser change is safe until exact Meta fixtures and webhook routing identity/order are established.
+
+### This run's result and next action
+
+- No application source, test, dependency, schema or migration was changed. This run verified the previous exact-head CI and refreshed the implementation prerequisites; it did not execute a new test/build.
+- Next action: obtain a repository-tree-capable view of `services/api/src/test/java` and the exact Attendance integration-test fixtures, then implement both independent-transaction lock-order tests using bounded PostgreSQL lock-wait observation. In parallel only after dependency strategy is settled, add Finance mounted-component race/unmount tests. Keep V62 blocked until Meta event identity, scope and ordering are authoritative.
+- For every application change, run targeted tests first, then exact-head push/PR CI and record executed/failed/skipped counts. Do not attribute this prior CI result to a later commit.
+
+### Safety
+
+No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. No access to or modification of local/uncommitted work.
