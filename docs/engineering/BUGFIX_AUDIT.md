@@ -1,10 +1,10 @@
 # Projexa Coaching OS — Continuous Engineering Audit
 
-**Date:** 2026-12-02  
+**Date:** 2026-12-05  
 **Audit branch:** `audit/continuous-bugfix-loop-2026-11`  
 **Base:** `feat/phase-1-auth-access`
 
-## Current audit snapshot — 2026-12-02
+## Current audit snapshot — 2026-12-05
 
 - **Latest verified WhatsApp checkpoint:** M7b-13 shared Meta app-level callback routing and V59 unique WABA/phone ownership. Push/PR CI #1373/#1378 passed; API suite reached 436 tests with zero failures/errors/skips.
 - **Latest UI hardening:** M7b-14 tenant-safe settings/template/message state. Push/PR CI #1396/#1397 passed; frontend unit suite 38/38 and TypeScript/Vite builds passed. Settings cannot save before the tenant settings read completes; WhatsApp message/template requests are tenant-fenced.
@@ -1634,3 +1634,21 @@ The worker performs policy preparation twice, including after rate reservation, 
 - **Finance:** Existing deferred request-sequencing utility tests are not mounted React component tests. Invoice, summary and pending-payment refresh ordering plus unmount behavior remain open.
 - **WhatsApp:** The latest source audit already records M7b-6b shared final-send serialization and its limitations. The separate V62 Meta account lifecycle/restriction contract is not evidenced by authoritative fixtures in this checkpoint. Keep account restriction handling blocked rather than infer it from phone throughput signals; worker remains default-disabled.
 - **Branch integrity:** All writes target audit/continuous-bugfix-loop-2026-11; base feat/phase-1-auth-access is untouched. No merge, destructive migration, data deletion, secret change, production send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-05 08:20 IST
+
+### Fresh PostgreSQL migration integration test — verified
+
+- **Exact branch head tested:** `0d47c8b90113c6a26e957ae3e5e6199826c29d89`; PR #10 remains open, draft and unmerged. Comparison against `feat/phase-1-auth-access`: 977 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- **Push CI:** run #1731 (run ID 47459058054) completed successfully across all four jobs: static, API, web (unit/E2E/build), and backend-authenticated browser tenant isolation.
+- **PR CI:** run #1732 (run ID 47459064881) completed successfully across all four jobs.
+- **Critical exact API-log evidence:** Maven reports `Running com.projexa.coaching.auth.PhaseOnePostgresMigrationIT`; the test connects to `jdbc:postgresql://localhost:5433/projexa_phase1_migration` (PostgreSQL 17.12); Flyway validates 61 migrations; the IT reports `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`. The overall API suite reports 475 tests, 0 failures, 0 errors, 0 skipped, and BUILD SUCCESS. This closes the previously open Testcontainers/Docker API and Surefire-discovery gate for CI.
+- **Workflow service isolation:** the dedicated `postgres-migration` service is separate from the ordinary API integration database. The test uses the explicit migration-test URL in CI and retains Testcontainers as a local fallback. Flyway is configured with `cleanDisabled(true)`; no clean/drop is performed.
+- **Authenticated browser job:** the backend-authenticated browser job initialized PostgreSQL, Redis and RabbitMQ, started the real API, seeded disposable tenants, and completed its Playwright checks successfully. Web unit, E2E and production build steps also passed.
+- **Attendance:** current API output still shows 13 `AttendanceControllerTest` tests, which do not establish the two stream-deactivation/session-creation PostgreSQL lock orderings. Both deterministic two-transaction scenarios remain open; no concurrency pass is claimed.
+- **Finance:** mounted React component-level race tests remain open. The current helper tests do not prove invoice/summary/pending-payment component request ordering and unmount behavior.
+- **WhatsApp:** existing M7b-6b shared final-send source checkpoint and its limits remain as recorded. Account restriction semantics remain blocked pending authoritative Meta lifecycle payload/fixture evidence; V61 phone throughput is not account restriction state. Dispatch remains default-disabled.
+- **Limitations:** verification is from remote GitHub Actions logs; no local checkout/browser session was accessed. No live Meta credentials, approved production templates, production migration or message delivery is claimed.
+- **Safety:** no merge, base-branch update, production database access, destructive migration, data deletion, secret modification, live provider request or worker activation.
+- **Next:** implement deterministic PostgreSQL Attendance lock-order tests as the next focused module milestone; then add Finance mounted-component race tests. Continue WhatsApp account lifecycle work only after the authoritative provider contract is evidenced.
