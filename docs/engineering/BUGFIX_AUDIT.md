@@ -1652,3 +1652,38 @@ The worker performs policy preparation twice, including after rate reservation, 
 - **Limitations:** verification is from remote GitHub Actions logs; no local checkout/browser session was accessed. No live Meta credentials, approved production templates, production migration or message delivery is claimed.
 - **Safety:** no merge, base-branch update, production database access, destructive migration, data deletion, secret modification, live provider request or worker activation.
 - **Next:** implement deterministic PostgreSQL Attendance lock-order tests as the next focused module milestone; then add Finance mounted-component race tests. Continue WhatsApp account lifecycle work only after the authoritative provider contract is evidenced.
+
+## Scheduled engineering checkpoint — 2026-12-05 08:52 IST
+
+### Reverification after the fresh PostgreSQL migration milestone
+
+- **Branch comparison:** `audit/continuous-bugfix-loop-2026-11` remains 978 commits ahead and 0 behind `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 is open, draft and unmerged.
+- **Migration CI recheck:** documentation push run #1736 (run ID 47469974902) completed successfully. This is a documentation-only checkpoint after the already verified application head; it does not replace the exact application CI evidence recorded in the 08:20 section.
+- **Migration gate remains closed as verified:** the exact application head tested in push/PR #1731/#1732 ran `PhaseOnePostgresMigrationIT` against isolated PostgreSQL 17.12; Flyway validated 61 migrations; 1 test, 0 failures, 0 errors, 0 skipped. Overall API suite: 475 tests, 0 failures/errors/skips. No new migration was added in this checkpoint.
+
+### Attendance — interconnected source re-review
+
+- Re-fetched and reviewed `AttendanceController`, `AttendanceControllerTest`, `StreamService`, `StreamRepository` and the Attendance source-audit section together.
+- Confirmed tenant predicates on session/batch/enrollment/student access; management endpoints require `attendance.manage`; self check-in delegates student ownership to `ResourceAccess.requireOwnStudent`; active student/enrollment checks precede writes; session row locking serializes close, bulk marking and self check-in; create-session locks batch/academic year/class and separately locks the nullable stream row; StreamService update/deactivate uses a tenant-scoped pessimistic write lock.
+- Close-session status transition is conditional on OPEN and publishes the session-closed plus explicit ABSENT/LATE record events through the existing DomainEventPublisher within the transaction. No phone number is included in those event payloads.
+- The 13 existing AttendanceControllerTest cases are mocked/structural. They do not prove PostgreSQL stream/session lock ordering. The existing StreamServiceTest likewise verifies repository method use with Mockito, not actual row-lock blocking.
+- **No new reproducible application defect was established in this source-only pass.** No speculative Attendance code or migration was added. The two real PostgreSQL lock-order tests remain a coverage improvement, not evidence that the current lock implementation is defective.
+- **Frontend limitation:** the web package currently has no React DOM/component testing library; its unit command runs Node's built-in `node:test` against pure state/request helpers. Finance mounted-component race behavior therefore remains unverified. Do not add a framework dependency without reviewing compatibility and CI impact.
+
+### WhatsApp scope recheck
+
+- PR #10's current implementation record identifies M7b-21a phone-number throughput routing as verified, including V61 uniqueness, HMAC fingerprinting, idempotency and stale/conflicting timestamp handling.
+- M7b-21b account restrictions / disabled or reinstated WABA lifecycle / partner-app installation and offboarding remain the next unverified contract area. Do not infer account restriction semantics from V61 throughput tiers.
+- Shared final-send M7b-6b is an implementation checkpoint with documented limits: recipient owner/contact-linkage changes are not yet locked/revalidated for every non-finance message; provider-side template approval can change before sync; external provider HTTP occurs inside a bounded transaction; payment-confirmation invoice/payment/receipt linkage is not implemented.
+- WhatsApp dispatch, finance DUE/OVERDUE queueing and homework reminder gates remain default-disabled/fail-closed as previously documented. No live Meta request, production migration or delivery is claimed.
+
+### Next actions
+
+1. Add deterministic PostgreSQL Attendance tests only after fixture setup is derived from the exact V10 schema and transaction wiring; cover both stream-deactivation-first and session-create-first outcomes using independent transactions and barriers, not sleeps as the sole synchronization.
+2. Select and pin a compatible React component test harness, then test Finance invoice/summary/pending-payment request ordering, stale failures, loading ownership and unmount behavior.
+3. Obtain authoritative Meta account lifecycle payload contracts/fixtures before designing V62; then implement account restriction state and final-send enforcement with replay/idempotency and tenant ownership tests.
+4. Re-run full static, API/PostgreSQL, frontend, Playwright, production build and backend-authenticated browser CI on each resulting code head.
+
+### Scope and safety
+
+Remote GitHub source/branch/CI inspection only. No local checkout or uncommitted local work was accessed. No base-branch mutation, merge, destructive migration, production database access, data deletion, secret modification, live provider request or worker activation.
