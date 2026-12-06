@@ -803,3 +803,50 @@ Implement the three Attendance PostgreSQL tests as one focused test-only change,
 - Next bounded implementation: add Attendance PostgreSQL independent-transaction tests for (1) session-lock-first/deactivation-waits, (2) deactivation-commits-first/session-rejects, and (3) close/outbox rollback+commit atomicity. Use deterministic barriers and bounded PostgreSQL lock observation, run against the disposable CI database, and require exact-head push + PR CI before marking verified.
 - After Attendance is green, resume V62 only with authoritative signed Meta lifecycle fixtures. Keep PR #10 draft and unmerged.
 - No base update, merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 16:36 IST
+
+### Branch and exact-head CI
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,014 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No merge or base update.
+- Re-fetched the exact branch versions of AttendanceController, AttendanceControllerTest, JdbcDomainEventPublisher, and existing PostgreSQL concurrency-test examples.
+- Verified push CI #1805 (run 47632878408) and PR CI #1806 (run 47632882524) for commit `c99ca733b7665f6160948f0aef0b5eb4c8fb4cfe`. All four jobs passed in each workflow: static, API/PostgreSQL, frontend unit/Playwright/build, and backend-authenticated browser tenant isolation.
+- This verifies the existing commit only; it does not close the Attendance-specific transaction-order/outbox coverage gap or establish live Meta delivery.
+
+### Attendance source review and coverage boundary
+
+- `AttendanceController.createSession` is transactional and calls the tenant-qualified batch/academic-year/class lock helper before the separate optional stream lock. The separate stream lock avoids trying to lock the nullable side of a LEFT JOIN.
+- `AttendanceController.close` updates only an OPEN session for the current tenant and publishes the session-closed plus per-student ABSENT/LATE events through `DomainEventPublisher` in the same controller transaction.
+- `JdbcDomainEventPublisher.publish` is transactional and inserts into `outbox_events`; through its Spring proxy it joins the controller's REQUIRED transaction. Existing Attendance unit tests mock the publisher, so they do not prove durable rollback/commit atomicity.
+- The current Attendance test class is Mockito/JdbcTemplate based. Existing setup-profile PostgreSQL tests demonstrate a reusable independent-transaction fixture and bounded `pg_stat_activity` / `pg_blocking_pids` lock observation. The Homework concurrency test demonstrates tenant fixtures and transactional controller proxies, but includes fixed-sleep assertions; do not copy those timing-only assertions.
+- No production defect was reproduced in this source pass. The remaining item is explicit PostgreSQL regression coverage, not evidence that the current lock implementation is broken.
+
+### Attendance milestone checklist
+
+- [x] Tenant-scoped session resource locking and separate stream lock inspected.
+- [x] Stream update/deactivation pessimistic-lock path rechecked in prior source checkpoints.
+- [x] Session-close/outbox transaction boundary inspected.
+- [x] Existing Mockito-only coverage limitation confirmed.
+- [ ] PostgreSQL independent-transaction test: session creation holds the stream lock; deactivation is observed blocked, then completes after release.
+- [ ] PostgreSQL independent-transaction test: deactivation commits first; later session creation rejects the inactive stream.
+- [ ] Outbox atomicity test: rollback leaves no CLOSED transition or attendance events; commit persists close and expected events exactly once.
+- [ ] Run focused test class against the disposable PostgreSQL 17 CI database and record exact test names/results.
+
+### WhatsApp and Finance
+
+- V60 template quality/category and V61 phone-throughput milestones remain CI-verified in the roadmap. V61 is phone-level throughput metadata, not an account-restriction ledger.
+- V62 remains contract-limited and not implemented/verified. Require Meta-owned signed fixtures establishing event identity, WABA/account scope and ordering before adding a separate append-only account-state ledger, duplicate/stale/conflict handling, PostgreSQL tests and final-send enforcement. Do not infer expiry from `waba_ban_date`; REINSTATE must not override tenant/operator disablement, recipient ownership, consent, template approval or Finance preflight.
+- Finance invoice/payment final-send revalidation and PostgreSQL ordering-test code remain implemented. A separate targeted execution and bounded provider-call lock-duration measurement are still outstanding.
+- WhatsApp dispatch and homework reminder workers remain default-disabled. No production Meta credentials, approved production template, callback registration or live delivery is claimed.
+
+### Execution limits and safety
+
+- Remote GitHub inspection and Actions results only; no Maven, PostgreSQL, Node, Playwright or production build command was executed locally in this run.
+- No application source, test, dependency, schema or migration changed. No new regression test is claimed as passing.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+### Next milestone
+
+Implement the three Attendance PostgreSQL tests as one focused test-only change using deterministic transaction barriers and bounded database lock observation. Execute against disposable PostgreSQL 17, then require exact-head push and PR CI. Continue Finance lock-duration verification after Attendance is green. Keep V62 blocked until authoritative Meta fixtures establish the contract.
