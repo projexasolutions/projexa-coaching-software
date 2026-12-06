@@ -568,3 +568,35 @@ A deeper fetch of the existing Finance/WhatsApp final-send sources corrects the 
 **Corrected status:** Finance final-send live revalidation and invoice lock-order test code are implemented in the branch; execution against the disposable PostgreSQL test database and exact-head CI verification remain unverified in this run. Keep the remaining Finance checklist focused on running the integration tests, reviewing lock-duration/timeout behavior under load, and verifying the final-send test uses the real preflight path where appropriate. The bounded provider call intentionally holds relevant row locks to serialize the paid-before-send race; monitor the operational contention rather than describing this as unimplemented.
 
 No application source or test files changed as part of this correction; documentation only.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 09:54 IST
+
+### Branch and exact-head CI
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,008 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-read the branch ref: head is `6e850d6e675457a967bce5ddbd7eecc9a00cc0df`. PR #10 is open and unmerged.
+- Exact-head GitHub Actions: push CI #1795 (run `47604877366`) and PR CI #1796 (run `47604882267`) both completed with conclusion **success**. These verify the current branch head, including API/PostgreSQL and frontend workflow gates configured by the repository; no local test execution is implied.
+
+### Attendance source correction — actual implementation boundary
+
+A repository-wide Git tree inspection corrected the previous Attendance/Stream conflation. `StreamService` is in the academics package and is not the attendance-session lifecycle service. The actual Attendance implementation is the JDBC-backed `AttendanceController`.
+
+- `POST /api/v1/attendance/sessions` is transactional and calls `requireBatchLocked`, which locks the tenant-qualified active batch, academic year and class with `FOR UPDATE OF b, ay, c`, then separately locks the referenced active stream because PostgreSQL does not allow the nullable side of the left join in that lock clause.
+- It validates subject-to-class/academic-year mapping, teacher-to-batch and teacher-to-subject assignment, then checks duplicate session slot before insert.
+- `AttendanceControllerTest.createSessionLocksBatchToSerializeSessionSlotCreation` is a Mockito SQL-shape test. It verifies the three lock queries but does not prove actual database lock ordering or blocking.
+- `close` transitions OPEN to CLOSED transactionally and publishes session-closed plus per-student ABSENT/LATE domain events. The repository includes `JdbcDomainEventPublisher` and outbox infrastructure; the controller's event publication is within the transaction boundary. The close unit test verifies emitted event types, not durable outbox commit/rollback behavior.
+- The inspected Attendance package currently has the controller and its unit test; no dedicated Attendance PostgreSQL concurrency test was found in the complete repository Git tree. The academics `StreamServiceTest` must not be reported as an Attendance integration test.
+
+**Next Attendance test milestone:** create a dedicated PostgreSQL integration test using the repository's disposable test database convention. Exercise (1) session creation holding the batch/academic/stream locks while a concurrent stream deactivation waits, then verify the committed session/deactivation ordering; and (2) stream deactivation committing first, then session creation rejects the inactive stream. Use explicit latches/transaction barriers and bounded lock timeouts, not sleep-only assertions. Also test close-event outbox atomicity: rollback must not leave a published attendance event, and commit must persist the session-close and ABSENT/LATE events once. Do not point test fixtures at production/shared data.
+
+### WhatsApp state
+
+- The complete branch tree contains migrations through V61; no V62 account lifecycle ledger exists. `WhatsAppSharedWebhookService` still treats unsupported signed changes as `unroutedIgnored`; explicit `account_update` / `DISABLED_UPDATE` handling and durable quarantine remain absent.
+- Existing message-status, inbound, template and phone-signal ledgers are semantically distinct; do not reuse them for WABA account lifecycle. Require authoritative Meta payload/state fixtures before adding a separate tenant/WABA-scoped append-only event/state model.
+- Finance final-send live invoice revalidation and PostgreSQL test code are already present as recorded in the prior correction. The remaining gap in this remote run is local disposable-database execution/load measurement, not missing implementation.
+
+### Verification limits and safety
+
+- This run performed remote GitHub source/tree inspection, exact-head workflow verification and this audit-document update only. No application source, test, dependency, schema or migration was changed. No local Maven/PostgreSQL/Node/Playwright command was run.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
