@@ -524,3 +524,33 @@ Remote GitHub inspection and audit-document update only. No merge, base mutation
 
 - This checkpoint contains remote source inspection and exact-head CI verification only. No application source, tests, dependency, schema or migration changed; no local Maven/PostgreSQL/frontend tests were run.
 - No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 09:14 IST
+
+### Branch and prior CI verification
+
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,006 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Verified exact-head push CI #1791 (run `47600121878`) and PR CI #1792 (run `47600125067`) for prior checkpoint `fd26392fa372fad422cd21152ae2e1f2612a44b0`; both completed successfully. These validate the prior checkpoint only.
+- Existing PR #10 remains the review path; no merge or base update was performed.
+
+### Fresh source review — WhatsApp shared webhook and outbound boundaries
+
+- Re-fetched `WhatsAppSharedWebhookService.java` (blob `f26e3eab1a02251ed592e0caeb01e14db2b1d7c1`). Raw-body signature validation precedes the tenant/settings share-lock; candidate Meta App Secrets are decrypted in tenant scope and the currently locked settings are rechecked against the single matching secret. Body, entry, change, status, inbound and template-signal limits are enforced.
+- Confirmed the parser explicitly routes template status/quality/category, phone-number quality and message fields. Other signed fields still increment `unroutedIgnored`; there is no explicit `account_update` / `DISABLED_UPDATE` lifecycle handler or durable quarantine. This remains a feature/observability gap, not evidence that a provider restriction is currently being applied.
+- Re-fetched `WhatsAppWebhookService.java` (blob `833b2f7588593fde0ef62819627a57adffae8cf5`). Existing durable ledgers are event-specific for message statuses, inbound messages, template status/signals and phone signals. Reusing one of those tables for WABA account events would misrepresent their semantics; do not do so. A dedicated forward-only WABA account event/state model is still required after authoritative Meta payload and ordering semantics are pinned down.
+- Re-fetched `AutomationExecutionService.java` (blob `5c71c314844febd17ba83576ca43460e0026a255`) and `FinanceInvoiceReminderEventService.java` (blob `0b82752cd6875227f47f12befff3598a56a9ab7b`). Finance reminder publication is transactional and idempotent on tenant/invoice/kind/date; it validates positive remaining balance and consistency with amount minus paid amount before publishing. This is event-time validation only; the final-send path still needs independent live-balance revalidation immediately before provider dispatch.
+- Re-fetched `StreamRepository.java` and `StreamService.java`: lifecycle update/deactivation continue to use the tenant-qualified pessimistic lock. The prior Mockito-only test limitation remains; no PostgreSQL concurrency test was run in this GitHub-only cycle.
+- Re-fetched `apps/web/package.json` (blob `a4cf7ef1787733fa9da620305805db71b91e6776`): React and React DOM 18.3.1 are present; test script uses Node's built-in `node:test`; Playwright is declared. No lockfile or mounted React component test renderer is present in this manifest. Do not describe React itself as missing. Finance mounted-component race/unmount coverage and deterministic install reproducibility remain open.
+
+### Work, verification limits and next milestones
+
+- No application source, test, dependency, schema or migration was changed in this checkpoint. No Maven, PostgreSQL, Node unit, Playwright or frontend build command was executed remotely; GitHub Actions results above are for the preceding commit only.
+- Next Attendance milestone: inspect the actual session creation transaction and its lock acquisition before writing the two PostgreSQL ordering tests; use deterministic lock observation and a dedicated disposable `projexa_phase1` database, never production/shared data.
+- Next Finance milestone: establish a reproducible lockfile/install workflow before introducing a minimal mounted React harness; then test stale request ordering and unmount behavior.
+- Next WhatsApp milestone: obtain Meta-owned account lifecycle fixtures and authoritative state/order semantics; add a dedicated tenant/WABA-scoped append-only ledger, duplicate/conflict/stale handling and PostgreSQL tests; only then wire verified restrictions into the final-send transaction. Do not infer expiry from `waba_ban_date`, invent a provider event ID, conflate phone quality with WABA restrictions, or reuse message/template/phone ledgers.
+- Finance payment confirmation and reminder dispatch must re-read current invoice balance and payment state at final send; event payload snapshots alone are insufficient for suppression of paid/partially-paid invoices.
+
+### Safety
+
+Remote GitHub inspection and audit-document update only. No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. GitHub operations do not access the user's local checkout or uncommitted local changes.
