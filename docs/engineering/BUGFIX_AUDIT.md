@@ -1127,3 +1127,58 @@ This run performed remote GitHub branch/documentation/Actions inspection and upd
 - This run performed remote GitHub branch comparison and source/document inspection. No local Maven, PostgreSQL, Node or Playwright command was executed; no new CI result is claimed for this checkpoint.
 - No application source, tests, dependencies, schema or migrations changed. This checkpoint records a test-coverage boundary rather than claiming the missing tests were implemented.
 - No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 01:45 IST
+
+### Live branch and exact-head CI
+
+- Re-read PR #10 and compared the audit branch with `feat/phase-1-auth-access`: **1,023 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains **open, draft and unmerged**. Head at inspection: `10496a117fcee29ac1abc314f5cd6ed58fa1154a`.
+- Exact-head Actions records for that SHA: push run **47692347590** (#1825) and pull-request run **47692352192** (#1826), both completed with conclusion **success**. These are workflow-level results; no per-job count is inferred from the run summary.
+- This verifies the prior checkpoint commit. The documentation update below requires its own new push and PR workflow results.
+
+### Attendance source review — exact paths resolved
+
+- Current Maven module is `services/api`; the active controller is `services/api/src/main/java/com/projexa/coaching/attendance/controller/AttendanceController.java`, with tests at `services/api/src/test/java/com/projexa/coaching/attendance/controller/AttendanceControllerTest.java`.
+- Re-read `StreamService.java`, `StreamRepository.java`, `StreamServiceTest.java` and `JdbcDomainEventPublisher.java` from the same branch.
+- `createSession` is transactional and calls `requireBatchLocked`: it locks tenant-qualified batch, academic year and class rows; because stream is on the nullable side of a LEFT JOIN, it locks the optional stream separately with `FOR UPDATE` and rechecks `active=true`.
+- Stream update/deactivation uses the same tenant-qualified repository method with `PESSIMISTIC_WRITE`. The two StreamService Mockito tests assert that method is invoked, but do not demonstrate actual database blocking.
+- `close` is transactional; the event publisher inserts into `outbox_events` through JDBC in the caller transaction. Existing Attendance unit coverage asserts the session-closed, absent and late event types (three events in the fixture), but does not prove PostgreSQL rollback/commit atomicity.
+- Existing PostgreSQL examples provide reusable patterns: `HomeworkLifecycleConcurrencyPostgresTest` (transaction proxy and independent transactions), `InstituteSetupStateTransitionPostgresTest` (bounded `pg_stat_activity` / `pg_blocking_pids` observation), and `HomeworkAssignmentOutboxPostgresTest` (outbox failure rollback).
+- No Attendance production defect was reproduced. The remaining gap is real PostgreSQL regression proof, not missing SQL-lock assertions.
+
+### Attendance checklist
+
+- [x] Resolve exact active Maven module and source/test paths.
+- [x] Verify tenant-qualified batch/academic/class lock and separate stream lock.
+- [x] Verify StreamService uses the same pessimistic tenant-scoped stream lock.
+- [x] Verify close event publication and JDBC outbox transaction participation at source level.
+- [x] Identify existing PostgreSQL concurrency/outbox test patterns.
+- [ ] Add session-first test: hold stream lock in transaction A; prove deactivation transaction B is blocked; release A and assert B completes.
+- [ ] Add deactivation-first test: commit stream inactive in A; assert subsequent session creation in B rejects without creating a session.
+- [ ] Add close rollback test: force a later event publication failure; assert session remains OPEN and no partial outbox rows persist.
+- [ ] Add close commit test: assert CLOSED plus expected outbox event set exactly once.
+- [ ] Execute focused tests against disposable PostgreSQL 17, then full Maven suite; record exact names and outcomes.
+
+Test implementation is deliberately not claimed in this checkpoint. Remote GitHub file APIs do not provide a local Maven/PostgreSQL execution environment; writing concurrency tests without executing them would not meet the requested verification bar.
+
+### WhatsApp and Finance gates rechecked
+
+- Current roadmap still records the official Meta Cloud API/provider abstraction, encrypted tenant settings, asynchronous dispatch, consent/templates, shared webhook handling and SEND_WHATSAPP_TEMPLATE integration as implemented at their historical CI checkpoints. Live Meta registration, production credentials, approved production templates and delivery are not verified.
+- V61 is phone-throughput metadata only. V62 WABA account restriction persistence/final-send enforcement remains contract-gated on authoritative Meta-owned signed fixtures defining event identity, WABA scope, timestamp and ordering. Do not infer expiry from `waba_ban_date`; provider REINSTATE must not override local tenant/operator disablement, consent, template approval, recipient ownership or Finance checks.
+- Dispatch/homework workers remain default-disabled; finance DUE/OVERDUE queueing remains fail-closed.
+- Finance provider-call lock-duration measurement and payment-confirmation receipt/balance linkage remain open verification items.
+
+### Verification boundary and safety
+
+- This run used remote GitHub PR, compare, tree, file and Actions reads. No local Maven, PostgreSQL, Node or Playwright command was run.
+- This checkpoint changes audit documentation only; no application source, test, dependency, schema or migration was changed.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, Meta request, provider send or worker activation. Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes.
+
+### Next bounded implementation
+
+1. Implement and execute the Attendance PostgreSQL lock-order and outbox atomicity tests in the dedicated branch checkout/CI.
+2. Measure Finance final-send lock duration and verify payment-confirmation receipt/balance linkage.
+3. Resume V62 only after authoritative Meta-owned event fixtures establish the contract.
+4. Require exact-head push and PR workflows after application changes.
