@@ -1029,3 +1029,37 @@ Implement the three Attendance PostgreSQL regression cases as one bounded test-o
 - No local Maven/PostgreSQL/Node/Playwright execution was possible through the remote GitHub connector. The successful PR workflow is verified; the push browser job is awaiting retry after Maven Central HTTP 429.
 - Next: inspect the rerun result; then implement the bounded Attendance PostgreSQL test-only milestone using deterministic transaction barriers and bounded PostgreSQL lock observation. Execute only against disposable CI PostgreSQL 17 and require exact-head push + PR CI.
 - No application code, test, dependency, schema or migration changed in this checkpoint. No merge, base mutation, production database access, data deletion, secret alteration, Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 23:25 IST
+
+### Live branch and CI reconciliation
+
+- Confirmed the audit branch exists and remains the dedicated review branch. The latest recorded branch comparison in this document remains 1,018 commits ahead / 0 behind the base, with merge base `458fa5628e0cca60500046887c17be3011e731d4`; no merge or base update was performed in this run.
+- Rechecked the exact workflow records for commit `f2f7027e098fd8e5fdaa82ce74ea9181d1220b98`: push run **47673401897** (#1819) and pull-request run **47673406843** (#1820) both completed with conclusion **success**. This supersedes the earlier pending/rerun note for the preceding checkpoint. The connector returned workflow-level success; no additional job-level counts are inferred here.
+- CI workflow definition confirms separate static, API/PostgreSQL 17, frontend unit/Playwright/build, and authenticated backend-browser jobs. Successful workflow runs do not close the Attendance-specific database concurrency coverage gap or establish live Meta delivery.
+
+### Attendance and Finance gates
+
+- The most recent source review recorded in this audit confirms tenant-qualified batch/academic/class locking, a separate optional stream-row lock and active-state recheck, and the shared tenant-qualified pessimistic stream lock used by stream update/deactivation. Session close and JDBC outbox inserts participate in the caller transaction.
+- Attendance's independent-transaction PostgreSQL lock-order tests and outbox rollback/commit atomicity tests remain **not implemented / not verified**. Existing Mockito/JdbcTemplate tests do not prove PostgreSQL blocking or durable atomicity. No new source-path claim is made in this run because the remote source fetch paths used in the prior notes returned 404 for guessed package locations; resolve exact paths from the branch tree before editing.
+- Finance final-send balance revalidation is recorded as implemented in source, but dedicated test execution and provider-call lock-duration measurement remain outstanding. Payment-confirmation receipt/balance linkage is not claimed complete.
+
+### WhatsApp status
+
+- Existing roadmap records M1 settings/provider, M2 dispatch, templates/consent, shared webhook handling and Automation Engine integration as implemented/CI-verified at their named historical milestones. This does not establish live Meta account setup, production credentials, approved production templates or message delivery.
+- V61 remains phone-throughput metadata, not an account-restriction ledger. V62 WABA account lifecycle remains contract-limited: authoritative Meta-owned signed fixtures and event identity/scope/order semantics are still required before schema/parser/final-send enforcement. Do not infer expiry from `waba_ban_date` or allow provider REINSTATE to override local tenant/operator disablement, consent, template approval, recipient ownership or Finance preflight.
+- Outbound workers remain default-disabled. No live provider request or message was made.
+
+### Next bounded milestone
+
+1. Resolve exact Attendance source/test paths from the audit branch tree.
+2. Add deterministic independent-transaction PostgreSQL tests for both stream-lock acquisition orders and outbox rollback/commit atomicity; use bounded database lock observation rather than fixed sleeps.
+3. Execute against disposable PostgreSQL 17 and record exact test names/results.
+4. Measure Finance final-send lock duration and complete receipt/balance linkage coverage.
+5. Continue V62 only after authoritative Meta-owned fixtures establish its contract.
+6. Require exact-head push and PR workflows after each application change.
+
+### Scope and safety
+
+This run performed remote GitHub branch/documentation/Actions inspection and updated this audit record only. No local Maven, PostgreSQL, Node or Playwright command was executed. No application source, tests, dependencies, schema or migrations changed. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted changes.
