@@ -470,3 +470,29 @@ Remote GitHub branch/source inspection and audit documentation only. No merge, b
 ### Safety
 
 Remote GitHub inspection and audit documentation only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 07:18 IST
+
+### Exact branch and CI verification
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,004 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Retrieved exact-head workflow runs for checkpoint commit `42862e616f82c672028dd9090cc643775f2c5578`: push CI #1787 (run `47589005229`) and PR CI #1788 (run `47589011295`) both completed with conclusion **success**. These results verify that prior documentation checkpoint only.
+- The branch comparison confirms no commits behind the requested base. PR #10 remains the existing audit PR; no merge or base update was performed.
+
+### Fresh source-level regression review
+
+- Re-fetched `WhatsAppSharedWebhookService.java` (blob `f26e3eab1a02251ed592e0caeb01e14db2b1d7c1`): the parser still initializes `unroutedIgnored` and increments it for unsupported changes. There is no explicit `account_update` or `DISABLED_UPDATE` handler. This is a verified coverage/feature gap; no speculative account-state implementation was made without authoritative Meta-owned lifecycle fixtures and ordering semantics.
+- Re-fetched `WhatsAppSharedWebhookPostgresTest.java` (blob `e8844af4841b720d82aa2c7239bbd5b1d336789d`): the fixture requires `PHASE1_TEST_DATABASE_URL`. No database test was executed in this remote GitHub-only run. Do not point its randomized-tenant cleanup at production or a shared non-disposable database.
+- Re-fetched `StreamService.java` and `StreamServiceTest.java`: update/deactivation still use the tenant-scoped `findByIdAndTenantIdForUpdate` path; the two service tests only verify repository invocation with Mockito. They do not prove independent PostgreSQL transaction ordering. The two Attendance lock-order integration tests remain outstanding.
+- Re-fetched `apps/web/package.json` and CI workflow: frontend unit tests use Node `node:test`; CI uses Node 22 and `npm install`; no mounted React component renderer is declared in the inspected manifest. Finance race/unmount coverage and reproducible dependency-install strategy remain open.
+
+### Work, limitations and next milestone
+
+- Appended exact-head CI evidence and source blob identities to this audit. No application source, tests, dependencies, schema or migrations changed. No local Maven, PostgreSQL or frontend tests were run.
+- Next: (1) inspect Attendance controller/session transaction boundaries and existing PostgreSQL test fixture, then add deactivation-first and session-first tests using deterministic lock observation; (2) resolve frontend dependency reproducibility before selecting a minimal React DOM harness for Finance race/unmount tests; (3) obtain Meta-owned signed account lifecycle fixtures, then implement forward-only WABA event persistence, replay/conflict tests and final-send enforcement as a separate verified milestone.
+- No account restriction expiry is inferred from `waba_ban_date`; phone quality/throughput remains separate from WABA restriction state. Worker remains default-disabled. No live Meta integration or delivery is claimed.
+
+### Safety
+
+Remote GitHub inspection and audit-document update only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
