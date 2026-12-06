@@ -1218,3 +1218,34 @@ Test implementation is deliberately not claimed in this checkpoint. Remote GitHu
 2. Measure Finance final-send provider-call lock duration and verify payment-confirmation receipt/balance linkage.
 3. Resume V62 only after authoritative Meta-owned fixtures define the lifecycle event contract; add duplicate/stale/conflict tests before enforcement.
 4. Require exact-head push and PR workflows after every application-code change.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 03:48 IST
+
+### Live repository and exact-head CI reconciliation
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,025 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No base update or merge.
+- Queried Actions separately for push and pull-request events associated with checkpoint commit `027990dd8bafb4025d5a524235450cf4d56a7aea`: push run **47706537403** (#1829) and PR run **47706541613** (#1830), both completed successfully.
+- Inspected both job sets. All four jobs passed in each workflow: static checks, API/PostgreSQL Maven tests, web unit + Playwright + production build, and backend-authenticated browser tenant isolation. The browser job started the real API with disposable infrastructure and completed its authenticated tenant checks. These results verify the documentation checkpoint commit, not the missing dedicated Attendance scenarios.
+
+### Attendance, Finance and WhatsApp status
+
+- Attendance source/test review remains unchanged: tenant-qualified pessimistic stream locking and transactional outbox publication are present. Existing tests cover SQL/interaction shape and event publication; the two independent-transaction lock-order tests and outbox rollback/commit atomicity tests remain **not implemented / not verified**. No production defect was reproduced.
+- Finance final-send balance revalidation is present in the existing implementation history. Provider-call lock-duration measurement and payment-confirmation receipt/balance linkage remain open verification items.
+- WhatsApp M7b-21a / V61 remains phone-throughput metadata only. M7b-21b / V62 WABA account lifecycle remains contract-gated on authoritative Meta-owned signed fixtures defining event identity, account scope, timestamp and ordering. Do not infer expiry from `waba_ban_date`; a future REINSTATE path must not override local tenant/operator disablement, consent, approved-template, recipient-ownership or Finance checks.
+- WhatsApp dispatch/homework workers remain default-disabled; Finance DUE/OVERDUE queueing remains fail-closed. No live Meta registration, production credentials, approved production template or message delivery is claimed.
+
+### Next bounded implementation
+
+1. In a checkout/CI runner with disposable PostgreSQL 17, add and execute the two Attendance lock-order tests using independent transactions and bounded `pg_blocking_pids` observation.
+2. Add close/outbox rollback and successful-commit atomicity tests; run focused tests and the complete Maven suite.
+3. Measure Finance final-send provider-call lock duration and verify payment-confirmation receipt/balance linkage.
+4. Resume V62 only after authoritative Meta-owned fixtures establish the event contract; add duplicate/stale/conflict tests before enforcement.
+5. Continue requiring exact-head push and PR CI for application changes.
+
+### Verification boundary and safety
+
+- This run used remote GitHub branch comparison, file inspection and Actions job results. No local Maven, PostgreSQL, Node or Playwright command was executed.
+- This checkpoint changes audit documentation only. No application source, test, dependency, schema or migration was changed.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes.
