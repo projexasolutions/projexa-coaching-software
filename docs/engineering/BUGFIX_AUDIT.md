@@ -850,3 +850,50 @@ Implement the three Attendance PostgreSQL tests as one focused test-only change,
 ### Next milestone
 
 Implement the three Attendance PostgreSQL tests as one focused test-only change using deterministic transaction barriers and bounded database lock observation. Execute against disposable PostgreSQL 17, then require exact-head push and PR CI. Continue Finance lock-duration verification after Attendance is green. Keep V62 blocked until authoritative Meta fixtures establish the contract.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 18:15 IST
+
+### Branch and exact-head CI re-verification
+
+- PR #10 is open, draft and unmerged. Head is `114fd2f4b9b058c25d51f191099c261b3acbc6f1`; base is `feat/phase-1-auth-access`.
+- Compared the audit branch to the base: **1,015 commits ahead / 0 behind**. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact-head push run #1809 (`47642101387`) and PR run #1810 (`47642104616`) both completed successfully. All four jobs passed in each workflow: static, API, web, and backend-authenticated browser tenant isolation.
+- This verifies the current PR head only; it does not establish new Attendance PostgreSQL concurrency coverage or live Meta delivery.
+
+### Attendance source re-audit
+
+- Re-fetched `AttendanceController.java`, `AttendanceControllerTest.java`, and `StreamService.java` from the audit branch.
+- `createSession` is transactional. `requireBatchLocked` locks tenant-qualified batch, academic-year and class rows, then separately locks the optional stream row with `FOR UPDATE`. The separate lock is required because the stream is on the nullable side of the LEFT JOIN. `StreamService.update/delete` obtains the same tenant-qualified stream-row lock.
+- The second stream query rechecks `active=true` after acquiring the lock. Therefore, when deactivation commits first, the session path should reject; when session creation acquires the stream lock first, deactivation should wait. This is a source-level ordering analysis, not a reproduced PostgreSQL concurrency result.
+- Session close transitions OPEN to CLOSED with a tenant-qualified UPDATE and publishes `attendance.session.closed` plus per-student `attendance.absent` / `attendance.late` events through the domain event publisher in the same Spring transaction.
+- The current Attendance controller test has 15 test methods, all in a Mockito/JdbcTemplate unit-test class. It covers lock-query shape, validation, and mocked event publication, but contains no independent-transaction PostgreSQL test for stream deactivation or durable outbox rollback/commit atomicity.
+- No concrete production defect was reproduced. The remaining gap is database-level regression coverage.
+
+### Attendance checklist
+
+- [x] Tenant-qualified batch/academic/class lock path inspected.
+- [x] Separate optional stream lock and active-state recheck inspected.
+- [x] Stream update/deactivation lock path inspected.
+- [x] Session close and domain-event publication boundary inspected.
+- [x] Existing Mockito coverage boundary confirmed.
+- [ ] PostgreSQL independent-transaction test: session creation obtains stream lock first; stream deactivation is observed blocked and proceeds after release.
+- [ ] PostgreSQL independent-transaction test: stream deactivation commits first; subsequent session creation rejects the inactive stream.
+- [ ] Outbox atomicity test: rollback leaves no CLOSED transition or attendance event rows; commit persists the close and expected event rows exactly once.
+- [ ] Run the focused class against the disposable PostgreSQL 17 database and record exact test names/results.
+
+Use deterministic transaction barriers and bounded lock observation (e.g. `pg_blocking_pids`), not fixed sleeps. Do not copy timing-only assertions from unrelated tests. Do not run these tests against production or shared data.
+
+### WhatsApp contract boundary
+
+- Re-fetched `WhatsAppSharedWebhookService.java` and `WhatsAppSharedWebhookPostgresTest.java`. The shared callback validates bounded payload shape, resolves all WABA mappings, decrypts candidate tenant Meta App Secrets, validates the original raw-body HMAC, then locks and revalidates current tenant settings before routing. Existing PostgreSQL tests cover multi-WABA delivery routing, template-status fan-out and mixed-app-secret rejection.
+- The branch's WhatsApp migration sequence currently reaches V61 (phone throughput signals). No V62 WABA account lifecycle ledger is present in the reviewed migration sequence. V61 must not be treated as an account-restriction ledger.
+- V62 remains blocked on authoritative Meta-owned event fixtures/contracts for account-level scope, event identity and ordering. Do not infer expiry from ban dates or implement guessed restriction/reinstatement semantics. Any future restriction must remain subordinate to local tenant/operator disablement, recipient ownership, consent, template approval and Finance preflight.
+- Existing worker gates remain default-disabled. No production Meta credentials, approved production template, callback registration or delivery is claimed.
+
+### Execution boundary and next milestone
+
+- This run used remote GitHub source and Actions inspection. No local Maven, PostgreSQL, Node, Playwright or build command was executed.
+- No application source, test, dependency, schema or migration changed in this checkpoint; this is an evidence/documentation update only.
+- Next bounded implementation: add the three Attendance PostgreSQL tests, execute against the disposable CI database, then require exact-head push and PR CI. After Attendance is green, measure Finance final-send lock duration and continue the V62 contract review only when authoritative Meta fixtures are available.
+- No merge, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
