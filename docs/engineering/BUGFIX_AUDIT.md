@@ -641,3 +641,41 @@ Tests must use explicit transaction barriers and bounded lock observation/timeou
 ### Next milestone
 
 Implement the three Attendance PostgreSQL tests as one bounded test-only change, run the focused tests against disposable PostgreSQL 17, then run exact-head push and PR CI. Only after that milestone is green, proceed to the Finance mounted-component harness/dependency reproducibility and then the Meta-fixture-gated V62 implementation.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 13:14 IST
+
+### Branch and exact-head verification
+
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,010 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 is open, draft, mergeable and unmerged. Its head is `5c13d763f78420a3f09ef74f18271ecfe0fe6ac2`; base is unchanged.
+- Exact-head push CI #1799 (run `47620209649`) and PR CI #1800 (run `47620213852`) both completed successfully. Each passed static checks, Maven API/PostgreSQL tests, frontend unit/Playwright/build, and the separate backend-authenticated browser tenant-isolation job.
+- The backend-authenticated browser job successfully started the real Spring API with disposable PostgreSQL/Redis/RabbitMQ, seeded isolated test tenants/users, and completed the login/API/browser isolation assertions. This closes the earlier M7b-19 verification gate for the committed fixture. It is CI fixture evidence, not production deployment or Meta delivery evidence.
+
+### Attendance — next focused regression milestone
+
+- Revalidated the actual controller and publisher files. Session creation locks tenant-scoped batch/academic-year/class rows and separately locks the optional stream row; stream update/deactivation uses the tenant-scoped stream lock. This avoids attempting to lock the nullable side of a LEFT JOIN.
+- Attendance close publishes the session-closed and per-student ABSENT/LATE events through `JdbcDomainEventPublisher` within the controller transaction. The publisher uses Spring REQUIRED transaction semantics and inserts into `outbox_events`.
+- Existing controller tests verify SQL lock shape and event calls, but no dedicated Attendance PostgreSQL independent-transaction test was found in the reviewed Attendance package. No lock race or outbox atomicity defect has been reproduced.
+- Required bounded test-only milestone remains: (1) session-creation lock first, deactivation waits; (2) deactivation commits first, session creation rejects inactive stream; (3) close rollback leaves neither CLOSED state nor outbox rows, while commit persists the expected events exactly once. Use deterministic barriers/lock observation and bounded timeouts, not sleep-only assertions. Target only the disposable CI database.
+
+### WhatsApp account lifecycle
+
+- Official Meta references in the roadmap provide the bounded `account_update` / `ban_info.waba_ban_state` vocabulary (`FLAGGED`, `DISABLE`, `REINSTATE`) and WABA `status` / `health_status` concepts. They do not establish a complete normalized per-capability restriction and expiry contract for every callback.
+- V62 remains **not verified / contract-limited**: no durable WABA account ledger, parser, final-send account-state gate, replay/conflict PostgreSQL matrix or account-health UI is claimed. Keep phone throughput signals separate. `FLAGGED` is not an automatic messaging disable; `REINSTATE` cannot override local tenant/settings/operator/consent/template/payment gates; `waba_ban_date` is not treated as an expiry timestamp.
+- Next WhatsApp gate is Meta-owned signed fixtures or callbacks from a Meta-controlled test WABA establishing event envelope, event ordering, restriction scope and effective/expiry semantics. Only then implement a separate forward-only tenant/WABA-scoped ledger, duplicate/stale/conflict handling, and final-send enforcement under a documented lock order. Keep outbound dispatch default-disabled.
+
+### Finance and frontend
+
+- Finance invoice/payment final-send revalidation and PostgreSQL ordering test code are already present. Their exact local execution/load measurements remain separate from this successful general CI checkpoint; avoid describing the feature as missing.
+- Frontend CI uses Node 22, unit tests, Playwright and production build. The previous missing browser-fixture limitation is now closed for authenticated tenant isolation; mounted Finance component race/unmount coverage and reproducible dependency lockfile remain separate follow-ups.
+
+### Verification limits and safety
+
+- This checkpoint is based on GitHub source and workflow evidence. CI #1799/#1800 passed; no claim is made that a live Meta account, approved production template, webhook registration, outbound delivery or production deployment was exercised.
+- No application source, test, dependency, schema or migration changed in this checkpoint; only this audit document is updated. No local checkout or local uncommitted change was accessed.
+- No merge, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+### Next milestone
+
+Implement the three Attendance PostgreSQL integration tests as a bounded test-only change, run focused tests against disposable PostgreSQL 17, then require exact-head push and PR CI. After that, continue the Meta-fixture-gated V62 contract work; do not invent provider semantics to force implementation.
