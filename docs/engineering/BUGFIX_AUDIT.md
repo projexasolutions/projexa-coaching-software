@@ -554,3 +554,17 @@ Remote GitHub inspection and audit-document update only. No merge, base mutation
 ### Safety
 
 Remote GitHub inspection and audit-document update only. No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+### Finance final-send coverage correction — 2026-12-06
+
+A deeper fetch of the existing Finance/WhatsApp final-send sources corrects the earlier checklist wording that described live-balance final-send enforcement and its PostgreSQL tests as wholly pending.
+
+- `FinanceInvoiceReminderFinalSendService.java` (blob `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`) is present. The shared final-send transaction locks the active tenant, enabled/connected settings, approved template, recipient-consent advisory key, optional tenant-scoped invoice row (`FOR UPDATE`), and fenced queue claim before the final preparation and provider request.
+- `WhatsAppDispatchPreparationService.java` (blob `1898effce37e71507fd41b49a0c5dbc5d6ba9f6d`) invokes `FinanceInvoiceReminderPreflightService.revalidate` during preparation. That preflight reads invoice/student data by tenant + invoice ID, rejects fully-paid/ineligible balances and stale reminder dates/offsets, validates current student/primary-guardian recipient linkage, and refreshes supported invoice variables from the current balance.
+- `FinanceInvoiceReminderPreflightServiceTest.java` (blob `5dee75da137f68d6155feeea2d64eb1bb2c606f3`) covers partial-payment variable refresh, fully-paid suppression, wrong-tenant/missing invoice, stale date/offset, current primary guardian and unsupported variables.
+- `FinanceInvoiceReminderFinalSendPostgresTest.java` (blob `a0efeb9dcf6937fab4f925186be72411c5293084`) includes PostgreSQL scenarios for payment-lock-first suppression and dispatch-lock-first serialization, plus student/guardian owner changes and cross-tenant relationship rejection. The tests require the dedicated `PHASE1_TEST_DATABASE_URL`; they were inspected but not executed in this remote GitHub-only run.
+
+**Corrected status:** Finance final-send live revalidation and invoice lock-order test code are implemented in the branch; execution against the disposable PostgreSQL test database and exact-head CI verification remain unverified in this run. Keep the remaining Finance checklist focused on running the integration tests, reviewing lock-duration/timeout behavior under load, and verifying the final-send test uses the real preflight path where appropriate. The bounded provider call intentionally holds relevant row locks to serialize the paid-before-send race; monitor the operational contention rather than describing this as unimplemented.
+
+No application source or test files changed as part of this correction; documentation only.
