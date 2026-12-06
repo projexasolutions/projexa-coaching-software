@@ -1182,3 +1182,39 @@ Test implementation is deliberately not claimed in this checkpoint. Remote GitHu
 2. Measure Finance final-send lock duration and verify payment-confirmation receipt/balance linkage.
 3. Resume V62 only after authoritative Meta-owned event fixtures establish the contract.
 4. Require exact-head push and PR workflows after application changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 03:21 IST
+
+### Live repository and exact-head verification
+
+- Re-read audit branch ref: `audit/continuous-bugfix-loop-2026-11` at `2c6a5a76072b48d1544a7e74fcbd001d75463b1f`.
+- Re-read base ref: `feat/phase-1-auth-access` at `458fa5628e0cca60500046887c17be3011e731d4`. Merge base remains the base commit.
+- Recomputed GitHub compare: **1,024 commits ahead / 0 behind**. PR #10 remains open, draft and unmerged. No merge, force update or base mutation.
+- Queried Actions for the exact current head SHA, separately by event: push run **47696625434** (#1827) and pull-request run **47696629707** (#1828) both completed with conclusion **success**. These are workflow-level success records; no additional per-job count is inferred.
+
+### Attendance audit — coverage boundary retained
+
+- Reconciled the current audit note with the live branch. Existing controller/StreamService tests assert SQL lock invocation and close-event publication; they are not equivalent to independent PostgreSQL transaction contention tests.
+- Existing repository patterns remain available in `HomeworkLifecycleConcurrencyPostgresTest`, `InstituteSetupStateTransitionPostgresTest` and `HomeworkAssignmentOutboxPostgresTest`.
+- Remaining Attendance work: (1) session-creation-first lock contention, (2) deactivation-first rejection, (3) close/outbox rollback atomicity, and (4) successful commit persistence exactly once. No reproducible production defect was established in this run.
+- The remote GitHub connector provides source and Git operations but not a local Maven/PostgreSQL 17 runtime. I therefore did not create concurrency tests that could not be compiled and executed here, and do not claim those tests passed.
+
+### Finance and WhatsApp gates
+
+- Finance final-send balance revalidation remains recorded in the existing implementation history. Provider-call lock-duration measurement and payment-confirmation receipt/balance linkage remain open verification items.
+- WhatsApp's existing roadmap records the official Meta Cloud API foundation, tenant-scoped encrypted settings, outbound queue/dispatch, templates, consent, webhook processing and Automation Engine integration as implemented at historical checkpoints. This is not evidence of live Meta registration, production credentials, approved production templates or delivered messages.
+- V61 is phone-throughput metadata only. V62 WABA account restriction handling remains contract-gated on authoritative Meta-owned signed fixtures that establish event identity, WABA scope, event time and ordering. Do not infer ban expiry from undocumented fields; provider REINSTATE must not override local tenant/operator disablement, consent, template approval, recipient ownership or Finance preflight. Workers remain default-disabled.
+
+### Verification boundary and safety
+
+- This run performed remote GitHub ref/compare/PR/file/Actions reads and updated this audit document. No local Maven, PostgreSQL, Node or Playwright command was executed.
+- Documentation only changed in this checkpoint. No application source, tests, dependencies, schema or migrations changed; no application defect fix is claimed.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, Meta request, provider send or worker activation. Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes.
+
+### Next bounded implementation
+
+1. In a checkout/CI runner with disposable PostgreSQL 17, add and execute the two Attendance lock-order tests and outbox rollback/commit atomicity tests using bounded lock observation (not fixed sleeps).
+2. Measure Finance final-send provider-call lock duration and verify payment-confirmation receipt/balance linkage.
+3. Resume V62 only after authoritative Meta-owned fixtures define the lifecycle event contract; add duplicate/stale/conflict tests before enforcement.
+4. Require exact-head push and PR workflows after every application-code change.
