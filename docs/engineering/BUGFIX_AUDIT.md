@@ -1007,3 +1007,25 @@ Implement the three Attendance PostgreSQL regression cases as one bounded test-o
 - No application source, test, dependency, schema or migration changed. The three Attendance PostgreSQL tests remain unimplemented/unverified.
 - Next bounded implementation: add those three tests using deterministic transaction barriers and bounded PostgreSQL lock observation; run only against disposable PostgreSQL 17, then require exact-head push and PR CI.
 - No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 21:59 IST
+
+### Live repository and CI re-verification
+
+- Confirmed audit branch head `49e56cd2f4d773768d941a202abe9548447c9a6c`; PR #10 remains open, draft, unmerged, and targets `feat/phase-1-auth-access`. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the canonical CI workflow and Attendance controller/test source from this exact ref. CI defines four jobs: static, API/PostgreSQL, web (unit + Playwright + build), and backend-authenticated browser tenant isolation.
+- Exact-head PR workflow run #181? (run ID 47668266403) completed successfully across all four jobs.
+- Exact-head push workflow run ID 47668261301 passed static, API/PostgreSQL and web, but its backend-authenticated browser job failed before API startup: Maven Central returned HTTP 429 while resolving Spring Boot plugin/dependency descriptors for `spring-boot:run`. This is an external dependency rate-limit failure, not a reproduced application or browser-test failure. The failed job was safely re-run (GitHub accepted rerun); its result is pending. Do not describe push CI as fully green until that rerun completes.
+
+### Attendance and WhatsApp scope
+
+- Attendance source remains as previously reviewed: tenant-qualified batch/academic/class locks; separate optional stream-row lock with active-state recheck; StreamService update/deactivation uses the same tenant-qualified pessimistic lock; close and JDBC outbox insertion participate in the caller transaction.
+- Attendance's dedicated independent-transaction PostgreSQL lock-order and outbox rollback/commit tests remain unimplemented. Existing AttendanceControllerTest is Mockito/JdbcTemplate unit coverage and is not a substitute. No production defect was reproduced.
+- WhatsApp V61 is phone-throughput metadata only. V62 WABA account lifecycle remains unimplemented/contract-limited pending authoritative Meta-owned fixtures. Finance final-send lock-duration measurement remains outstanding. Outbound workers remain default-disabled.
+
+### Verification boundary and next action
+
+- No local Maven/PostgreSQL/Node/Playwright execution was possible through the remote GitHub connector. The successful PR workflow is verified; the push browser job is awaiting retry after Maven Central HTTP 429.
+- Next: inspect the rerun result; then implement the bounded Attendance PostgreSQL test-only milestone using deterministic transaction barriers and bounded PostgreSQL lock observation. Execute only against disposable CI PostgreSQL 17 and require exact-head push + PR CI.
+- No application code, test, dependency, schema or migration changed in this checkpoint. No merge, base mutation, production database access, data deletion, secret alteration, Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
