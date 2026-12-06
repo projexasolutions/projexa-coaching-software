@@ -600,3 +600,44 @@ A repository-wide Git tree inspection corrected the previous Attendance/Stream c
 
 - This run performed remote GitHub source/tree inspection, exact-head workflow verification and this audit-document update only. No application source, test, dependency, schema or migration was changed. No local Maven/PostgreSQL/Node/Playwright command was run.
 - No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 12:23 IST
+
+### Repository state and source revalidation
+
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,009 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 is the existing review path; no merge/base update.
+- Re-fetched the actual JDBC Attendance implementation at `services/api/src/main/java/com/projexa/coaching/attendance/controller/AttendanceController.java` (blob `7b262cfcc941024cdca6363ccd118ead64c8f24f`), its unit test (blob `4363f167a58ba2ea259469b11fcc12a6eafd8270`), `JdbcDomainEventPublisher.java` (blob `1acd976a791f90624481c92c7e5641a9905dec2d`) and `OutboxPublisher.java` (blob `2de7e7eedffe67c811beddc2762d5187db35cd70`).
+- Attendance session creation is transactional and locks tenant-qualified batch/academic-year/class rows, then separately locks the nullable stream row with `FOR UPDATE`. `StreamService.update/delete` use the same tenant-qualified pessimistic stream lock. The current Mockito test asserts SQL lock shape/order only; it does not prove PostgreSQL blocking/serialization.
+- Attendance close changes the session to CLOSED and publishes the session-closed and per-student ABSENT/LATE events inside the controller transaction. `JdbcDomainEventPublisher.publish` inserts into `outbox_events` with Spring `@Transactional` default REQUIRED semantics; the publisher therefore participates in the caller transaction when invoked through the Spring proxy. Existing close unit tests verify emitted event types but do not prove outbox rollback/commit atomicity against PostgreSQL.
+- The CI workflow provisions a disposable PostgreSQL 17 `projexa_phase1` service and exports `PHASE1_TEST_DATABASE_URL`; Maven runs Java 21 `mvn -B test`. Testcontainers dependencies are present. This establishes CI fixture availability, not a new test result.
+- Re-fetched `StreamService.java` and `StreamRepository.java`: stream lifecycle changes lock only the tenant-scoped stream row; they do not acquire a batch lock. Therefore the inspected paths establish a shared stream lock, but no deadlock was reproduced from these two paths. Do not overstate the lock-order risk.
+
+### Attendance milestone checklist
+
+- [x] Tenant-scoped session creation and active-resource validation source inspected.
+- [x] Stream lifecycle pessimistic lock source inspected.
+- [x] Session close and outbox publication boundary inspected.
+- [ ] PostgreSQL independent-transaction test: session creation holds stream lock while deactivation waits; verify final committed state/order.
+- [ ] PostgreSQL independent-transaction test: deactivation commits first; subsequent session creation rejects inactive stream.
+- [ ] PostgreSQL outbox atomicity test: transaction rollback leaves neither CLOSED transition nor attendance outbox events; commit persists the close and its ABSENT/LATE events exactly once.
+- [ ] Run these tests on the dedicated disposable CI/local database and record exact test names/results.
+
+Tests must use explicit transaction barriers and bounded lock observation/timeouts, not sleep-only assertions. Never target production/shared databases.
+
+### WhatsApp and Finance status revalidation
+
+- Re-read `WHATSAPP_ROADMAP.md`: the existing M1–M7 foundation includes tenant settings/provider abstraction, asynchronous dispatch, template/consent checks, shared Meta webhook routing, automation action and domain event sources. Worker remains default-disabled; live Meta credentials, approvals and delivery are not established.
+- WABA account lifecycle V62 remains unimplemented. The shared webhook's unsupported signed changes are not yet durably processed as account-state events. Require authoritative Meta-owned fixtures establishing event identity, scope and ordering before a forward-only tenant/WABA ledger, replay/conflict/stale handling and final-send restriction enforcement. Do not infer expiry from `waba_ban_date` or conflate phone-quality signals with WABA restrictions.
+- Finance final-send live invoice/payment revalidation and PostgreSQL test code are already present per the prior correction. Remaining work is to execute the dedicated tests and measure bounded provider-call lock duration/contention; do not label this feature wholly missing.
+- Frontend CI currently uses Node 22 and `npm install`; the package manifest has no mounted React component test renderer or checked-in package lock at this ref. A deterministic dependency strategy and mounted Finance race/unmount coverage remain open.
+
+### Verification and limitations
+
+- This checkpoint is remote GitHub source inspection and audit-document update only. No Maven, PostgreSQL, Node, Playwright or frontend build command was run in this environment. No exact-head CI success is claimed for this update.
+- No application source, tests, dependency, schema or migration changed. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+- Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+### Next milestone
+
+Implement the three Attendance PostgreSQL tests as one bounded test-only change, run the focused tests against disposable PostgreSQL 17, then run exact-head push and PR CI. Only after that milestone is green, proceed to the Finance mounted-component harness/dependency reproducibility and then the Meta-fixture-gated V62 implementation.
