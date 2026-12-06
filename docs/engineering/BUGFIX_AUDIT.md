@@ -1063,3 +1063,32 @@ Implement the three Attendance PostgreSQL regression cases as one bounded test-o
 ### Scope and safety
 
 This run performed remote GitHub branch/documentation/Actions inspection and updated this audit record only. No local Maven, PostgreSQL, Node or Playwright command was executed. No application source, tests, dependencies, schema or migrations changed. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 00:07 IST
+
+### Live repository and exact-head CI reconciliation
+
+- Queried PR #10 directly: it remains **open, draft and unmerged**, with head `audit/continuous-bugfix-loop-2026-11` and base `feat/phase-1-auth-access`. The PR head SHA is `936dede2cfec5b6282f3e73097b479e2ec25eefc`; base SHA and merge base remain `458fa5628e0cca60500046887c17be3011e731d4`.
+- Recomputed branch comparison: **1,021 commits ahead / 0 behind**. This supersedes the earlier 1,018–1,019 figures in older conversation checkpoints.
+- Queried workflow runs by the exact PR head SHA, separately for `push` and `pull_request`: push run **47682140678** and PR run **47682146211** both completed with conclusion **success**. This is exact-head evidence for the current code/documentation head; it does not imply live Meta delivery or close test gaps not present in the suite.
+
+### Current engineering gates (reconciled against the repository's recorded milestones)
+
+- Attendance: the audit's last source-backed gap remains independent-transaction PostgreSQL proof for both stream-lock acquisition orders and close/outbox rollback/commit atomicity. The existing Mockito/controller coverage is not a substitute. No new Attendance production defect is asserted by this run.
+- Finance: final-send balance revalidation and invoice-reminder infrastructure are present in the recorded milestones; provider-call lock-duration measurement and payment-confirmation receipt/balance linkage remain explicit follow-up verification items.
+- WhatsApp: M7b-20 template quality/category and M7b-21a phone-throughput signals are recorded as verified by their named PostgreSQL/CI runs. V61 is not an account-restriction ledger. M7b-21b/WABA account lifecycle remains a separate contract-gated milestone; do not infer expiry or reinstatement behavior from undocumented fields. Dispatch/homework workers remain default-disabled; no production credentials, approved production template, live callback registration or message delivery is claimed.
+- The PR description records M7b-19 backend-authenticated browser verification as completed on push #1502 / PR #1503, including actual Spring login/JWT, PostgreSQL-backed role/tenant isolation and Redis rate limiting. This is historical evidence for that milestone, not a substitute for exact-head CI above.
+
+### Scope and verification boundary
+
+- This run performed remote GitHub PR/ref/compare/Actions inspection and updated this audit record. The remote connector does not expose the user's local checkout or uncommitted local changes; no claim is made about their state.
+- No local Maven, PostgreSQL, Node or Playwright command was executed in this run. No application source, test, dependency, schema or migration was changed.
+- No merge, base update, destructive migration, production database access, data deletion, secret alteration, Meta request, provider send or worker activation.
+
+### Next bounded implementation
+
+1. Resolve the exact Attendance integration-test fixture and transaction-proxy paths from the current branch tree before editing; add deterministic independent-transaction lock-order and outbox atomicity tests, then execute against disposable PostgreSQL 17.
+2. Measure Finance final-send lock duration and close payment-confirmation receipt/balance linkage coverage.
+3. Resume WABA account lifecycle only after authoritative Meta-owned payload fixtures establish event identity, scope, timestamp and ordering; add duplicate/stale/conflict tests before final-send enforcement.
+4. Require exact-head push and PR CI for every application-code change and record per-job outcomes.
