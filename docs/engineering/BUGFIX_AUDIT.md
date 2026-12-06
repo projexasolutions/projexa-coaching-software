@@ -679,3 +679,51 @@ Implement the three Attendance PostgreSQL tests as one bounded test-only change,
 ### Next milestone
 
 Implement the three Attendance PostgreSQL integration tests as a bounded test-only change, run focused tests against disposable PostgreSQL 17, then require exact-head push and PR CI. After that, continue the Meta-fixture-gated V62 contract work; do not invent provider semantics to force implementation.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-06 14:22 IST
+
+### Branch and CI re-verification
+
+- Recompared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,011 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact commit `1965a9d30d7f7ce61eacf4518e18fe0c756bdbdf` has push CI #1801 (run `47624439227`) and PR CI #1802 (run `47624445173`), both completed successfully.
+- Retrieved job-level results for both runs: static source/migration checks, Maven API with disposable PostgreSQL, frontend unit/Playwright/build, and backend-authenticated browser tenant isolation all completed with success. This verifies that commit; it does not imply local execution in this run or live Meta delivery.
+- PR #10 remains the existing draft review path. No merge or base update.
+
+### Attendance source re-audit
+
+- Re-fetched `AttendanceController.java`, `AttendanceControllerTest.java`, `StreamService.java`, `JdbcDomainEventPublisher.java`, the Maven POM and CI workflow from the audit branch.
+- Session creation runs transactionally and locks tenant-scoped batch/academic-year/class rows, then separately locks the active stream row. Stream update/deactivation obtains a tenant-qualified pessimistic write lock through `findByIdAndTenantIdForUpdate`.
+- The existing controller test `createSessionLocksBatchToSerializeSessionSlotCreation` verifies SQL lock query shape/order with Mockito. It does not establish PostgreSQL blocking or independent-transaction serialization.
+- Session close publishes `attendance.session.closed` plus per-student `attendance.absent` / `attendance.late` events. `JdbcDomainEventPublisher.publish` is Spring `@Transactional` and inserts into `outbox_events`; when invoked through its Spring proxy from the controller transaction it participates in the existing transaction. Existing close tests mock the publisher and therefore do not establish durable rollback/commit atomicity.
+- No reproduced Attendance production defect is asserted from this source review. The gap remains missing dedicated PostgreSQL integration coverage, not proof that the current lock or outbox implementation is broken.
+
+### Attendance milestone checklist
+
+- [x] Tenant-qualified session/batch/academic-resource locking inspected.
+- [x] Stream update/deactivation pessimistic lock inspected.
+- [x] Transactional close and outbox publisher boundary inspected.
+- [x] Existing Mockito test limitation identified.
+- [ ] PostgreSQL independent-transaction test: session creation holds the stream lock while deactivation waits; verify final committed state.
+- [ ] PostgreSQL independent-transaction test: deactivation commits first; subsequent session creation rejects the inactive stream.
+- [ ] Outbox atomicity test: rollback leaves no close transition or attendance events; commit persists the close and expected event rows exactly once.
+- [ ] Run focused tests against the dedicated disposable PostgreSQL database and record exact test names/results.
+
+Use deterministic transaction barriers and bounded lock observation/timeouts, not sleep-only assertions. The CI workflow provisions a disposable `projexa_phase1` PostgreSQL 17 database for Maven tests. Never point these tests at production or shared data. No Attendance test source was changed in this checkpoint because a safe, executable integration-test implementation and local test execution were not available through this remote inspection session.
+
+### WhatsApp and Finance status
+
+- Finance final-send invoice/payment revalidation and PostgreSQL ordering test code remain implemented; this checkpoint does not relabel them as missing. Focus remaining verification on executing the targeted class and measuring bounded provider-call lock duration/contestion.
+- WABA account lifecycle V62 remains contract-limited and not implemented. Do not invent account restriction scope, expiry semantics, or event identity. Obtain Meta-owned signed fixtures or controlled test-WABA callbacks before adding a separate tenant/WABA ledger, replay/conflict handling, PostgreSQL tests and final-send restriction enforcement.
+- Existing outbound worker gates remain default-disabled. No Meta credentials, approved production template, callback registration or live delivery is claimed.
+
+### Safety and limitations
+
+- This run used remote GitHub source inspection and workflow results only. No Maven, PostgreSQL, Node, Playwright or production build command was executed locally.
+- No application source, test, dependency, schema or migration changed. This entry records verification and the next bounded test milestone only.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+### Next milestone
+
+Implement the three Attendance PostgreSQL integration tests as a focused test-only change, run them against disposable PostgreSQL 17, then require exact-head push and PR CI. Continue the Finance targeted test/lock-duration verification after Attendance is green. Keep V62 blocked until authoritative Meta event fixtures establish its contract.
