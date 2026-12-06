@@ -967,3 +967,43 @@ Use deterministic transaction barriers and bounded lock observation (e.g. `pg_bl
 ### Next milestone
 
 Implement the three Attendance PostgreSQL regression cases as one bounded test-only change, execute them against disposable PostgreSQL 17, and require exact-head push + PR CI. After Attendance is green, measure Finance final-send lock duration. Resume V62 only after authoritative Meta-owned fixtures establish the lifecycle contract.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-06 21:08 IST
+
+### Live branch comparison and review state
+
+- Recomputed comparison of `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,018 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains the existing open review path. Keep it draft and unmerged; no base update.
+- Re-fetched the audit document, CI workflow, Attendance controller, Attendance Mockito test, StreamService and StreamRepository directly from the audit branch. The current file blobs include AttendanceController `7b262cfcc941024cdca6363ccd118ead64c8f24f`, AttendanceControllerTest `4363f167a58ba2ea259469b11fcc12a6eafd8270`, StreamService `fb87881d391c12dcc7b8c41d2778a0e9fa9c887c`, StreamRepository `(current branch content)`, and CI workflow `c3f5835ab1734c71cb6b2e53daf5f9ff6c29edf3`.
+
+### Attendance source audit — expanded transaction review
+
+- Reconfirmed `createSession` is transactional and calls `requireBatchLocked`: tenant-qualified batch/academic-year/class rows are locked first, then the optional stream row is separately locked with `FOR UPDATE` and rechecked active. `StreamService.update/delete` obtains the same tenant-qualified pessimistic stream lock.
+- Rechecked the remainder of the controller: `close` performs a tenant-qualified OPEN-to-CLOSED update, builds the closed-session payload, and publishes the session-closed and per-student ABSENT/LATE events before returning. `JdbcDomainEventPublisher.publish` is Spring `@Transactional` (default REQUIRED), so its JDBC insert participates in the caller's transaction when invoked through the injected Spring bean.
+- The current `AttendanceControllerTest` verifies SQL lock shape/order and mocked event types, but it does not establish blocking between independent PostgreSQL transactions or durable outbox rollback/commit behavior. The reviewed `InstituteSetupStateTransitionPostgresTest` demonstrates bounded `pg_stat_activity`/`pg_blocking_pids` observation and transaction proxies; the Homework concurrency test has fixture examples but includes fixed-sleep assertions that should not be copied.
+- No concrete production defect was reproduced. The identified gap remains missing Attendance-specific PostgreSQL regression tests, not evidence that the current implementation is broken.
+
+### Attendance milestone — still open
+
+- [x] Controller, stream service/repository and transaction publisher reviewed together.
+- [x] Tenant predicates and separate nullable-stream lock path inspected.
+- [x] Existing unit-test coverage boundary confirmed.
+- [ ] PostgreSQL independent-transaction test: session creation owns stream lock; deactivation is observed blocked, then completes after session transaction releases.
+- [ ] PostgreSQL independent-transaction test: deactivation commits first; session creation rejects the now-inactive stream.
+- [ ] Outbox atomicity test: rollback leaves neither CLOSED state nor attendance events; successful commit persists close and expected events exactly once.
+- [ ] Execute the focused test class against the disposable PostgreSQL 17 CI database and record exact test names/results.
+
+### WhatsApp / Finance gates
+
+- The existing audit roadmap records V56–V61 webhook, template-quality and phone-throughput work. V61 is phone-level throughput metadata, not WABA account restriction state.
+- V62 remains not implemented/verified and contract-limited. Require authoritative Meta-owned signed lifecycle fixtures that establish account/WABA scope, event identity and ordering before adding account-state persistence, replay/conflict handling and final-send enforcement. Do not infer expiry from ban-date fields or let a provider REINSTATE override local tenant/operator disablement, recipient ownership, consent, template approval or Finance preflight.
+- Finance final-send balance revalidation remains implemented in source; dedicated execution and bounded provider-call lock-duration measurement remain outstanding. Outbound WhatsApp and homework-reminder workers remain default-disabled.
+
+### Verification boundary and next action
+
+- This checkpoint used remote GitHub file/ref inspection only. No Maven, PostgreSQL, Node, Playwright or production command was executed in this run; no new CI result is claimed.
+- No application source, test, dependency, schema or migration changed. The three Attendance PostgreSQL tests remain unimplemented/unverified.
+- Next bounded implementation: add those three tests using deterministic transaction barriers and bounded PostgreSQL lock observation; run only against disposable PostgreSQL 17, then require exact-head push and PR CI.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
