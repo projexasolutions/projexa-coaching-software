@@ -496,3 +496,31 @@ Remote GitHub inspection and audit documentation only. No merge, base mutation, 
 ### Safety
 
 Remote GitHub inspection and audit-document update only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-06 08:18 IST
+
+### Exact branch and CI verification
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,005 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Verified exact-head workflows for `2b22fe5bb47b30c53e968d4ebf4fa58ff7a007c5`: push CI #1789 (run `47595016876`) and PR CI #1790 (run `47595020421`) both completed successfully. These validate the previous audit-document checkpoint, not new application implementation.
+- PR #10 remains unmerged. No base branch update or merge was performed.
+
+### Fresh source-level review and corrected frontend finding
+
+- Re-fetched `WhatsAppSharedWebhookService.java` (blob `f26e3eab1a02251ed592e0caeb01e14db2b1d7c1`) and `WhatsAppSharedWebhookPostgresTest.java` (blob `e8844af4841b720d82aa2c7239bbd5b1d336789d`). There is still no explicit `account_update` / `DISABLED_UPDATE` lifecycle handler; unsupported fields are counted as `unroutedIgnored`. Existing PostgreSQL tests do not establish account lifecycle transitions.
+- Reconfirmed webhook integration-test isolation: requires `PHASE1_TEST_DATABASE_URL` containing local `projexa_phase1`, uses Flyway `cleanDisabled(true)`, and creates randomized tenant fixtures. No database tests were run in this remote-only cycle; never point the fixture at production/shared data.
+- Re-fetched `StreamService.java` and `StreamServiceTest.java`: tenant-qualified pessimistic stream lock remains in update/deactivation. Current tests are Mockito-only; both independent PostgreSQL transaction order tests remain open.
+- **Frontend correction:** `apps/web/package.json` does declare React/React DOM 18.3.1, but no React DOM testing renderer/testing-library dependency or mounted-component test script is present. CI installs with Node 22 and `npm install`; the package lock is absent at this branch revision. Do not describe React itself as missing. Finance mounted-component race/unmount coverage and deterministic dependency installation remain open.
+
+### WhatsApp status and next milestone
+
+- M1 settings/provider, outbound queue, template/consent and existing automation action are documented as implemented in `WHATSAPP_ROADMAP.md`; live Meta setup/delivery remain external and unverified. Finance payment-confirmation linkage/live balance revalidation remains pending. The worker remains default-disabled.
+- V62 account lifecycle handling remains **not implemented**. No migration, parser, durable account ledger, replay/conflict PostgreSQL tests, final-send account restriction or account-health UI is claimed. Require Meta-owned signed fixtures and documented state semantics before implementation; do not infer expiry from `waba_ban_date`, invent event IDs or conflate phone quality with WABA restrictions.
+- Next: (1) inspect Attendance session transaction boundary and existing PostgreSQL concurrency fixtures, then implement both deterministic lock-order tests in the dedicated disposable database; (2) establish lockfile/install reproducibility and add a minimal mounted React test harness for Finance race/unmount behavior; (3) obtain authoritative lifecycle fixtures, then implement V62 ledger and replay/conflict tests before final-send enforcement.
+
+### Verification and safety
+
+- This checkpoint contains remote source inspection and exact-head CI verification only. No application source, tests, dependency, schema or migration changed; no local Maven/PostgreSQL/frontend tests were run.
+- No merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted changes.
