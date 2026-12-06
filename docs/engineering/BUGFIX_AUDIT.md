@@ -436,3 +436,37 @@ Remote GitHub inspection and documentation update only. No merge, base mutation,
 ### Safety
 
 Remote GitHub branch/source inspection and audit documentation only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-06 06:09 IST
+
+### Exact-head repository and CI verification
+
+- Re-read the audit branch ref and compared it with `feat/phase-1-auth-access`: **1,003 commits ahead / 0 behind**. The merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Current branch head before this checkpoint: `d926e1a6e260c0bd01ca3a9c7245f7c3de395daf`.
+- Retrieved exact-head workflow runs for that commit: push CI #1785 (run `47583753617`) and PR CI #1786 (run `47583758012`) both completed with conclusion **success**. This verifies the prior audit documentation checkpoint only; it is not evidence that V62 or the remaining Attendance/Finance tests are implemented.
+- PR #10 remains open and targets `feat/phase-1-auth-access`; no merge was performed.
+
+### Revalidated WhatsApp account lifecycle boundary
+
+- Re-fetched the current branch `WhatsAppSharedWebhookService.java` and `WhatsAppSharedWebhookPostgresTest.java`. The shared processor still routes template status/quality/category, phone quality and message/status changes, while unsupported fields increment `unroutedIgnored`. There is still no explicit durable `account_update` / `DISABLED_UPDATE` handler.
+- The existing PostgreSQL suite still tests multi-WABA delivery routing, WABA template-status fan-out, mixed Meta App Secret rejection and V59 phone mapping uniqueness. It does not test account restriction transitions.
+- The test fixture requires `PHASE1_TEST_DATABASE_URL` pointing to a local dedicated `projexa_phase1` database and runs Flyway with `cleanDisabled(true)`. Its cleanup removes only randomly generated test-tenant rows, but the suite must not be run against production or a shared non-disposable database. No database test was executed in this remote-only run.
+- Preserve current signature-before-lock ordering, exact matching App Secret selection, active tenant/WABA mapping and phone ownership checks. Keep phone quality/throughput separate from WABA account restrictions. The minimal V62 contract remains fixture-backed documented states only; exact payload digest for byte-identical replay; quarantine conflicting same-time events; do not infer expiry from `waba_ban_date`, invent an event ID or apply undocumented capability scopes.
+- V62 remains **not implemented**: no migration, parser, ledger, replay/conflict tests, final-send account gate or account-health UI is claimed.
+
+### Attendance and Finance status
+
+- **Attendance:** tenant-qualified pessimistic stream locks remain in place. Existing tests do not establish the two independent-transaction PostgreSQL lock orderings (deactivation-first rejection and session-first serialization). No new Attendance defect was reproduced in this checkpoint.
+- **Finance:** mounted React request-race/unmount coverage and payment-confirmation receipt/live-balance verification remain open. Frontend dependency reproducibility must be settled before adding a new component-test dependency. No new Finance defect was reproduced in this checkpoint.
+- The PR's prior verification records include API suite 437 tests with zero failures/errors/skips, frontend unit suite 38/38, Chromium E2E 11/11 and successful TypeScript/Vite build at the earlier M7b-15 checkpoint. Those are historical checkpoint results, not fresh executions in this run.
+
+### Work, verification and next milestone
+
+- Appended this exact-head comparison and CI evidence. No application source, tests, dependency, schema or migration was changed; no local Maven/frontend tests were run.
+- Next: (1) implement and run Attendance's two PostgreSQL lock-order tests in a verified disposable database; (2) make Finance component-test dependency installation reproducible and add race/unmount coverage; (3) obtain Meta-owned signed account lifecycle fixtures, then implement the minimal forward-only ledger and PostgreSQL replay/conflict tests before final-send enforcement.
+- Exact-head CI must be retrieved again for the commit created by this documentation update before reporting its status.
+
+### Safety
+
+Remote GitHub inspection and audit documentation only. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
