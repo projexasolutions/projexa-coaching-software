@@ -772,3 +772,34 @@ Implement the three Attendance PostgreSQL integration tests as a focused test-on
 ### Next milestone
 
 Implement the three Attendance PostgreSQL tests as one focused test-only change, using the existing disposable database convention and deterministic synchronization. Run the focused test class, then require exact-head push and PR CI. Continue Finance lock-duration verification after Attendance is green. Keep V62 blocked until authoritative Meta lifecycle fixtures establish the supported contract.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 15:47 IST
+
+### Exact branch and CI re-verification
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,013 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 head is exactly `c99ca733b7665f6160948f0aef0b5eb4c8fb4cfe`, base remains the merge-base SHA above, state open/draft, merged=false.
+- Exact-head push workflow run `47632878408` and PR workflow run `47632882524` both completed successfully. All four jobs passed in each: static checks, Maven API/PostgreSQL, frontend unit/Playwright/build, and backend-authenticated browser tenant isolation.
+- This is the first exact-head verification for the current PR head; prior reports had stopped at the preceding commit. No live Meta callback, production account approval, production migration or WhatsApp delivery is implied.
+
+### Attendance implementation gate — source recheck
+
+- Re-fetched `AttendanceController.java`, `AttendanceControllerTest.java`, `JdbcDomainEventPublisher.java`, `services/api/pom.xml` and `.github/workflows/ci.yml` from the audit branch.
+- Session creation is a Spring transaction. It obtains tenant-qualified batch/academic-year/class locks, then separately locks the active stream row. The existing Mockito test verifies the SQL lock-query sequence but cannot prove PostgreSQL blocking/serialization.
+- Session close emits the close event and per-student absent/late events through the JDBC outbox publisher. The publisher is transactional; existing controller tests mock it and therefore do not establish durable commit/rollback atomicity.
+- CI provisions a disposable PostgreSQL 17 database named `projexa_phase1`; Maven Surefire includes `*Test.java`. This is suitable infrastructure for the missing focused tests.
+- No Attendance PostgreSQL concurrency test was added in this run. The remote repository connector can inspect and commit files but does not provide a safe local Maven/PostgreSQL execution environment in this run. Adding an unexecuted test with guessed schema fixtures would create false confidence. No production defect is asserted without reproduction.
+
+### WhatsApp milestone status
+
+- Existing PR evidence records V60 template quality/category processing and V61 phone-throughput signal routing as verified by CI. V61 remains a throughput signal, not an account restriction ledger.
+- M7b-21b / account lifecycle remains blocked on a sufficiently authoritative Meta-owned event contract and fixtures. Do not infer expiry from `waba_ban_date`, treat `FLAGGED` as an automatic send disable, or allow `REINSTATE` to override local tenant/operator disablement, recipient ownership, consent, template approval or Finance checks.
+- Outbound dispatch and homework reminder gates remain default-disabled; Finance DUE/OVERDUE remains fail-closed. No live Meta credentials, production approved template, callback registration or message delivery is claimed.
+
+### Safety and next milestone
+
+- No source, test, dependency, schema or migration was changed in this checkpoint; only this audit record is appended.
+- Next bounded implementation: add Attendance PostgreSQL independent-transaction tests for (1) session-lock-first/deactivation-waits, (2) deactivation-commits-first/session-rejects, and (3) close/outbox rollback+commit atomicity. Use deterministic barriers and bounded PostgreSQL lock observation, run against the disposable CI database, and require exact-head push + PR CI before marking verified.
+- After Attendance is green, resume V62 only with authoritative signed Meta lifecycle fixtures. Keep PR #10 draft and unmerged.
+- No base update, merge, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
