@@ -897,3 +897,34 @@ Use deterministic transaction barriers and bounded lock observation (e.g. `pg_bl
 - No application source, test, dependency, schema or migration changed in this checkpoint; this is an evidence/documentation update only.
 - Next bounded implementation: add the three Attendance PostgreSQL tests, execute against the disposable CI database, then require exact-head push and PR CI. After Attendance is green, measure Finance final-send lock duration and continue the V62 contract review only when authoritative Meta fixtures are available.
 - No merge, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 18:35 IST
+
+### Branch and exact-head CI
+
+- Re-read audit branch ref: `audit/continuous-bugfix-loop-2026-11` points to `f8e120df46ffcb978dd752e093258d83f1f0b8be`; its parent is `114fd2f4b9b058c25d51f191099c261b3acbc6f1`.
+- PR #10 is open and unmerged; the PR head is the audit branch. Keep it draft and do not merge.
+- Queried the repository's latest Actions runs. Push run **47651215817** and PR run **47651222000** both completed with conclusion `success` for the exact head `f8e120df46ffcb978dd752e093258d83f1f0b8be`. These are the newest workflow records and supersede the prior checkpoint's “new CI pending” note.
+- CI workflow definition has four jobs: static checks, Maven API tests against disposable PostgreSQL 17, frontend unit/Playwright/build, and backend-authenticated browser tenant isolation. The workflow run summaries report success; this remote inspection did not execute commands locally.
+
+### Attendance source/test recheck
+
+- Confirmed repository paths under `services/api/src/...` (not the earlier guessed `apps/api` path). Re-fetched `AttendanceController.java`, `AttendanceControllerTest.java` and `.github/workflows/ci.yml` at the audit ref.
+- `createSession` is transactional and calls `requireBatchLocked`; the controller uses a separate stream-row lock after locking batch/academic-year/class resources. The source comment explains that PostgreSQL cannot lock the nullable side of the LEFT JOIN. The active stream is rechecked after locking.
+- `close` transitions only a tenant-qualified OPEN session, then publishes the session-closed event and per-student ABSENT/LATE events through `DomainEventPublisher` inside the transaction.
+- The current `AttendanceControllerTest` is a Mockito/JdbcTemplate unit test. It does not provide independent PostgreSQL transactions for lock ordering or durable outbox rollback/commit assertions. No Attendance-specific PostgreSQL concurrency test was found in the recursive tree search at this head.
+- No production defect was reproduced. This remains a regression-coverage gap, not evidence that the lock implementation is broken.
+
+### WhatsApp contract boundary
+
+- The existing branch documentation and source history establish V56–V59 shared webhook/security work and V60/V61 template-quality and phone-throughput work. The current shared callback remains the official Meta Cloud API integration path; no unofficial WhatsApp Web automation is introduced.
+- V61 is phone-throughput metadata, not WABA account restriction state. V62 remains unimplemented/blocked pending authoritative Meta-owned lifecycle payload fixtures that define event identity, WABA/account scope and ordering. Do not infer ban expiry or reinstatement semantics from undocumented fields.
+- Existing worker and homework-reminder gates remain default-disabled. No production Meta credentials, approved live template, callback registration or delivery is claimed.
+
+### Verification limits and next milestone
+
+- This checkpoint used GitHub source/ref/Actions inspection only. No local Maven, PostgreSQL, Node, Playwright or production command was run. The successful Actions results are the exact-head verification evidence.
+- No application source, tests, dependencies, schema or migrations changed. This entry records the latest verification and corrects the previous “CI pending” status.
+- Next implementation should be a bounded Attendance test-only change: independent-transaction stream-lock-first/deactivation-waits; deactivation-commits-first/session-rejects; and close/outbox rollback plus commit atomicity. Use deterministic barriers and bounded PostgreSQL lock observation, then execute against the disposable CI database before marking verified. After that, resume V62 only with authoritative Meta fixtures.
+- No merge, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
