@@ -928,3 +928,42 @@ Use deterministic transaction barriers and bounded lock observation (e.g. `pg_bl
 - No application source, tests, dependencies, schema or migrations changed. This entry records the latest verification and corrects the previous “CI pending” status.
 - Next implementation should be a bounded Attendance test-only change: independent-transaction stream-lock-first/deactivation-waits; deactivation-commits-first/session-rejects; and close/outbox rollback plus commit atomicity. Use deterministic barriers and bounded PostgreSQL lock observation, then execute against the disposable CI database before marking verified. After that, resume V62 only with authoritative Meta fixtures.
 - No merge, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-06 19:35 IST
+
+### Branch and exact-head verification
+
+- Queried the live branch ref and recomputed comparison against `feat/phase-1-auth-access`: **1,017 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The live audit branch head at inspection is `f8e120df46ffcb978dd752e093258d83f1f0b8be`. This supersedes stale SHAs quoted in some conversation summaries; do not treat those unverified SHAs as current repository state.
+- PR #10 remains the existing unmerged draft; no merge or base update.
+- Exact-head push run #1813 (`47652967039`) and PR run #1814 (`47652973533`) both completed successfully for this head. All four jobs passed in each workflow: static source/migration checks, Maven API tests, frontend unit + Playwright + production build, and backend-authenticated browser tenant-isolation checks. The job-level records confirm the API step ran `mvn -B test`; web ran `npm install --no-audit --no-fund`, `npm run test:unit`, `npm run test:e2e`, and `npm run build`; authenticated browser tests started the real API and seeded disposable tenants.
+- This CI evidence validates the current branch head; it does not close the specifically missing Attendance PostgreSQL lock-order/outbox tests, nor does it prove live Meta delivery.
+
+### Attendance implementation gate
+
+- Latest reviewed source checkpoint still establishes: transactional session creation; tenant-qualified batch/academic-year/class locking; separate optional stream-row lock and active-state recheck; stream update/deactivation uses the same tenant-qualified pessimistic stream lock; session close and domain-event publication share the transaction.
+- Existing Attendance tests remain Mockito/JdbcTemplate based and do not prove independent PostgreSQL transaction ordering or durable outbox rollback/commit atomicity.
+- No production defect was reproduced in the reviewed source. Treat this as a real database-regression-coverage gap, not a claim that the locking code is defective.
+- Required test-only milestone remains:
+  1. Independent transaction A creates a session and holds the stream lock; transaction B attempts deactivation; assert B is blocked using bounded PostgreSQL lock observation, release A, then assert B completes.
+  2. Deactivation commits first; a later session creation must reject the inactive stream.
+  3. Close/outbox rollback leaves neither the CLOSED transition nor attendance event rows; successful commit persists the close and expected events exactly once.
+- Use deterministic barriers and bounded `pg_blocking_pids`/database observation, not fixed sleeps. Run only against the disposable PostgreSQL 17 CI database. Do not add guessed fixtures or claim tests executed where no Maven/PostgreSQL execution occurred.
+
+### WhatsApp and Finance status
+
+- Re-read the current WhatsApp roadmap's latest contract refinement. V61 remains phone-throughput metadata, not account restriction state. V62 remains **not verified / contract-limited**; no parser, account ledger or final-send account restriction enforcement is claimed.
+- Official Meta's surfaced bounded contract includes `account_update` and `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, and `REINSTATE`. Do not infer expiry from `waba_ban_date`; do not let REINSTATE override local tenant/operator disablement, consent, template approval, recipient ownership or Finance preflight. Obtain Meta-owned signed fixtures and establish event identity/order before implementing V62 persistence and replay/conflict tests.
+- Finance final-send balance revalidation remains implemented in source; dedicated execution and provider-call lock-duration measurements remain outstanding. Do not claim payment-confirmation receipt/balance linkage or production provider behavior without tests.
+- Keep outbound worker default-disabled. No live Meta credentials, production-approved template, callback registration or message delivery is claimed.
+
+### Scope and safety
+
+- This checkpoint is remote GitHub branch/source/Actions inspection plus this documentation update. No local Maven, PostgreSQL, Node or Playwright command was run in this environment.
+- No application source, test, dependency, schema or migration changed in this checkpoint. The exact-head CI passed, but the Attendance-specific tests above remain unimplemented/unverified.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+### Next milestone
+
+Implement the three Attendance PostgreSQL regression cases as one bounded test-only change, execute them against disposable PostgreSQL 17, and require exact-head push + PR CI. After Attendance is green, measure Finance final-send lock duration. Resume V62 only after authoritative Meta-owned fixtures establish the lifecycle contract.
