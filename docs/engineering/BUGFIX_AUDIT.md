@@ -1092,3 +1092,38 @@ This run performed remote GitHub branch/documentation/Actions inspection and upd
 2. Measure Finance final-send lock duration and close payment-confirmation receipt/balance linkage coverage.
 3. Resume WABA account lifecycle only after authoritative Meta-owned payload fixtures establish event identity, scope, timestamp and ordering; add duplicate/stale/conflict tests before final-send enforcement.
 4. Require exact-head push and PR CI for every application-code change and record per-job outcomes.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 01:04 IST
+
+### Live branch comparison and source re-verification
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,022 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The audit branch remains separate; no merge or base update.
+- Re-fetched the exact Attendance controller and tests from the audit branch. `AttendanceControllerTest` currently contains Mockito/JdbcTemplate tests for the session-create SQL lock sequence and close-event publication, including three expected event types. It does **not** open independent PostgreSQL transactions or prove lock blocking/serialization or durable outbox rollback/commit atomicity. `StreamServiceTest` has two Mockito tests proving update/delete call the tenant-scoped `findByIdAndTenantIdForUpdate`; it does not prove database contention.
+- This confirms the outstanding Attendance gap is narrower than earlier shorthand: source/unit assertions exist; the two real PostgreSQL lock-order tests and transactional outbox atomicity test remain absent. No production defect was reproduced.
+- The web manifest remains React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3 and Playwright 1.65.1. Its unit script explicitly enumerates Node `node:test` helpers; there is no mounted React component test renderer declared. Do not introduce an extra renderer or dependency without a separately justified compatibility/reproducibility change.
+
+### WhatsApp roadmap reconciliation
+
+- Re-read the current `WHATSAPP_ROADMAP.md` contract refinement. V61 is phone-throughput signal metadata, not an account-restriction ledger.
+- V62 WABA account lifecycle remains contract-limited. The documented bounded Meta signal vocabulary includes `account_update` / `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, and `REINSTATE`; no evidence in this repository establishes `waba_ban_date` as an expiry timestamp or defines all partner offboarding semantics.
+- No V62 migration/parser/final-send enforcement was added. Require Meta-owned signed fixtures establishing event identity, WABA scope, event time and ordering before implementing append-only tenant/WABA state, dedupe/stale/conflict handling and final-send gating. REINSTATE may clear only provider restriction and must not override tenant/operator disablement, consent, approved-template status, recipient ownership or Finance preflight.
+- Live Meta delivery, production-approved templates, callback registration and worker activation remain unverified/not claimed. Keep workers default-disabled.
+
+### Coverage checklist and next bounded milestone
+
+- [x] Re-fetch current Attendance controller and unit tests.
+- [x] Re-fetch StreamService unit tests and verify tenant-scoped lock invocation coverage.
+- [x] Confirm Attendance tests do not prove PostgreSQL two-transaction ordering or outbox atomicity.
+- [ ] Add deterministic PostgreSQL test: session transaction owns stream lock; deactivation is observed blocked with bounded `pg_blocking_pids`/activity polling; release session transaction; verify deactivation completes.
+- [ ] Add inverse PostgreSQL test: deactivation commits first; session creation rejects inactive stream.
+- [ ] Add outbox atomicity test: rollback leaves no CLOSED transition or orphan attendance events; commit persists the close and expected events exactly once.
+- [ ] Execute focused tests against disposable PostgreSQL 17 and record exact test names/results.
+- [ ] Measure Finance final-send provider-call lock duration and complete payment-confirmation receipt/balance linkage verification.
+- [ ] Resume V62 only after authoritative Meta-owned fixtures establish the event contract.
+
+### Verification boundary and safety
+
+- This run performed remote GitHub branch comparison and source/document inspection. No local Maven, PostgreSQL, Node or Playwright command was executed; no new CI result is claimed for this checkpoint.
+- No application source, tests, dependencies, schema or migrations changed. This checkpoint records a test-coverage boundary rather than claiming the missing tests were implemented.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes.
