@@ -1,6 +1,6 @@
 # Projexa Coaching OS — WhatsApp automation roadmap
 
-## Current implementation snapshot — 2026-12-05
+## Current implementation snapshot — 2026-12-07
 
 - **M1 settings/provider foundation:** tenant-scoped settings, encrypted credentials, restricted access, official Meta Cloud API abstraction and mocked connection checks are implemented and CI-verified. Live Meta account setup and provider delivery remain external blockers.
 - **M2 outbound dispatch:** persisted queue, claim fencing, idempotency, retry/backoff, rate limits, cancellation, dead-letter handling and shared final-send transaction are implemented. The worker remains default-disabled.
@@ -20,7 +20,7 @@
 - **Next:** resolve V62 event identity, scope and ordering from Meta-owned fixtures; then implement append-only account-state handling and final-send enforcement with PostgreSQL regression tests. Attendance PostgreSQL lock-order tests and Finance mounted-component race tests also remain open.
 
 **Branch:** audit/continuous-bugfix-loop-2026-11  
-**Status date:** 2026-12-05  
+**Status date:** 2026-12-07  
 **Provider:** official Meta WhatsApp Business Platform / Cloud API only
 
 ## Architecture contracts verified (M0 discovery)
@@ -3491,3 +3491,13 @@ Official Meta documentation now provides a bounded starting contract for WABA ac
 **Implementation status: IN PROGRESS / not verified.** V62 should add a forward-only, tenant/WABA-scoped signal ledger, exact enum/date validation, deduplication, per-WABA serialization and stale/conflicting event protection. FLAGGED is an alert only; DISABLE is an explicit provider restriction; REINSTATE may clear only the provider restriction and must never override tenant suspension, settings disable, operator kill switch, consent, template approval or recipient/payment checks. `waba_ban_date` is not treated as an expiry timestamp. Partner app installation/offboarding semantics remain out of scope until separately documented by Meta.
 
 Required PostgreSQL cases: FLAGGED no-send-state mutation, DISABLE final-send block, REINSTATE preserving independent disable gates, duplicate replay, stale event, conflicting same-time event, multi-tenant WABA fan-out restricted to the verified app-secret set, mixed-secret rejection and unknown-state fail-closed handling. No migration/parser/final-send behavior is claimed until those tests pass CI. Worker remains default-disabled.
+
+
+## Scheduled contract checkpoint — 2026-12-07 06:23 IST
+
+- Reconciled the opening implementation snapshot date with the latest scheduled audit. Historical milestone entries remain unchanged.
+- The official Meta references cited in the M7b-21b refinement establish a bounded vocabulary for `account_update` and `ban_info.waba_ban_state` (`FLAGGED`, `DISABLE`, `REINSTATE`). They do **not**, by themselves, establish a complete operational contract for every account alert, restriction scope/capability, expiry, partner offboarding, or event ordering.
+- V62 remains **contract-limited / not implementation-verified**. Do not treat the documentation vocabulary as a substitute for Meta-owned signed fixtures or captured callbacks from a Meta-controlled test WABA. Keep unknown or ambiguous account events from enabling dispatch.
+- Before V62 code: obtain fixtures with event identity, WABA scope, event timestamp/order, restriction discriminator and any expiry semantics; then add append-only tenant/WABA persistence, duplicate/stale/conflict tests, multi-tenant routing tests, and final-send enforcement. REINSTATE may clear only provider restriction and must preserve tenant/operator disablement, consent, approved template, recipient ownership and Finance checks.
+- Attendance PostgreSQL lock-order and outbox atomicity tests, plus Finance provider-call lock-duration and payment-confirmation receipt/balance linkage checks, remain open.
+- No application source, migration, provider configuration or worker state changed in this contract/documentation reconciliation. No live Meta delivery is claimed.
