@@ -1914,3 +1914,32 @@ No merge, base mutation, force-push, destructive migration, production database 
 
 - This checkpoint used remote GitHub source, PR, comparison and Actions inspection. No local Maven/PostgreSQL/Node/Playwright command was run.
 - Documentation only; no application source, test, dependency, schema or migration changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 02:19 IST
+
+### Live repository and CI reconciliation
+
+- Re-fetched PR #10 and the audit branch. PR remains **OPEN, DRAFT, UNMERGED**; head is `f0388671f5f4074f3af362ac82cd09f9b1c839de`, base is `feat/phase-1-auth-access`, and base/merge-base SHA remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Fresh compare reports **1,046 commits ahead / 0 behind**. This replaces stale counts in prior conversational summaries.
+- Exact-head push workflow #1870 (run 47899822938) completed successfully: all four jobs passed — API/PostgreSQL, static, web (unit/Playwright/build), and backend-authenticated browser tenant isolation.
+- No pull_request workflow run was returned for this exact head; do not describe the current head as 8/8 or claim PR CI passed. The successful push run is the only newly verified workflow for this head.
+- Run: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47899822938
+
+### Source-level module re-audit
+
+- Attendance: re-fetched `AttendanceController.java`, `StreamService.java`, `StreamServiceTest.java`, and `AttendanceControllerTest.java`. Session creation locks batch/academic/class records, then separately locks and rechecks the optional stream; stream update/deactivation uses tenant-qualified `findByIdAndTenantIdForUpdate`. The service tests verify Mockito lock invocation only, and controller tests mock JdbcTemplate. The four real PostgreSQL gaps remain: both session-create/deactivation lock orders and closure outbox rollback/commit atomicity. No new production defect is established by this source review.
+- Communication: current `CommunicationControllerTest` covers participant/title/message bounds and transactional annotations using mocked JdbcTemplate. It does not demonstrate authenticated two-tenant HTTP denial for foreign conversation IDs, non-members, or inactive users. Treat this as a test-coverage gap, not a confirmed authorization defect; inspect controller predicates and tenant-qualified SQL before writing integration assertions.
+- Finance/WhatsApp: `FinanceInvoiceReminderFinalSendPostgresTest` is an existing PostgreSQL integration suite with a disposable test database and cleanup scoped to generated tenant fixtures. Retain its existing final-send race/consent/template/recipient coverage; do not create a parallel suite. The separate payment-confirmation event → Automation Engine → WhatsApp queue → final-send path still needs a direct end-to-end regression. Existing payment-verification concurrency coverage remains separate.
+- WhatsApp: M1–M7b and V56–V61 are recorded in the roadmap as implementation/CI milestones, but production credentials, approved production templates, callback registration and live delivery are not verified. V62 remains **contract-blocked** pending Meta-owned signed fixtures for event identity, scope and ordering. Do not infer expiry from `waba_ban_date`; preserve tenant/operator disablement and all consent/template/recipient/finance gates. Worker and homework dispatch remain default-disabled; Finance DUE/OVERDUE remains fail-closed.
+
+### Execution boundary and next bounded milestone
+
+- This run used remote GitHub source, PR, compare and Actions reads. No Maven, PostgreSQL, Node or Playwright command was executed locally in this run.
+- No new application defect was reproduced, so no unexecuted test code or speculative application change was committed. Next executable work remains: (1) deterministic Attendance PostgreSQL transaction-order/outbox tests; (2) Finance payment-confirmation-to-queue/final-send integration; (3) authenticated Communication cross-tenant negative API tests after confirming route-level authorization and SQL predicates.
+- Every new application change must receive exact-head push and PR workflows before being marked verified.
+
+### Safety
+
+- Documentation-only checkpoint. No application source, test, dependency, schema or migration changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+- Remote GitHub operations cannot inspect or modify the user's local checkout or uncommitted local changes.
