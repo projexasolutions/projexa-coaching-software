@@ -1943,3 +1943,29 @@ No merge, base mutation, force-push, destructive migration, production database 
 
 - Documentation-only checkpoint. No application source, test, dependency, schema or migration changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
 - Remote GitHub operations cannot inspect or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 03:17 IST
+
+### Repository and CI reconciliation
+
+- Confirmed the dedicated branch exists and compared it with `feat/phase-1-auth-access`: **1047 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. No base update or merge.
+- Reconciled exact-head workflows for `afe24a754a649d5582971b086dd5f9ae701d540b`: push run #1871 (success) and PR run #1872 (success). Both workflow runs report completed successfully. This verifies that checkpoint only; it does not close the open database and integration coverage gaps.
+- The latest source inventory remains consistent with the prior audit: Attendance stream locking is implemented but the two independent-transaction PostgreSQL lock-order tests and outbox rollback/commit tests remain open. Finance already has extensive final-send PostgreSQL coverage; do not duplicate it. The distinct payment-confirmation -> Automation Engine -> queue -> final-send integration proof remains pending. Communication still needs authenticated two-tenant negative HTTP coverage.
+
+### WhatsApp roadmap status
+
+- Re-read the current `WHATSAPP_ROADMAP.md` opening snapshot. M1-M5 and much of M7b have documented CI-backed implementation; event availability is not equivalent to production activation.
+- Finance payment-confirmation WhatsApp linkage and live receipt/balance preflight remain pending. Finance due/overdue remains fail-closed; dispatch worker and homework reminder activation remain default-disabled.
+- V62 WABA account lifecycle remains contract-limited. The documented Meta vocabulary does not establish all event identity, restriction scope, expiry or ordering semantics. Do not infer expiry from `waba_ban_date`; do not let REINSTATE override tenant/operator disablement, consent, template approval, recipient ownership or finance checks. Require Meta-owned signed fixtures or controlled-WABA callbacks before schema/parser/final-send changes.
+
+### Next implementation gates
+
+1. Add deterministic PostgreSQL tests for both Attendance lock orders using independent transactions and bounded database-observed synchronization; add outbox atomicity tests.
+2. Add the missing Finance payment-confirmation end-to-end test without duplicating existing final-send/payment concurrency cases.
+3. Add authenticated Communication foreign-tenant/non-member/inactive-user API tests.
+4. For each application change, run exact-head push and PR workflows and record executed/failed/skipped jobs. Keep V62 blocked until authoritative fixtures are available.
+
+### Scope and safety
+
+This checkpoint is source/CI reconciliation and documentation only. No application source, tests, dependencies, schema or migrations changed. Remote GitHub access does not expose the local checkout or local uncommitted changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
