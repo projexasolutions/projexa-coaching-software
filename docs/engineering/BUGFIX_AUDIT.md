@@ -1969,3 +1969,37 @@ No merge, base mutation, force-push, destructive migration, production database 
 ### Scope and safety
 
 This checkpoint is source/CI reconciliation and documentation only. No application source, tests, dependencies, schema or migrations changed. Remote GitHub access does not expose the local checkout or local uncommitted changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 03:53 IST
+
+### Repository and exact-head evidence
+
+- Recomputed compare against `feat/phase-1-auth-access`: **1,048 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. This supersedes the 1,047 count in the preceding checkpoint. The dedicated audit branch remains separate; PR #10 remains the draft review path.
+- Reconciled the prior checkpoint commit `c5fae95479b68e1081f97429b586aab9b7700ea5`: push workflow #1873 and PR workflow #1874 both completed successfully. The available workflow-run records report successful conclusions. This verifies that prior checkpoint, not this documentation update or any unexecuted local test.
+- No new application defect was reproduced in this run. No application test or build was executed locally; GitHub Actions is the available executable verification source.
+
+### Module audit — remaining evidence gaps
+
+- **Attendance:** Re-read `StreamService` and `StreamServiceTest`. Update/deactivation uses tenant-qualified `findByIdAndTenantIdForUpdate`; the two service tests are Mockito invocation tests only. The Attendance controller separately locks the optional stream row after batch/academic/class checks, avoiding the nullable-side LEFT JOIN lock problem. Real PostgreSQL tests remain outstanding for both transaction orders (create-first serialization; deactivate-first rejection) and session-close/outbox rollback + successful commit atomicity. No production defect is established by this source pass.
+- **Finance:** Preserve the existing PostgreSQL final-send and payment-concurrency coverage; do not duplicate those suites. The distinct payment-confirmation event -> Automation Engine -> WhatsApp queue -> final-send integration remains a separate gap and must revalidate live outstanding balance, tenant/rule state, consent, approved template, recipient ownership and idempotency at dispatch.
+- **Communication:** Authenticated HTTP negative tests remain outstanding for foreign-tenant conversation IDs, non-member access and inactive users. Existing mocked controller tests are not sufficient proof of two-tenant enforcement; treat this as a coverage gap until route predicates and tenant-qualified SQL are exercised.
+
+### WhatsApp roadmap boundary
+
+- M1–M7b and V56–V61 remain documented as implemented/CI-backed milestones; this does not prove production credentials, Meta app/WABA approval, production template approval, webhook registration or live delivery.
+- Finance payment-confirmation WhatsApp linkage remains pending. Finance DUE/OVERDUE and homework dispatch remain fail-closed/default-disabled.
+- V62 remains contract-blocked. Meta's documented `FLAGGED`, `DISABLE`, `REINSTATE` vocabulary is not enough to infer all event identity, restriction scope, expiry or ordering semantics. Do not infer expiry from `waba_ban_date`. Require Meta-owned signed fixtures or controlled-WABA callbacks before persistence/parser/final-send changes; REINSTATE must never override tenant/operator disablement, consent, template approval, recipient ownership or Finance checks.
+
+### Next bounded work
+
+1. Add deterministic Attendance PostgreSQL lock-order tests using independent transactions and database-observed synchronization (not timing-only sleeps), plus outbox atomicity assertions.
+2. Add one direct Finance payment-confirmation-to-queue/final-send regression without duplicating existing payment/final-send cases.
+3. Add authenticated Communication two-tenant negative API tests after confirming controller authorization and tenant-qualified query predicates.
+4. Keep V62 blocked until authoritative event fixtures are available. For each application change, verify exact-head push and PR workflows before marking it complete.
+
+### Safety and execution boundary
+
+- This checkpoint used remote GitHub source, compare and Actions reads plus an audit-document update only. No Maven/PostgreSQL/Node/Playwright command was executed in this run.
+- No application source, tests, dependencies, schema or migrations changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+- Remote GitHub access cannot inspect or modify the user's local checkout or local uncommitted changes.
