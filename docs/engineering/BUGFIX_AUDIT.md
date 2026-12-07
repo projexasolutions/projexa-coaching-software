@@ -1891,3 +1891,26 @@ No merge, base mutation, force-push, destructive migration, production database 
 
 - This run used remote GitHub source/ref/PR reads and exact-head Actions results. The four CI jobs in each workflow are the execution evidence; no separate local Maven/PostgreSQL/Node/Playwright command was run in this automation execution.
 - This checkpoint changes audit documentation only. No application source, tests, dependency, schema or migration changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 00:44 IST
+
+### Repository and exact-head CI
+
+- PR #10 head is `d13d4e0c6243708bd1fca33e26e68652b7ba014f`; PR remains OPEN, DRAFT and UNMERGED against `feat/phase-1-auth-access`.
+- Live comparison: **1,045 ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact-head PR workflow #1870 (run 47895384699) passed all four jobs: API/PostgreSQL, static, web and backend-authenticated browser tenant isolation.
+- Exact-head push workflow #1869 (run 47895376154) passed API, static and web, but its backend-authenticated browser job failed before application startup because Maven Central returned HTTP 429 while resolving plugin metadata/artifacts (Spring Boot Maven plugin 3.5.6 dependencies). This is an external dependency-rate-limit failure, not a test assertion or application regression. The failed push job was re-run; retry is queued at checkpoint time.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47895376154 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47895384699.
+
+### Coverage and next work
+
+- Attendance source protocol remains tenant-qualified pessimistic stream locking; the four independent PostgreSQL transaction/outbox cases remain open. Existing Mockito lock-invocation tests are not equivalent to database concurrency proof.
+- Finance same-payment idempotency and concurrent partial-payment balance tests already exist. Do not duplicate them; add the distinct payment-confirmation → Automation Engine → WhatsApp queue/final-send test with live balance, recipient ownership, approved template, consent and tenant checks.
+- Communication two-tenant negative authenticated API coverage remains to be reconciled against current tests before adding anything.
+- WhatsApp M1–M7b foundations and V60/V61 are recorded as CI-backed code milestones, not live Meta delivery. V62 account lifecycle remains contract-limited pending Meta-owned signed fixtures for event identity, restriction scope and ordering. Worker/homework dispatch remain default-disabled; Finance DUE/OVERDUE remains fail-closed.
+
+### Verification boundary and safety
+
+- This checkpoint used remote GitHub source, PR, comparison and Actions inspection. No local Maven/PostgreSQL/Node/Playwright command was run.
+- Documentation only; no application source, test, dependency, schema or migration changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or uncommitted local changes.
