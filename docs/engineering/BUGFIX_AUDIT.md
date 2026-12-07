@@ -1853,3 +1853,41 @@ No merge, base mutation, force-push, destructive migration, production database 
 
 - This checkpoint reverified remote GitHub source, PR metadata and exact-head Actions results. No local Maven/PostgreSQL/Node/Playwright command was run in this automation execution.
 - This update changes audit documentation only. No application source, tests, dependencies, schema or migration changed. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 00:20 IST
+
+### Repository and exact-head CI reconciliation
+
+- Re-read the live branch ref and PR #10. Branch head is `e9b9dc1d040f21c779b7a294429fbd6712009dfc`; PR remains OPEN, DRAFT and UNMERGED, targeting `feat/phase-1-auth-access`.
+- Recomputed comparison: **1,044 commits ahead / 0 behind**; base and merge base remain `458fa5628e0cca60500046887c17be3011e731d4`. Earlier conversational counts of 1,045 were not supported by the current compare response; this exact comparison is authoritative for this checkpoint.
+- Exact-head push workflow #1866 (run 47873623026) completed successfully: `api`, `static`, `web`, and backend-authenticated browser tenant-isolation jobs all passed.
+- Exact-head PR workflow #1867 (run 47873642348) completed successfully: the same four jobs all passed. **8/8 job results passed across both exact-head workflows.**
+- CI links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47873623026 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47873642348.
+
+### Attendance source/test re-audit
+
+- Re-fetched `academics/service/StreamService.java`, `academics/service/StreamServiceTest.java`, and `attendance/controller/AttendanceControllerTest.java` from this exact branch head.
+- `StreamService.update/delete` use tenant-qualified `findByIdAndTenantIdForUpdate`; the existing service tests only verify Mockito lock-method invocation. They do not establish real PostgreSQL lock ordering.
+- Attendance session creation locks the batch/academic/class rows and then separately locks/rechecks the optional stream row, avoiding a nullable-side LEFT JOIN lock. The existing controller unit test verifies SQL shape, not independent transaction behavior.
+- The four PostgreSQL coverage gaps remain: both creation/deactivation transaction orders; rollback of session closure and all earlier outbox inserts when a later insert fails; successful closure committing exactly the expected session/ABSENT/LATE events. No reproducible production defect is asserted from this read-only source review.
+
+### Finance / WhatsApp boundary
+
+- Existing Finance PostgreSQL tests already cover same-payment idempotency and concurrent partial-payment balance protection; do not duplicate them.
+- Finance payment-confirmation-to-Automation-Engine-to-WhatsApp-queue/final-send remains a distinct downstream integration gate. The test must revalidate tenant/settings, live invoice/payment state, approved template, recipient ownership and consent immediately before dispatch.
+- WhatsApp roadmap currently records M1–M7b foundations and V60/V61 webhook signals as CI-backed code milestones. This does not mean live Meta delivery or production activation. V62 account lifecycle remains contract-limited; do not infer expiry/order/scope from `waba_ban_date` or allow REINSTATE to override independent tenant/operator disablement and final-send guards.
+- The worker and homework dispatch remain default-disabled; Finance DUE/OVERDUE remains fail-closed. No production credentials, app/WABA approval, production template approval, webhook registration or delivery is claimed.
+
+### Next bounded work
+
+1. Add deterministic Attendance PostgreSQL transaction tests using barriers/lock observation rather than fixed sleeps, plus outbox rollback/commit assertions in the disposable CI database.
+2. Add only the missing Finance payment-confirmation-to-queue/final-send integration case; retain existing payment verification concurrency coverage.
+3. Add Communication two-tenant negative API tests for foreign conversation IDs, non-members and inactive users if the current test inventory does not already provide equivalent authenticated HTTP coverage.
+4. Continue V62 only after authoritative Meta-owned signed fixtures/callbacks establish event identity, scope, timestamp and ordering semantics.
+5. Require exact-head push and PR CI for every application change.
+
+### Verification boundary and safety
+
+- This run used remote GitHub source/ref/PR reads and exact-head Actions results. The four CI jobs in each workflow are the execution evidence; no separate local Maven/PostgreSQL/Node/Playwright command was run in this automation execution.
+- This checkpoint changes audit documentation only. No application source, tests, dependency, schema or migration changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
