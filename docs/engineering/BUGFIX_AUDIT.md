@@ -1249,3 +1249,33 @@ Test implementation is deliberately not claimed in this checkpoint. Remote GitHu
 - This run used remote GitHub branch comparison, file inspection and Actions job results. No local Maven, PostgreSQL, Node or Playwright command was executed.
 - This checkpoint changes audit documentation only. No application source, test, dependency, schema or migration was changed.
 - No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 06:23 IST
+
+### Live repository comparison
+
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,026 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains the dedicated review path; no merge or base update was performed.
+- Re-read the current WhatsApp roadmap and reconciled its opening status date to 2026-12-07. Historical milestone records were retained.
+
+### Module audit status
+
+- **Attendance:** tenant-qualified pessimistic stream locking and transactional JDBC outbox publication remain present in the audited source. Existing unit coverage checks lock invocation/SQL shape and close-event types; independent PostgreSQL transaction ordering and outbox rollback/commit atomicity remain unverified. Required tests: session-create-first blocks deactivation; deactivation-first causes session creation to reject; forced close failure rolls back both session state and outbox; successful close persists the expected event set exactly once.
+- **Finance:** final-send balance revalidation is present in the recorded implementation. Provider-call lock-duration measurement and payment-confirmation receipt/balance linkage remain open.
+- **WhatsApp:** the roadmap records tenant settings/encryption, official Meta Cloud API abstraction, asynchronous queue/dispatch, templates, consent, shared webhook routing and Automation Engine action as implemented at prior CI checkpoints. This is not proof of live Meta setup, approved production templates or delivery. V61 remains phone-throughput metadata, not WABA account restriction state.
+- **V62:** official Meta references provide a bounded account-update vocabulary, but not enough to infer every restriction scope, expiry, partner offboarding or ordering rule. Keep V62 contract-limited until Meta-owned signed fixtures or controlled-WABA callbacks establish identity, WABA scope, event time/order and restriction semantics. No speculative parser, migration or final-send behavior was added.
+
+### Work performed and verification boundary
+
+- Updated `docs/engineering/WHATSAPP_ROADMAP.md`: refreshed the status date and added a bounded V62 contract checkpoint while preserving historical entries.
+- Updated this audit record with the current branch comparison, module gaps and explicit verification boundary.
+- No application source, tests, dependencies, schema or migrations changed. No local Maven/PostgreSQL/Node/Playwright command was executed, so no new application test or CI pass is claimed.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes.
+
+### Next bounded implementation
+
+1. In a checkout/CI runner with disposable PostgreSQL 17, implement and execute Attendance's two lock-order tests and outbox rollback/commit atomicity tests.
+2. Measure Finance final-send provider-call lock duration and verify payment-confirmation receipt/balance linkage.
+3. Obtain authoritative Meta-owned lifecycle fixtures; only then implement V62 append-only state, replay/order tests and final-send restriction enforcement.
+4. Require exact-head push and PR CI after each application-code change; record per-job outcomes.
