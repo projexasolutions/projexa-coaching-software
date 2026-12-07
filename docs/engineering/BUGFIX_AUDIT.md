@@ -1378,3 +1378,34 @@ The source audit found tenant/member and active-user guards in controller routes
 3. Continue Attendance independent-transaction lock-order/outbox atomicity tests in PostgreSQL 17.
 4. Trace committed `finance.payment.confirmed` event through WhatsApp action/queue/preflight; add a regression test only for a gap not already covered.
 5. Resume V62 only when authoritative Meta lifecycle fixtures are available.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 09:06 IST
+
+### Exact-head Finance regression CI verification
+
+- Recomputed branch comparison against `feat/phase-1-auth-access`: **1,031 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Verified test commit `fb9ee1751708ae7da2e9e0e01bcf5b9f7679a116` changed only `FinanceInvoiceReminderFinalSendPostgresTest.java`: eight fixed `Thread.sleep(200)` assertions were replaced with the existing bounded `awaitDatabaseLockWait` helper, which observes actual PostgreSQL blocking via `pg_stat_activity` / `pg_blocking_pids`.
+- Exact-head push run #1838 (47735840951) and PR run #1839 (47735848458) both completed successfully. All four jobs passed in each: API Maven tests with PostgreSQL service, static source/migration checks, web unit + Playwright + production build, and backend-authenticated browser tenant isolation. In the API jobs, the `mvn -B test` step passed; the web jobs completed `npm run test:unit`, `npm run test:e2e` and `npm run build` successfully.
+- This verifies the eight assertion changes under the repository's CI suite. It does not establish a new production latency SLO or close the separate Attendance lock-order/outbox atomicity gaps.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47735840951 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47735848458.
+
+### Current module gates
+
+- **Finance:** deterministic PostgreSQL lock-wait observation is now verified by exact-head push and PR CI. Remaining work: measure provider-call lock-hold duration against an explicit objective, and trace committed `finance.payment.confirmed` through the WhatsApp automation/queue/final-send preflight without duplicating already-covered payment, receipt and outbox tests.
+- **Attendance:** tenant-qualified pessimistic stream locking and transactional outbox publication are present. Independent-transaction session-create-first/deactivation-first PostgreSQL tests and close/outbox rollback plus successful-commit atomicity tests remain not implemented/not verified.
+- **Communication:** source audit found tenant/member and active-user guards. Negative API integration coverage for cross-tenant conversation IDs, non-member read/send/read-receipt, inactive users and rapid conversation switching remains outstanding.
+- **WhatsApp:** official Cloud API abstraction, tenant settings/encryption, dispatch, template, consent and shared webhook foundations are recorded as implemented in prior milestone evidence; live Meta registration, approved production templates and actual delivery remain unverified. V61 is phone-throughput metadata only. V62 remains blocked on authoritative Meta-owned lifecycle fixtures defining event identity, WABA scope, timestamp/order and restriction semantics. Workers remain default-disabled.
+
+### Next bounded work
+
+1. Add and run Attendance's independent-transaction lock-order and outbox atomicity tests in PostgreSQL 17 CI.
+2. Trace Finance payment-confirmation event delivery end-to-end and add only a regression for a demonstrated gap; measure provider lock-hold duration separately.
+3. Add Communication negative integration tests using two tenants and distinct memberships.
+4. Resume V62 only after authoritative Meta-owned fixtures establish the supported lifecycle contract; add duplicate/stale/conflicting event tests before final-send enforcement.
+5. Continue exact-head push and PR CI verification after every application-code change.
+
+### Verification boundary and safety
+
+- This run performed remote GitHub compare, commit diff, workflow-run and job-step inspection. Both exact-head workflows passed as recorded above.
+- No local checkout, local uncommitted changes, production database, secret store or live Meta account was accessed. No merge, base mutation, destructive migration, data deletion, secret alteration, provider send or worker activation occurred.
