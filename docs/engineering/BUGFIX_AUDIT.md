@@ -1780,3 +1780,38 @@ Remote GitHub operations only. No merge, base-branch update, destructive migrati
 - This run performed remote source reads, ref comparison and workflow-result inspection only. No Maven, PostgreSQL 17, Node or Playwright command was executed locally by this connector; CI is the only execution evidence recorded above.
 - Next: add the four focused Attendance PostgreSQL transaction/outbox cases using the existing disposable CI database fixture; run them and full exact-head push/PR CI. Then add the Finance payment-confirmation-to-queue/final-send regression and Communication two-tenant negative API tests.
 - No application source, test, dependency, schema or migration changed in this checkpoint. No merge, base update, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes are outside remote GitHub access and were not touched.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 22:20 IST
+
+### Repository and exact-head verification
+
+- Re-fetched PR #10 metadata: OPEN, DRAFT and UNMERGED; head `audit/continuous-bugfix-loop-2026-11`, base `feat/phase-1-auth-access`.
+- Recomputed branch comparison: **1,042 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact PR head: `18d11992d2ca9eeab8480e65ac8f486f56a9a710`.
+- Push workflow #1862 (run 47859320358) completed successfully: API, static, web and backend-authenticated browser tenant-isolation jobs all passed.
+- PR workflow #1863 (run 47859331868) completed successfully: the same four jobs all passed. This is exact-head CI evidence; no result is inferred from an earlier commit.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47859320358 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47859331868.
+
+### Module checklist and remaining verified gaps
+
+- **Attendance:** source protocol remains tenant-qualified and serialized through the separate stream-row pessimistic lock. Four real PostgreSQL tests remain open: both independent-transaction lock orders, rollback after a later outbox insert fails, and successful close with exactly the expected committed events. Existing Mockito tests do not close this gap.
+- **Finance:** payment verification producer already locks payment/invoice, revalidates live balance, updates payment/invoice and creates the receipt before transactionally publishing `finance.payment.confirmed`. The outstanding case is the distinct downstream Automation Engine → queue → final-send path, including paid/partial balance and consent/template revalidation. Do not duplicate the producer or existing final-send suite.
+- **Communication:** existing controller/Mockito coverage is not equivalent to real two-tenant API tests for foreign conversation identifiers, non-members and inactive users.
+- **WhatsApp:** outbound settings, encrypted credentials, provider abstraction, queue, templates, consent and shared webhook foundations are present in the audited branch and exercised by existing CI. This does not establish live Meta delivery or production activation.
+
+### WhatsApp M7b-21b contract boundary
+
+- Official Meta documentation gives a bounded vocabulary for `account_update` and `ban_info.waba_ban_state` (`FLAGGED`, `DISABLE`, `REINSTATE`), but the current evidence still does not establish all event identity/order, restriction scope, expiry or partner installation/offboarding semantics.
+- V61 phone throughput metadata must remain separate from WABA/phone account restrictions. Do not infer expiry from `waba_ban_date`, parse partner-only fields as Meta guarantees, or let REINSTATE override tenant/operator disablement, consent, approved-template, recipient ownership or Finance checks.
+- V62 remains **contract-limited / not implementation-verified**. Require Meta-owned signed fixtures or callbacks captured from a Meta-controlled test WABA before schema/parser/final-send changes. Keep dispatch default-disabled.
+
+### Verification boundary and next milestone
+
+- This run used remote GitHub reads and exact-head Actions results. No local Maven, PostgreSQL, Node or Playwright command was executed separately; the four passing CI jobs are the execution evidence for the exact head.
+- Next application milestone: implement the four Attendance PostgreSQL transaction/outbox cases in the existing disposable PostgreSQL 17 harness, then run focused API tests and exact-head push/PR CI. Follow with the Finance payment-confirmation-to-queue/final-send regression and Communication two-tenant negative API tests.
+- No application source, tests, dependency, schema or migration changed in this checkpoint. This entry records verified repository/CI state and outstanding coverage only.
+
+### Safety
+
+No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
