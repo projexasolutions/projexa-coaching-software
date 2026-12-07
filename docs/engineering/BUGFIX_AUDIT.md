@@ -1747,3 +1747,36 @@ Remote GitHub operations only. No merge, base-branch update, destructive migrati
 - The remote GitHub connector can read source, compare refs and inspect workflow results, but does not provide an executable checkout or disposable PostgreSQL 17 runtime. No Maven/PostgreSQL command was executed in this run, and no uncompiled concurrency test was invented.
 - Next: execute the four Attendance transaction/outbox integration cases in the repository's PostgreSQL 17 harness; then add the focused Finance payment-confirmation dispatch regression and Communication two-tenant negative API tests. Require exact-head push and PR CI for every resulting application commit.
 - No application source, test, dependency, schema or migration changed in this checkpoint. No merge, force-push, destructive migration, production data access, data deletion, secret alteration, Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes remain outside the remote connector and were not touched.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 21:21 IST
+
+### Repository and exact-head CI reconciliation
+
+- Queried GitHub directly. PR #10 is **OPEN, DRAFT and UNMERGED**; head branch is `audit/continuous-bugfix-loop-2026-11`, base is `feat/phase-1-auth-access`.
+- Compared the two refs: **1,041 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact PR head is `adf5db1eeeecc590263d68631b486530c53643ea`.
+- Push workflow run #1860 (run 47829952637) completed successfully; PR workflow #1861 (run 47829963558) completed successfully. Both report 4/4 jobs passed: API/PostgreSQL, static checks, web unit/Playwright/production build, and backend-authenticated browser tenant isolation. These results apply to this exact head only.
+
+### Attendance source re-read
+
+- Re-read `attendance/controller/AttendanceController.java`, `academics/service/StreamService.java`, `AttendanceControllerTest.java` and `StreamServiceTest.java` from the audit branch.
+- Session creation locks the tenant-qualified batch/academic/class records, checks the active stream, then separately locks the optional stream row. Stream update/deactivation uses the same tenant-scoped pessimistic lock. This is the appropriate approach for a nullable stream side of a LEFT JOIN; do not add the nullable relation to the existing FOR UPDATE OF clause.
+- Session close is transactional: it updates OPEN→CLOSED, publishes the session event, then ABSENT/LATE events via the domain event publisher. The source uses the Spring-managed JdbcTemplate path, but Mockito coverage does not prove rollback of prior outbox inserts when a later publication fails.
+- The two independent-transaction stream lock-order tests and close/outbox rollback + successful-commit PostgreSQL tests are still absent from the audited test inventory. No defect was reproduced by source inspection; do not mark concurrency behavior database-verified.
+
+### Finance and Communication
+
+- The Finance final-send PostgreSQL suite is extensive and already covers invoice/payment/consent synchronization scenarios. The remaining specifically identified gap is the distinct `finance.payment.confirmed` event → existing Automation Engine → queue → final-send end-to-end regression. Do not duplicate the producer or existing final-send tests.
+- `CommunicationControllerTest` currently contains Mockito/controller validation and transaction-annotation checks. It does not replace real API tests for foreign conversation IDs, non-members and inactive users across two tenants.
+
+### WhatsApp boundary
+
+- The branch already contains substantial outbound, template, consent, webhook and tenant-safety implementation. Worker/production dispatch remains default-disabled; no live Meta callback, approved production template or delivery is verified.
+- V62 account lifecycle remains contract-limited: do not infer restriction scope/expiry/event ordering from partial vocabulary or phone-throughput metadata. Require Meta-owned signed fixtures or controlled-WABA callbacks before parser/schema/final-send changes.
+
+### Verification boundary and next executable milestone
+
+- This run performed remote source reads, ref comparison and workflow-result inspection only. No Maven, PostgreSQL 17, Node or Playwright command was executed locally by this connector; CI is the only execution evidence recorded above.
+- Next: add the four focused Attendance PostgreSQL transaction/outbox cases using the existing disposable CI database fixture; run them and full exact-head push/PR CI. Then add the Finance payment-confirmation-to-queue/final-send regression and Communication two-tenant negative API tests.
+- No application source, test, dependency, schema or migration changed in this checkpoint. No merge, base update, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes are outside remote GitHub access and were not touched.
