@@ -2003,3 +2003,30 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 - This checkpoint used remote GitHub source, compare and Actions reads plus an audit-document update only. No Maven/PostgreSQL/Node/Playwright command was executed in this run.
 - No application source, tests, dependencies, schema or migrations changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
 - Remote GitHub access cannot inspect or modify the user's local checkout or local uncommitted changes.
+
+## Scheduled engineering checkpoint — 2026-12-08 04:57 IST
+
+### Repository and CI reconciliation
+- Fresh compare against `feat/phase-1-auth-access`: **1,049 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The audit branch remains separate.
+- Rechecked exact checkpoint `c5fae95479b68e1081f97429b586aab9b7700ea5`: push workflow #1873 and PR workflow #1874 both completed successfully. These are prior-checkpoint results, not a new test run.
+- The latest fetched audit document already contains the 03:53 IST checkpoint. No later application commit or reproducible new defect was established in this run.
+
+### Source and roadmap assessment
+- Attendance: tenant-qualified pessimistic stream locking is present. The outstanding four PostgreSQL cases remain create-first serialization, deactivate-first rejection, failed-close outbox rollback, and successful-close event atomicity. Mockito tests do not prove transaction behavior.
+- Finance: retain existing payment concurrency and final-send PostgreSQL suites. The distinct payment-confirmation -> Automation Engine -> WhatsApp queue -> final-send integration remains outstanding; revalidate current invoice balance, tenant/rule state, consent, approved template, recipient ownership and idempotency at dispatch.
+- Communication: authenticated two-tenant negative API tests remain outstanding for foreign conversation IDs, non-members and inactive users. These are coverage gaps, not confirmed vulnerabilities.
+- WhatsApp V62 remains contract-blocked. Documented FLAGGED/DISABLE/REINSTATE vocabulary is insufficient to infer all restriction scope, expiry and event-ordering semantics. Require Meta-owned signed fixtures or controlled-WABA callbacks. Keep worker default-disabled and Finance DUE/OVERDUE fail-closed.
+- No production Meta credentials, approvals, approved templates, webhook registration or live delivery are verified.
+
+### Next bounded work
+1. Implement deterministic Attendance PostgreSQL tests using independent transactions and database-observed synchronization, not timing-only sleeps.
+2. Add one Finance payment-confirmation-to-final-send integration regression without duplicating existing suites.
+3. Add authenticated Communication tenant-boundary tests after verifying controller predicates and tenant-qualified repository queries.
+4. Keep V62 blocked until authoritative fixtures exist; then implement a forward-only scoped ledger with replay/order/concurrency tests and final-send enforcement.
+5. Mark a milestone verified only after exact-head push and PR CI both pass.
+
+### Execution and safety boundary
+- This run performed remote GitHub compare, source/documentation reads and CI workflow-run reads. No Maven, PostgreSQL, Node or Playwright command was executed.
+- No application source, tests, dependencies, schema or migrations changed. This entry is documentation only.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+- Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
