@@ -1322,3 +1322,59 @@ Reviewed the connected frontend and backend paths together:
 3. Measure Finance final-send provider-call lock duration and verify payment-confirmation receipt/balance linkage.
 4. Resume V62 only after authoritative Meta-owned lifecycle fixtures define event identity, WABA scope, timestamp/order and restriction semantics.
 5. Require exact-head push and PR CI after application-code changes.
+
+## Scheduled engineering checkpoint — 2026-12-07 07:57 IST
+
+### Live repository and exact-head verification
+
+- Recomputed compare against `feat/phase-1-auth-access`: **1,029 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Audit branch head before this run's code change was `f3a3326c664decb179d56267afbbf54a4afcd7f4`; PR #10 remains open, draft and unmerged.
+- Exact-head push run #1836 (47729346661) and PR run #1837 (47729351312) both completed successfully for `f3a3326c664decb179d56267afbbf54a4afcd7f4`. Inspected job records: all four jobs succeeded in both workflows (static, API/PostgreSQL Maven, web unit/Playwright/build, backend-authenticated browser tenant isolation). This verifies the previous head only.
+
+### Finance final-send concurrency test hardening
+
+Source review of `FinanceInvoiceReminderFinalSendService` and `FinanceInvoiceReminderFinalSendPostgresTest` found an existing deterministic helper, `awaitDatabaseLockWait`, based on PostgreSQL `pg_stat_activity` / `pg_blocking_pids`. Eight older concurrency assertions still used fixed `Thread.sleep(200)` delays despite the helper being available.
+
+Changed those eight assertions to wait for the actual blocked SQL operation:
+- student phone update while provider request holds owner lock;
+- final-send blocked behind an invoice payment transaction;
+- payment update blocked behind final-send's invoice lock;
+- opt-out and inbound consent serialization on the shared advisory lock;
+- tenant WhatsApp settings disable;
+- template pause;
+- tenant suspension.
+
+This improves determinism: the test now proves PostgreSQL reports a blocking lock before asserting the operation is still pending, instead of assuming 200 ms is enough. The existing bounded helper polls for up to three seconds and fails explicitly if no lock wait is observed. No production code or lock semantics changed.
+
+**Commit:** `fb9ee1751708ae7da2e9e0e01bcf5b9f7679a116`.
+
+**Verification:** source edit committed through the GitHub contents API. The focused Maven test and full Maven suite have not yet run on this new commit; exact-head push/PR CI must be checked before marking the change verified.
+
+### Finance coverage reconciliation
+
+The existing final-send PostgreSQL suite already covers invoice-payment-first suppression, dispatch-first serialization, fail-closed invoice lock timeout, consent revocation, settings/template/tenant changes, guardian ownership changes, homework lifecycle changes and inbound STOP serialization. The separate `FinancePaymentVerificationPostgresTest` verifies concurrent duplicate/partial payment behavior and checks the receipt and `finance.payment.confirmed` outbox row. Do not duplicate these existing cases.
+
+The remaining Finance question is specifically **measured latency/lock-hold duration under the configured provider timeout**, not absence of lock-order tests. The current tests use bounded latches and lock waits but do not establish a production latency SLO. Payment-confirmation WhatsApp delivery must still be separately traced end-to-end from committed finance event through dispatch preflight and provider queue.
+
+### Communication module follow-up
+
+The source audit found tenant/member and active-user guards in controller routes. The existing controller unit test is narrow (direct-conversation cardinality, input limits and transactional annotations); it does not replace two-tenant API integration coverage. Cross-tenant conversation IDs, non-member read/send/read-receipt, inactive-user rejection and rapid A→B UI switching remain explicit integration cases.
+
+### Attendance and WhatsApp gates
+
+- Attendance: tenant-qualified pessimistic stream locking and transactional JDBC outbox are present. Independent PostgreSQL lock-order tests and close/outbox rollback/commit atomicity tests remain not implemented/not verified.
+- WhatsApp: tenant settings/encryption, official Cloud API abstraction, dispatch queue, templates, consent and shared webhook foundation are recorded in historical milestone evidence. Live Meta account setup, approved production templates and delivery are not verified. V61 phone throughput is not account restriction state; V62 remains blocked pending authoritative Meta-owned lifecycle fixtures establishing event identity, WABA scope, timestamp/order and restriction semantics. Workers remain default-disabled.
+
+### Verification boundary and safety
+
+- This run used remote GitHub source/branch/Actions reads and committed a test-only change plus this audit update. No local Maven, PostgreSQL, Node or Playwright command was executed.
+- No migration/schema, production source, credential, tenant data or provider configuration was changed. No live Meta request, provider send, worker activation, merge, force-push or base update occurred.
+- Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
+
+### Next bounded work
+
+1. Check exact-head push and PR CI for `fb9ee1751708ae7da2e9e0e01bcf5b9f7679a116`; inspect all jobs, not just workflow conclusions.
+2. If CI fails, inspect the focused job logs and correct only reproducible failures.
+3. Continue Attendance independent-transaction lock-order/outbox atomicity tests in PostgreSQL 17.
+4. Trace committed `finance.payment.confirmed` event through WhatsApp action/queue/preflight; add a regression test only for a gap not already covered.
+5. Resume V62 only when authoritative Meta lifecycle fixtures are available.
