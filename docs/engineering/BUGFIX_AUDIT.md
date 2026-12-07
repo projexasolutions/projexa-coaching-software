@@ -1604,3 +1604,51 @@ No production code, test source, dependency, schema or migration changed in this
 3. Add Communication negative API tests with two tenants and explicit membership/active-user cases.
 4. Confirm the dedicated backend-authenticated browser workflow and its real Spring login assertions at exact head.
 5. Resume V62 only when Meta-owned signed fixtures or controlled-WABA callbacks establish the remaining lifecycle contract.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 16:18 IST
+
+### Live branch reconciliation
+
+- Recompared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,037 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains the existing review path; no merge or base update was performed.
+- The branch comparison shows the earlier checkpoint count of 1,034 was stale. This run does not infer the latest head SHA from the comparison response; exact-head CI must be associated with a returned workflow run SHA before being called verified.
+
+### Finance payment-confirmation producer — source trace corrected
+
+Fetched the live branch implementation of `FinanceController.verifyPayment` and `FinanceInvoiceReminderEventService`.
+
+- `verifyPayment` locks the tenant-qualified payment and invoice, requires PENDING state, revalidates the live remaining balance, marks the payment SUCCESS, updates invoice paid amount/status, ensures a receipt, then publishes `finance.payment.confirmed` with paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance and invoiceStatus.
+- The event is published through the injected transactional DomainEventPublisher inside the controller's @Transactional method. The source producer therefore exists; prior wording that implied the producer itself was missing is corrected.
+- The distinct remaining gap is end-to-end proof that this event reaches the configured Automation Engine rule/action, persists/dispatches the WhatsApp queue item, and is suppressed by final-send checks when consent/template/recipient/tenant/finance state changes. Existing due/overdue reminder tests do not prove that payment-confirmation path.
+- No test was added in this run because the remote GitHub interface cannot execute the focused PostgreSQL integration fixture. No production defect is claimed from the source trace.
+
+### Communication coverage reconciliation
+
+- `CommunicationControllerTest` currently covers direct-conversation participant limits, title/participant bounds, message-size rejection and transactional annotations.
+- This is Mockito/controller-level coverage. It does **not** establish two-tenant negative API behavior for a foreign conversation UUID, non-member reads/sends, or inactive-user access. Those remain explicit integration-test gaps; prior generic phrasing that Communication had no tests is corrected.
+
+### Attendance status
+
+- Re-read `AttendanceController`, `StreamService` and their existing tests. Tenant-qualified batch/stream locking and transactional close-to-outbox publication remain present in source.
+- Existing tests shown by the source reads are Mockito-level for these paths. The four PostgreSQL tests remain outstanding: both independent-transaction lock orders, failed-close outbox rollback, and successful-close event commit exactly once.
+- No reproducible production defect was established. Missing PostgreSQL concurrency/atomicity proof is a verification gap, not proof of broken locking.
+
+### WhatsApp status and boundaries
+
+- The repository includes migrations through V61 and broad WhatsApp service/controller/test coverage, including Meta Cloud API client, credential cipher, consent, dispatch policy/worker, queue, templates, webhooks, rate limiting and Finance final-send tests.
+- V62 remains blocked on authoritative Meta-owned signed lifecycle fixtures defining WABA identity, event ordering, restriction scope and expiry semantics. Do not infer WABA restriction behavior from phone throughput or quality signals.
+- Live Meta account registration, approved production templates, real delivery, and production webhook callbacks remain unverified. Keep workers default-disabled absent explicit operator enablement and required provider setup.
+
+### Verification boundary / safety
+
+- This run used remote GitHub branch comparison and exact source reads only. No local checkout, Maven, PostgreSQL 17, Node, Playwright or build execution was available through this connector path.
+- This checkpoint changes documentation only. No application source, tests, dependency, schema or migration changed.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Local uncommitted changes were not accessed.
+
+### Next bounded milestone
+
+1. In the executable PostgreSQL 17 integration harness, implement and run the four Attendance lock-order/outbox atomicity tests with explicit transaction barriers and bounded lock observation.
+2. Add one focused Finance payment-confirmation PostgreSQL integration test from `verifyPayment` event publication through automation, queue persistence and final-send preflight.
+3. Add Communication API integration tests with two tenants for foreign conversation IDs, non-member access and inactive users.
+4. Resume V62 only after authoritative Meta-owned lifecycle fixtures are available.
