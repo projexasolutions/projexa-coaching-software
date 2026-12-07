@@ -1279,3 +1279,46 @@ Test implementation is deliberately not claimed in this checkpoint. Remote GitHu
 2. Measure Finance final-send provider-call lock duration and verify payment-confirmation receipt/balance linkage.
 3. Obtain authoritative Meta-owned lifecycle fixtures; only then implement V62 append-only state, replay/order tests and final-send restriction enforcement.
 4. Require exact-head push and PR CI after each application-code change; record per-job outcomes.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 06:58 IST
+
+### Live repository state
+
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,028 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains the review path; no merge or base mutation was performed.
+- Reconciled the current audit and WhatsApp roadmap documents. Historical implementation records are treated as repository evidence, not as proof of live Meta delivery.
+
+### Communication module — bounded end-to-end source audit
+
+Reviewed the connected frontend and backend paths together:
+
+- Frontend: `CommunicationPage.tsx`, `communicationLoadState.js`, `communicationLoadState.test.js`, and the shared Axios client in `services.ts`.
+- Backend: `CommunicationController.java` routes for conversation create/list/detail, message history/send, and read receipts.
+- Authorization/tenant checks: create/list require an active tenant user; message history/send/read require conversation membership plus active tenant user; SQL reads/writes are tenant-qualified through the conversation/message tenant predicates and membership checks.
+- Validation/edge cases: empty participants, participant cap, duplicate participant IDs, caller inclusion, direct-conversation cardinality, invalid type, title length, empty/oversized message bodies.
+- UI states: list loading/empty/error/retry; message loading/empty/error/retry; send disabled while empty/in-flight; request sequence fences prevent stale list/message responses from overwriting a newer selection.
+
+**Finding:** no reproducible production defect established from the reviewed source. Existing communication load-state tests cover clearing stale list rows and safe failure messages. The UI's request-sequence guards are present; this review did not find a demonstrated cross-tenant access path in the controller methods inspected.
+
+**Verification limitation:** no React-mounted browser run or API integration test was executed in this remote source-review step. The source review does not substitute for negative integration tests using two tenants and two users. Required follow-up cases: non-member cannot read/send/mark-read; inactive user is rejected; a tenant-A conversation UUID cannot be used under tenant B; rapid A→B selection cannot display A's messages in B; failed read receipt is surfaced without silently claiming success.
+
+### Attendance, Finance and WhatsApp carry-forward
+
+- Attendance: tenant-qualified pessimistic stream locking and transactional outbox publication remain present. Independent PostgreSQL transaction lock-order tests and outbox rollback/commit atomicity tests remain **not implemented / not verified**.
+- Finance: final-send live balance revalidation remains recorded in source history. Provider-call lock-duration measurement and payment-confirmation receipt/balance linkage remain open.
+- WhatsApp: official Cloud API foundation, tenant settings/encryption, outbound dispatch, templates, consent and shared webhook foundations are recorded as implemented at historical checkpoints. Live provider setup, approved production templates and delivery remain unverified. V61 phone throughput is not WABA account restriction state. V62 remains contract-gated on authoritative Meta-owned signed fixtures and must not be inferred from undocumented partner payloads.
+
+### Verification boundary and safety
+
+- This checkpoint used remote GitHub compare and source-file reads. No local Maven, PostgreSQL, Node, Playwright or React test command was run.
+- This commit updates audit documentation only; no application source, tests, dependencies, schema or migration changed. No new CI result is claimed.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, Meta request, provider send or worker activation. Remote GitHub operations do not access or alter the user's local checkout or uncommitted local changes.
+
+### Next bounded implementation
+
+1. Add and execute Communication negative integration tests for cross-tenant conversation IDs, non-member access, inactive users and rapid conversation switching.
+2. In disposable PostgreSQL 17, implement Attendance's two lock-order tests and outbox rollback/commit atomicity tests.
+3. Measure Finance final-send provider-call lock duration and verify payment-confirmation receipt/balance linkage.
+4. Resume V62 only after authoritative Meta-owned lifecycle fixtures define event identity, WABA scope, timestamp/order and restriction semantics.
+5. Require exact-head push and PR CI after application-code changes.
