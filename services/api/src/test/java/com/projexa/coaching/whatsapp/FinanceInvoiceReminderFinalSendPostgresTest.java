@@ -427,7 +427,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
             Future<Integer> update=executor.submit(()->db.update(
                 "update students set phone='+919876543214' where tenant_id=? and id=?",tenant,student));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db, "update students set phone");
             assertFalse(update.isDone(),"Student phone change must wait while the final provider request holds the owner lock.");
             releaseProvider.countDown();
             assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,send.get(5,TimeUnit.SECONDS).outcome());
@@ -467,7 +467,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             payment.setAutoCommit(false);
             lockAndPay(payment,tenant,invoice);
             Future<FinanceInvoiceReminderFinalSendService.Result> send=executor.submit(()->service.send(claim));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db, "select student_id from invoices");
             assertFalse(send.isDone(),"Dispatch must wait for the payment transaction's invoice lock.");
             payment.commit();
             var result=send.get(5,TimeUnit.SECONDS);
@@ -506,7 +506,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             assertTrue(providerEntered.await(5,TimeUnit.SECONDS),"Final provider call should begin after the invoice lock.");
             Future<Integer> payment=executor.submit(()->db.update(
                 "update invoices set paid_amount=amount,status='PAID' where tenant_id=? and id=?",tenant,invoice));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db, "update invoices set paid_amount");
             assertFalse(payment.isDone(),"Payment update must wait while the final provider request holds the invoice lock.");
             releaseProvider.countDown();
             var result=send.get(5,TimeUnit.SECONDS);
@@ -607,7 +607,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
             Future<Map<String,Object>> optOut=executor.submit(
                 ()->consent.optOut(tenant,recipient,"USER_REQUEST",null));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db, "pg_advisory_xact_lock");
             assertFalse(optOut.isDone(),"Consent revocation must wait while the final provider request holds the shared recipient lock.");
             releaseProvider.countDown();
             var sent=send.get(5,TimeUnit.SECONDS);
@@ -679,7 +679,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
             Future<Map<String,Object>> optOut=executor.submit(
                 ()->consent.optOut(tenant,recipient,"USER_REQUEST",null));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db, "pg_advisory_xact_lock");
             assertFalse(optOut.isDone(),"Non-finance opt-out must wait for the shared final-send recipient lock.");
             releaseProvider.countDown();
             var sent=send.get(5,TimeUnit.SECONDS);
@@ -764,7 +764,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
             Future<Integer> disable=executor.submit(()->db.update(
                 "update tenant_whatsapp_settings set enabled=false where tenant_id=?",tenant));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db, "update tenant_whatsapp_settings set enabled");
             assertFalse(disable.isDone(),"Settings disable must wait for the bounded final provider request.");
             releaseProvider.countDown();
             assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,
@@ -800,7 +800,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             Future<Integer> pause=executor.submit(()->db.update(
                 "update whatsapp_templates set provider_status='PAUSED' where tenant_id=? and template_name='fee_reminder'",
                 tenant));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db, "update whatsapp_templates set provider_status");
             assertFalse(pause.isDone(),"Template pause must wait for the bounded final provider request.");
             releaseProvider.countDown();
             assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,
@@ -837,7 +837,7 @@ class FinanceInvoiceReminderFinalSendPostgresTest {
             assertTrue(providerEntered.await(5,TimeUnit.SECONDS));
             Future<Integer> suspend=executor.submit(()->db.update(
                 "update tenants set status='SUSPENDED' where id=?",tenant));
-            Thread.sleep(200);
+            awaitDatabaseLockWait(db, "update tenants set status");
             assertFalse(suspend.isDone(),"Tenant suspension must wait for the bounded final provider request.");
             releaseProvider.countDown();
             assertEquals(FinanceInvoiceReminderFinalSendService.Outcome.PROVIDER_RESULT,
