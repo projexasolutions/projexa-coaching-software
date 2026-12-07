@@ -1409,3 +1409,43 @@ The source audit found tenant/member and active-user guards in controller routes
 
 - This run performed remote GitHub compare, commit diff, workflow-run and job-step inspection. Both exact-head workflows passed as recorded above.
 - No local checkout, local uncommitted changes, production database, secret store or live Meta account was accessed. No merge, base mutation, destructive migration, data deletion, secret alteration, provider send or worker activation occurred.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 09:43 IST
+
+### Repository and exact-head CI
+
+- Recompared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,032 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Latest audited head inspected: `9c6c6549b0757b5fe412bde82c2cae9c4247794d`; it is the audit documentation checkpoint following Finance's deterministic lock-wait test change.
+- Exact-head push run #1842 (47743579958) and PR run #1843 (47743585453) both completed successfully. All four jobs passed in each workflow: API Maven tests, static source/migration checks, web unit/Playwright/production build, and backend-authenticated browser tenant isolation. The API `mvn -B test` and web `test:unit`, `test:e2e`, and `build` steps all succeeded.
+- Run links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47743579958 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47743585453.
+
+### Finance → WhatsApp event-path source trace
+
+Re-read the current branch implementations of `FinanceInvoiceReminderEventService` and `AutomationExecutionService` together.
+
+- Finance reminder publication is transaction-bound: the service validates positive remaining balance and amount, checks that an active tenant rule exists for the due/overdue event, inserts a tenant/invoice/kind/date idempotency row, and publishes the corresponding domain event only when the insert wins.
+- The automation action dispatch recognizes `SEND_WHATSAPP_TEMPLATE`, applies the Finance queue guard, resolves a tenant-scoped active student or exactly one primary guardian where applicable, validates E.164 recipient format, validates template name/language and bounded parameter mapping, and passes finance invoice/reminder linkage into the WhatsApp queue.
+- The queue boundary is asynchronous; this source trace does not itself prove committed payment-confirmation delivery, provider acceptance, or live Meta delivery. Finance due/overdue reminders and `finance.payment.confirmed` are distinct event paths and must not be conflated.
+- No reproducible defect was established in this bounded trace. A further focused test should assert the committed `finance.payment.confirmed` event's rule/action/queue path and its live-balance preflight, while reusing the already-existing payment receipt/outbox and final-send lock tests rather than duplicating them.
+
+### Current module gates
+
+- **Finance:** the eight lock-wait assertion replacements remain verified by the exact-head CI runs above. Provider-call lock-hold latency still has no agreed measured SLO. Payment-confirmation end-to-end event tracing remains incomplete.
+- **Attendance:** independent PostgreSQL session-create-first/deactivation-first lock-order tests and close/outbox rollback plus successful-commit atomicity tests remain not implemented/not verified.
+- **Communication:** source guards are present, but negative API integration tests for cross-tenant conversation IDs, non-member read/send/read-receipt, inactive users and rapid conversation switching remain outstanding.
+- **WhatsApp:** historical source/CI evidence supports the outbound foundation, settings, encryption, template, consent, automation action and webhook foundations. It does not establish production Meta registration, approved production templates or delivery. V62 remains contract-gated on authoritative Meta-owned fixtures defining event identity, WABA scope, timestamps/order and restriction semantics. Workers remain default-disabled.
+
+### Verification boundary and safety
+
+- This run used remote GitHub branch comparison, source reads, commit metadata and exact-head Actions job inspection. No local Maven/PostgreSQL/Node/Playwright command was executed.
+- This checkpoint records verification only; no application source, tests, dependency, schema or migration changed.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes.
+
+### Next bounded implementation
+
+1. In PostgreSQL 17 CI, implement Attendance's two independent-transaction lock-order tests and outbox rollback/commit atomicity tests.
+2. Add or extend one focused Finance integration test for the committed `finance.payment.confirmed` → automation rule/action → queue → final-send balance/consent/template preflight path, only after confirming the current event producer and action contract.
+3. Measure Finance provider-call lock-hold duration with a stated objective; do not infer an SLO from the current bounded test timeout.
+4. Add Communication negative API integration coverage with two tenants and distinct memberships.
+5. Resume V62 only when authoritative Meta-owned lifecycle fixtures establish the supported contract.
