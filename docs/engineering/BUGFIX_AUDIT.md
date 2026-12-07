@@ -1449,3 +1449,44 @@ Re-read the current branch implementations of `FinanceInvoiceReminderEventServic
 3. Measure Finance provider-call lock-hold duration with a stated objective; do not infer an SLO from the current bounded test timeout.
 4. Add Communication negative API integration coverage with two tenants and distinct memberships.
 5. Resume V62 only when authoritative Meta-owned lifecycle fixtures establish the supported contract.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 10:37 IST
+
+### Live branch and exact-head CI
+
+- Re-read the audit and base branch refs. Audit head at inspection: `2cefabd205950ff3bc627a42039f122292eb1887`; base `feat/phase-1-auth-access` remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Recomputed comparison: **1,033 commits ahead / 0 behind**; merge base unchanged.
+- PR #10 remains open, draft and unmerged.
+- Exact-head push run #1844 (47747768957) and PR run #1845 (47747774603) both completed successfully. Inspected all four jobs in each run: API `mvn -B test`, static source/migration checks, web `test:unit` + `test:e2e` + production build, and backend-authenticated browser tenant isolation. Every job and the named test/build steps succeeded.
+- Run links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47747768957 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47747774603.
+
+### Attendance / outbox test inventory reconciliation
+
+- Inspected the actual test tree. Attendance currently has `AttendanceControllerTest` and `StreamServiceTest`; no Attendance-specific PostgreSQL concurrency test exists in the tree.
+- `StreamServiceTest` verifies tenant-scoped pessimistic repository lookup for update/deactivation, but does not exercise two independent database transactions.
+- Reusable PostgreSQL patterns exist in `HomeworkLifecycleConcurrencyPostgresTest`, `HomeworkAssignmentOutboxPostgresTest`, `FinanceInvoiceReminderEventRollbackPostgresTest`, and other lifecycle/outbox tests. Their database setup uses `PHASE1_TEST_DATABASE_URL`, a dedicated datasource/transaction manager, disposable tenant fixtures and Flyway migrations with clean disabled.
+- The bounded Attendance implementation target remains: (1) session-create-first blocks stream deactivation; (2) deactivation-first commits and later session creation rejects; (3) failed close rolls back session status and outbox rows; (4) successful close commits expected outbox rows exactly once.
+- No Attendance defect was reproduced by the current remote source review. Do not add a speculative test without adapting the fixture and controller transaction proxy to the actual Attendance schema and method contract.
+
+### WhatsApp event integration coverage reconciliation
+
+- The test tree already contains `HomeworkResultsWhatsAppEventIntegrationPostgresTest`, which wires real PostgreSQL fixtures, `JdbcDomainEventPublisher`, `AutomationExecutionService` and `WhatsAppMessageQueueService` for Homework/Results event integration. Do not duplicate that coverage under a generic event-path test.
+- Finance's payment-confirmation path remains a distinct gap: verify `finance.payment.confirmed` from committed payment verification through the existing automation action, queue and final-send preflight, with live balance/consent/template/tenant gates. Existing Finance payment receipt/outbox tests and reminder final-send lock tests should be reused, not duplicated.
+- Finance provider-call lock-hold latency still has no measured objective/SLO; a bounded test timeout is not a latency SLO.
+
+### Current gates and safety
+
+- Finance eight lock-wait assertion improvements remain exact-head CI-verified by the earlier push/PR runs #1838/#1839. Payment-confirmation WhatsApp path and provider lock-hold measurement remain open.
+- Attendance independent PostgreSQL lock-order and outbox atomicity tests remain not implemented/not verified.
+- Communication negative API integration tests (cross-tenant conversation ID, non-member read/send/read-receipt, inactive user) remain outstanding; rapid A→B UI switching has source-level request-sequence protection but still merits an E2E regression.
+- WhatsApp V62 remains blocked on authoritative Meta-owned lifecycle fixtures establishing event identity, WABA scope, timestamp/order and restriction semantics. V61 throughput metadata is not WABA restriction state. No live Meta account, approved production template or delivery is verified; workers remain default-disabled.
+- This checkpoint used remote GitHub source/tree/branch/Actions reads and updated this audit document only. No local checkout or local uncommitted changes were accessed. No application code, test source, dependencies, schema, migrations, production data, secrets or provider configuration changed. No merge, base update, force-push, data deletion, live Meta request, provider send or worker activation occurred.
+
+### Next bounded implementation
+
+1. Implement Attendance PostgreSQL 17 lock-order and outbox rollback/commit tests using the existing disposable-database patterns; run them in CI and inspect exact-head jobs.
+2. Add one Finance payment-confirmation integration regression only after tracing the current producer/action/queue contract; avoid duplicating Homework/Results integration or existing Finance receipt/outbox tests.
+3. Define and measure Finance provider-call lock-hold objective separately from test timeout.
+4. Add Communication negative API tests with two tenants and distinct memberships.
+5. Resume V62 only after authoritative Meta-owned lifecycle fixtures are available.
