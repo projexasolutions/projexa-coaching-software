@@ -1686,3 +1686,36 @@ Fetched the live branch implementation of `FinanceController.verifyPayment` and 
 
 ### Safety
 Remote GitHub operations only. No merge, base-branch update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted changes remain outside the connector's reach and were not touched.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 18:13 IST
+
+### Branch and PR reconciliation
+
+- Confirmed the dedicated audit branch exists and compared it with `feat/phase-1-auth-access`: **1,039 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open and draft; no merge or base update was performed.
+- The connector's branch search returns the branch name but not its tip SHA. The comparison response also does not expose the head SHA. Therefore this run does not attribute any CI result to the exact current head or invent a new commit count beyond the comparison result.
+
+### Attendance lock protocol — exact source re-read
+
+- Re-read `AttendanceController.createSession`, `requireBatchLocked`, `StreamRepository.findByIdAndTenantIdForUpdate`, `StreamService.update/delete`, and `JdbcDomainEventPublisher.publish` from the audit branch.
+- Session creation is transactional. It locks the tenant-qualified batch, academic year and class, checks that the joined stream is active, then separately locks the tenant-qualified active stream row with `FOR UPDATE`. The separate stream lock is necessary because PostgreSQL cannot lock the nullable side of the LEFT JOIN in the initial `FOR UPDATE OF b, ay, c` query.
+- Stream update/deactivation obtains the same tenant-qualified stream-row pessimistic write lock through the repository. This establishes the intended serialization point: a session creator that obtains the stream lock first can complete before deactivation; a deactivation that commits first causes the subsequent active-stream lock query to return no row and session creation to reject.
+- This source protocol is internally consistent; no production defect was reproduced. The two PostgreSQL transaction-order tests remain missing, so the behavior is not yet verified under concurrent database sessions.
+
+### Attendance close/outbox transaction boundary
+
+- `AttendanceController.close` is transactional, changes OPEN to CLOSED, constructs the session-closed event and emits ABSENT/LATE events through `DomainEventPublisher` before returning.
+- `JdbcDomainEventPublisher` validates event identity fields, serializes the payload and inserts into `outbox_events` through the same Spring-managed JDBC transaction. A failure during a later event publication should roll back both the session status change and earlier outbox inserts, provided the proxied controller invocation owns the transaction as configured in production.
+- The required integration cases remain: force a publisher failure after at least one insert and assert status/outbox rollback; then exercise a successful close and assert one session event plus exactly the expected per-record events. No timing-only sleeps; use transaction barriers and bounded waits.
+
+### WhatsApp / Finance status
+
+- Existing Finance payment verification still publishes `finance.payment.confirmed` transactionally after payment/invoice locking, pending-state validation, live balance revalidation, successful payment update, invoice update and receipt creation. The remaining gap is downstream proof through the existing Automation Engine, queue persistence and final-send preflight; do not duplicate the event producer.
+- WhatsApp V62 remains blocked on authoritative Meta-owned signed lifecycle fixtures defining account/WABA identity, event ordering, restriction scope and expiry. V61 phone throughput remains operational metadata, not an account restriction. Live Meta delivery and production worker activation are not verified.
+
+### Verification boundary and next milestone
+
+- Remote GitHub source reads and branch comparison only. No Maven, PostgreSQL 17, Node, Playwright or production command was executed in this run. No CI result is claimed for the unexposed current tip SHA.
+- Next executable milestone: implement the two Attendance stream-lock ordering tests and two close/outbox atomicity tests in the disposable PostgreSQL 17 integration harness; run the focused Maven class, then full API/static/web/browser CI on the exact resulting commit. Follow with the focused Finance payment-confirmation automation-to-final-send regression and Communication two-tenant negative API tests.
+- No application source, tests, dependency, schema or migration changed in this checkpoint. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
