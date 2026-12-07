@@ -1573,3 +1573,34 @@ Implement Attendance's independent-transaction lock-order and close/outbox atomi
 - [ ] Resume V62 only with authoritative Meta-owned signed lifecycle fixtures.
 
 No production code, test source, dependency, schema or migration changed in this checkpoint. No local checkout or local uncommitted changes were accessed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation occurred.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 14:53 IST
+
+### Live branch / PR / exact-head verification
+
+- Re-read PR #10: open, draft, unmerged; head `audit/continuous-bugfix-loop-2026-11`, base `feat/phase-1-auth-access`; base SHA remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR head remains `5860707839ed2e174b77beb42b868b321f3cf176`; no newer application commit was present at inspection.
+- Exact-head push workflow 47774959161 and pull-request workflow 47774965725 for that SHA are both completed with conclusion `success`. These verify the existing CI matrix for the documentation checkpoint; they do not implement or verify the outstanding Attendance PostgreSQL tests.
+
+### Reconciled implementation status
+
+- Attendance: source/lock/outbox boundary review is documented. Four database-level cases remain open: two independent-transaction lock-order cases and close/outbox rollback plus successful-commit atomicity. Do not describe these as production defects; no defect has been reproduced.
+- Finance: existing reminder final-send concurrency coverage is distinct from the still-open `finance.payment.confirmed` producer-to-automation-to-queue-to-final-send integration trace. Do not duplicate receipt/outbox or Homework/Results tests.
+- Communication: negative API coverage for cross-tenant conversation IDs and non-member/inactive-user access remains open; existing mocked UI/browser coverage is not equivalent to backend-authenticated negative API tests.
+- WhatsApp M7b-21b/V62: contract-limited. Meta's documented `FLAGGED`, `DISABLE`, and `REINSTATE` vocabulary is not a complete restriction/expiry/event-order contract. No parser, schema, account restriction enforcement or live delivery is claimed. Keep dispatch default-disabled and preserve local tenant/operator, consent, template, recipient and Finance gates.
+- PR description records the backend-authenticated browser fixture as in progress and the earlier Spring constructor-wiring defects as corrected in prior commits. Do not mark that fixture verified based on the older mocked browser suite; require its dedicated real-login CI job to pass.
+
+### Verification boundary
+
+- This checkpoint used GitHub PR metadata, exact-head workflow metadata and the current audit/WhatsApp roadmap documents. No executable checkout or disposable PostgreSQL environment was available through this remote path; no Maven, PostgreSQL, Node, Playwright or build command was run here.
+- No application source, tests, dependencies, schema or migrations changed. No local worktree or local uncommitted changes were accessed.
+- No merge, base update, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+### Next bounded milestone
+
+1. In the executable PostgreSQL 17 harness, implement and run the four Attendance transaction/outbox regression cases using explicit transaction barriers and bounded database lock observation.
+2. Trace the Finance payment-confirmation producer and add one focused end-to-end regression through the existing automation and final-send path.
+3. Add Communication negative API tests with two tenants and explicit membership/active-user cases.
+4. Confirm the dedicated backend-authenticated browser workflow and its real Spring login assertions at exact head.
+5. Resume V62 only when Meta-owned signed fixtures or controlled-WABA callbacks establish the remaining lifecycle contract.
