@@ -1719,3 +1719,31 @@ Remote GitHub operations only. No merge, base-branch update, destructive migrati
 - Remote GitHub source reads and branch comparison only. No Maven, PostgreSQL 17, Node, Playwright or production command was executed in this run. No CI result is claimed for the unexposed current tip SHA.
 - Next executable milestone: implement the two Attendance stream-lock ordering tests and two close/outbox atomicity tests in the disposable PostgreSQL 17 integration harness; run the focused Maven class, then full API/static/web/browser CI on the exact resulting commit. Follow with the focused Finance payment-confirmation automation-to-final-send regression and Communication two-tenant negative API tests.
 - No application source, tests, dependency, schema or migration changed in this checkpoint. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 18:52 IST
+
+### Exact-head CI reconciliation
+
+- Rechecked the Attendance source-audit checkpoint commit `dbd71c560f4eca2fc4d91a84ff71147c57abe796` against GitHub Actions.
+- Push workflow run 47823162702 completed successfully. All four jobs passed: API/PostgreSQL, static checks, web (including unit/E2E/production build), and backend-authenticated browser tenant isolation.
+- Pull-request workflow run 47823174272 also completed successfully. The web job's Chromium installation issue reported in the previous checkpoint did not persist on this exact checkpoint; all four PR jobs passed.
+- This verifies the checkpoint commit, not a later or otherwise different branch tip. No additional application test coverage was added by these workflows beyond the tests present at that commit.
+
+### Branch / PR safety
+
+- Branch comparison remains 1,040 ahead / 0 behind `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No base update or merge was performed.
+
+### Engineering gates unchanged
+
+- Attendance source lock protocol is internally consistent, but two independent-transaction PostgreSQL lock-order tests and two close/outbox rollback/commit tests remain outstanding.
+- Finance payment confirmation producer exists and performs live balance revalidation; downstream Automation Engine → queue → final-send integration proof remains outstanding.
+- Communication Mockito/controller coverage exists; two-tenant negative API coverage for foreign conversation IDs, non-members and inactive users remains outstanding.
+- WhatsApp V62 remains blocked on authoritative Meta lifecycle contract/fixtures. No live Meta delivery or production worker activation is verified.
+
+### Verification boundary / next milestone
+
+- The remote GitHub connector can read source, compare refs and inspect workflow results, but does not provide an executable checkout or disposable PostgreSQL 17 runtime. No Maven/PostgreSQL command was executed in this run, and no uncompiled concurrency test was invented.
+- Next: execute the four Attendance transaction/outbox integration cases in the repository's PostgreSQL 17 harness; then add the focused Finance payment-confirmation dispatch regression and Communication two-tenant negative API tests. Require exact-head push and PR CI for every resulting application commit.
+- No application source, test, dependency, schema or migration changed in this checkpoint. No merge, force-push, destructive migration, production data access, data deletion, secret alteration, Meta request, provider send or worker activation. The user's local checkout and uncommitted local changes remain outside the remote connector and were not touched.
