@@ -1490,3 +1490,57 @@ Re-read the current branch implementations of `FinanceInvoiceReminderEventServic
 3. Define and measure Finance provider-call lock-hold objective separately from test timeout.
 4. Add Communication negative API tests with two tenants and distinct memberships.
 5. Resume V62 only after authoritative Meta-owned lifecycle fixtures are available.
+
+
+## Scheduled engineering checkpoint — 2026-12-07 11:48 IST
+
+### Branch and exact-head CI reconciliation
+
+- Recomputed comparison of `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,034 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains the existing draft review path. No merge or base update.
+- Exact-head push run #1844 (47747768957) and PR run #1845 (47747774603) for `2cefabd205950ff3bc627a42039f122292eb1887` are both completed successfully. Each workflow reports success; the recorded CI matrix comprises API/PostgreSQL Maven tests, static checks, frontend unit + Playwright + production build, and backend-authenticated browser tenant-isolation checks. These results verify that prior head only.
+
+### Attendance source re-audit — no defect reproduced
+
+Fetched the exact branch versions of:
+- `AttendanceController.java` (`attendance/controller`)
+- `StreamService.java` and `StreamServiceTest.java` (`academics/service`)
+- `AttendanceControllerTest.java`
+- `JdbcDomainEventPublisher.java`
+
+Findings:
+- Session creation is transactional and calls the controller's tenant-scoped batch lock path before validating the optional subject/teacher and inserting the session. The existing controller test checks SQL lock shape/order through mocked JdbcTemplate; it is not a two-transaction PostgreSQL test.
+- Stream update/deactivation uses `findByIdAndTenantIdForUpdate` inside transactional service methods. The two `StreamServiceTest` tests verify that the tenant-qualified pessimistic-lock repository method is invoked; they do not establish real PostgreSQL contention.
+- Session close updates OPEN -> CLOSED and publishes session-closed plus per-student attendance events. `JdbcDomainEventPublisher.publish` inserts into `outbox_events` with Spring transactional semantics; the current mocked Attendance close tests do not establish durable rollback/commit atomicity.
+- No reproducible production defect was established from these source reads. The known gap remains database-level proof, not evidence that the lock/outbox code is broken.
+
+### Attendance checklist and next implementation boundary
+
+- [x] Tenant-qualified session creation lock path inspected.
+- [x] Stream update/deactivation lock path and repository contract inspected.
+- [x] Close-to-transactional-outbox publisher boundary inspected.
+- [x] Existing Mockito-only coverage limitation confirmed from exact test sources.
+- [ ] Independent PostgreSQL transactions: session creation acquires the relevant lock first; deactivation blocks, then commits in serial order.
+- [ ] Independent PostgreSQL transactions: deactivation commits first; subsequent creation rejects an inactive stream.
+- [ ] Outbox rollback: failed close leaves no CLOSED transition and no attendance outbox events.
+- [ ] Outbox commit: successful close persists expected event rows exactly once.
+- [ ] Run focused tests against the CI disposable PostgreSQL 17 database and record exact test names/results.
+
+The tests are not added in this run: the source/fixture/transaction-proxy contract must be adapted and exercised in an executable checkout before authoring a potentially misleading integration test through remote file editing. Prefer bounded database lock observation and explicit transaction barriers over fixed sleeps. Do not use production/shared databases.
+
+### WhatsApp and Finance status
+
+- Existing Finance reminder final-send lock-wait assertions remain verified by exact-head CI #1838/#1839. Do not repeat those tests.
+- The Homework/Results WhatsApp event integration PostgreSQL test already exists. The distinct Finance payment-confirmation path (`finance.payment.confirmed` -> automation rule/action -> queue -> final-send preflight) still requires a focused end-to-end regression after confirming the producer contract; do not conflate it with due/overdue reminders or duplicate existing receipt/outbox tests.
+- V61 phone-throughput metadata remains distinct from WABA account restrictions. V62 remains blocked pending authoritative Meta-owned signed lifecycle fixtures defining event identity, WABA scope, event ordering and restriction semantics. Do not infer expiry from `waba_ban_date`; do not let REINSTATE bypass local tenant/operator disablement, consent, approved template, recipient ownership or Finance gates.
+- Live Meta registration, approved production templates and delivery remain unverified. Dispatch workers remain default-disabled.
+
+### Verification boundary and safety
+
+- This run used remote GitHub source reads, branch comparison and workflow metadata. No local Maven, PostgreSQL, Node, Playwright or build command was executed.
+- This checkpoint changes documentation only. No production code, test, dependency, schema or migration changed. No local checkout or local uncommitted changes were accessed.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+### Next bounded milestone
+
+Implement Attendance's independent-transaction lock-order and close/outbox atomicity tests in the repository's existing PostgreSQL 17 integration-test harness, then run the focused class and exact-head push/PR CI. Next trace Finance payment confirmation separately; resume V62 only after authoritative Meta fixtures are available.
