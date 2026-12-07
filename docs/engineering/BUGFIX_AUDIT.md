@@ -1652,3 +1652,37 @@ Fetched the live branch implementation of `FinanceController.verifyPayment` and 
 2. Add one focused Finance payment-confirmation PostgreSQL integration test from `verifyPayment` event publication through automation, queue persistence and final-send preflight.
 3. Add Communication API integration tests with two tenants for foreign conversation IDs, non-member access and inactive users.
 4. Resume V62 only after authoritative Meta-owned lifecycle fixtures are available.
+
+
+## Scheduled checkpoint — 2026-12-07 17:14 IST
+
+### Repository and branch integrity
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,038 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. Audit branch remains `audit/continuous-bugfix-loop-2026-11`.
+- No base ref, local checkout or local uncommitted changes were accessed or modified.
+
+### Exact-head CI evidence for commit `f9e573a0184c865308797fb58651c596442a8b8d`
+- Push workflow #1854 (run 47803950539): **4/4 jobs passed** — API/PostgreSQL, static checks, web unit + Playwright + production build, and backend-authenticated browser tenant isolation.
+- PR workflow #1855 (run 47803960494): API/PostgreSQL, static checks and backend-authenticated browser tenant isolation passed. The web job failed during `npx playwright install --with-deps chromium`; unit tests, E2E and build were skipped because setup failed. This is an environment/dependency-install failure, not an application assertion failure.
+- GitHub rerun of failed jobs was requested successfully for PR workflow #1855. Do not mark PR CI green until the rerun completes.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47803950539 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/47803960494.
+
+### Attendance source/test reconciliation
+- Re-read branch versions of `AttendanceControllerTest` and `StreamServiceTest`. Attendance controller Mockito coverage includes tenant-guarded upserts, active enrollment checks, batch/resource validation, session creation locking, and session-close event publication/no-publication behavior.
+- `StreamServiceTest` contains two Mockito tests asserting tenant-scoped `findByIdAndTenantIdForUpdate` calls for update/deactivation. These do not prove cross-transaction PostgreSQL lock ordering.
+- No reproducible production defect was established in this pass. The two independent-transaction PostgreSQL lock-order tests and real outbox rollback/commit atomicity tests remain explicit coverage gaps; do not describe them as implemented.
+
+### WhatsApp and Finance boundary
+- The audit branch already contains extensive WhatsApp implementation and integration work, including settings, templates/messages UI, backend-authenticated browser coverage, webhook lifecycle milestones and dedicated roadmap documentation. The full diff from Phase 1 is not a current-run change list; do not infer recent implementation from aggregate branch comparison statistics.
+- Existing Finance payment-confirmation producer is present; the outstanding gate remains end-to-end proof through Automation Engine, queue and final-send preflight under paid-balance, opt-out, template-pause and tenant-state changes.
+- Meta production credentials, approved production templates, live callbacks/delivery and worker activation remain unverified. Keep dispatch default-disabled and do not infer account restrictions from throughput metadata.
+
+### Next actions
+1. Inspect the failed PR web job rerun; require unit, Playwright and production-build steps to complete before recording PR CI success.
+2. Add Attendance PostgreSQL lock-order and outbox atomicity tests only after checking the exact test fixture/transaction boundaries, then run Maven against disposable PostgreSQL 17.
+3. Complete the Finance payment-confirmation queue-to-final-send integration regression.
+4. Add Communication API negative tests for cross-tenant conversation IDs, non-members and inactive users, while retaining existing controller tests.
+5. Re-run push and PR workflows for every application-code commit and record exact test counts and skipped steps.
+
+### Safety
+Remote GitHub operations only. No merge, base-branch update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The user's local checkout and uncommitted changes remain outside the connector's reach and were not touched.
