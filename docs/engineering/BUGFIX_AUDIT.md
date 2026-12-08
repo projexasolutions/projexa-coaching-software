@@ -2536,3 +2536,39 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 ### Execution and safety boundary
 - This run performed remote GitHub compare, file reads and exact-SHA Actions workflow/job inspection, then appended this audit checkpoint. The GitHub CI runs above executed the configured API, static, web and authenticated browser checks. No local Maven, PostgreSQL, Node or Playwright command was executed.
 - No application source, test, dependency, schema or migration changed in this checkpoint. No merge, rebase, reset, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering audit — 2026-12-09 03:58 IST
+
+### Repository and CI
+- Live GitHub compare: `audit/continuous-bugfix-loop-2026-11` is **1,072 ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged; head at inspection: `1a1fdc082d993706a22b4a9efc8400d40a6b5fba`.
+- Reconciled exact-head CI: push run #1921 (48162917575) and PR run #1922 (48162934326) both completed successfully. Inspected all four jobs in each workflow: API, static, web (unit/Playwright/build), and backend-authenticated browser tenant isolation. **8/8 jobs passed across both workflows.** This evidence applies only to the inspected SHA above.
+
+### Attendance source review
+- Re-read the audit-branch `StreamService.java`, `StreamRepository.java`, `AttendanceController.java`, `AttendanceControllerTest.java`, and `StreamServiceTest.java`.
+- Confirmed stream update/deactivation uses the tenant-qualified pessimistic repository lock. Session creation uses a separate active-stream lock after its batch/resource locks rather than attempting to lock the nullable side of the LEFT JOIN.
+- Existing tests include mocked SQL/lock assertions, guarded attendance upsert assertions, aggregate empty-batch behavior, and mocked close-event publication. They do not prove independent PostgreSQL transactions contend as expected or that the outbox rolls back with a failed close.
+- No new reproducible Attendance defect was established by this read-only pass. The four database cases remain open: creation-first/deactivation-waits; deactivation-first/creation-rejects; failed close rolls back session/outbox; successful close commits session/outbox.
+
+### Finance → Automation → WhatsApp review
+- Re-read `FinanceController.verifyPayment()` and `FinanceInvoiceReminderEventService`.
+- Payment verification locks payment and invoice rows under the tenant, checks pending state and live remaining balance, updates payment/invoice, creates/reuses the receipt, and publishes `finance.payment.confirmed` in the transaction with payment ID, invoice/student IDs, receipt number, paid amount, remaining balance and invoice status.
+- Reminder event publication checks active tenant rules and inserts a unique reminder ledger row before publishing the event. The reminder event payload itself is not proof of current balance at dispatch; the existing final-send preflight remains the safety boundary. Keep reminders fail-closed unless that preflight is exercised end-to-end.
+- Remaining gap: verify the actual event subscription → matching automation rule → durable WhatsApp queue → final-send preflight path. Cases: partial payment, fully paid invoice suppresses send, duplicate event, wrong tenant, opt-out/revocation, unapproved template, queue/provider failure. Queue insertion must not be reported as provider acceptance or delivery.
+
+### WhatsApp and remaining module gates
+- Existing PR implementation record continues to document M1–M5 foundations, homework/result source-event foundations and webhook/template/consent protections. M6 Attendance/Finance activation and the payment-confirmation dispatch proof remain partial.
+- V62 account lifecycle remains contract-limited pending authoritative Meta-owned signed fixtures for event identity, WABA scope, ordering and any restriction semantics. Do not infer expiry from `waba_ban_date`; do not conflate phone throughput with account restriction. Keep worker and feature gates default-disabled.
+- Communication authenticated PostgreSQL/HTTP negative tests remain open for foreign-tenant conversation IDs, non-members and inactive users; mocked controller tests alone are insufficient.
+
+### Next milestone
+1. Implement the four Attendance PostgreSQL concurrency/outbox regression cases using the existing dedicated disposable-database guard and bounded, observable lock synchronization.
+2. Add authenticated Communication negative API tests against disposable tenant fixtures.
+3. Trace and test Finance payment-confirmation through the actual automation subscription and WhatsApp final-send pipeline.
+4. Preserve V62 as blocked until authoritative Meta fixtures are available.
+5. Require exact-head push and PR CI for every subsequent code or documentation commit.
+
+### Execution and safety boundary
+- This run used remote GitHub compare, file reads, PR metadata and exact-SHA Actions/job inspection. GitHub CI executed API, static, web and backend-authenticated browser checks; no local Maven, PostgreSQL, Node or Playwright command was run.
+- This checkpoint changes only this audit document. No application source, test, dependency, schema or migration changed. No merge, rebase, reset, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or alter the local checkout or its uncommitted changes.
