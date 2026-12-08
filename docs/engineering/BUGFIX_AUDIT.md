@@ -498,7 +498,6 @@ Remote GitHub inspection and audit-document update only. No merge, base mutation
 
 
 ## Scheduled engineering checkpoint — 2026-12-06 08:18 IST
-
 ### Exact branch and CI verification
 
 - Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,005 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
@@ -997,7 +996,6 @@ Implement the three Attendance PostgreSQL regression cases as one bounded test-o
 - Finance final-send balance revalidation remains implemented in source; dedicated execution and bounded provider-call lock-duration measurement remain outstanding. Outbound WhatsApp and homework-reminder workers remain default-disabled.
 
 ### Verification boundary and next action
-
 - This checkpoint used remote GitHub file/ref inspection only. No Maven, PostgreSQL, Node, Playwright or production command was executed in this run; no new CI result is claimed.
 - No application source, test, dependency, schema or migration changed. The three Attendance PostgreSQL tests remain unimplemented/unverified.
 - Next bounded implementation: add those three tests using deterministic transaction barriers and bounded PostgreSQL lock observation; run only against disposable PostgreSQL 17, then require exact-head push and PR CI.
@@ -1497,8 +1495,7 @@ Re-read the current branch implementations of `FinanceInvoiceReminderEventServic
 
 Fetched the exact branch versions of:
 - `AttendanceController.java` (`attendance/controller`)
-- `StreamService.java` and `StreamServiceTest.java` (`academics/service`)
-- `AttendanceControllerTest.java`
+- `StreamService.java` and `StreamServiceTest.java` (`academics/service`)- `AttendanceControllerTest.java`
 - `JdbcDomainEventPublisher.java`
 
 Findings:
@@ -1997,8 +1994,7 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 
 ## Scheduled engineering checkpoint — 2026-12-08 04:57 IST
 
-### Repository and CI reconciliation
-- Fresh compare against `feat/phase-1-auth-access`: **1,049 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The audit branch remains separate.
+### Repository and CI reconciliation- Fresh compare against `feat/phase-1-auth-access`: **1,049 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The audit branch remains separate.
 - Rechecked exact checkpoint `c5fae95479b68e1081f97429b586aab9b7700ea5`: push workflow #1873 and PR workflow #1874 both completed successfully. These are prior-checkpoint results, not a new test run.
 - The latest fetched audit document already contains the 03:53 IST checkpoint. No later application commit or reproducible new defect was established in this run.
 
@@ -2491,3 +2487,23 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 ### Execution and safety boundary
 - This run performed remote GitHub ref comparison, file reads and Actions workflow/job inspection. GitHub Actions executed the eight CI jobs above; no local Maven, PostgreSQL, Node or Playwright commands were run.
 - No merge, rebase, reset, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
+
+## Scheduled CI reconciliation — 2026-12-09 01:44 IST
+
+- Rechecked branch comparison: `audit/continuous-bugfix-loop-2026-11` is **1,070 ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Reconciled the previously pending documentation checkpoint `77fda57ec49574e8c09fad612ad25d5016de10f0`: push workflow #1917 (run ID 48140049113) and PR workflow #1918 (run ID 48140061701) both completed successfully. These two workflow results represent the eight configured jobs across push and PR; no failure was reported by either workflow.
+- This CI evidence applies only to `77fda57...`; it does not establish that the current documentation update or any unexecuted local test has passed.
+- Re-read the current AutomationExecutionService listener and execution path. The Rabbit listener parses tenantId as UUID and extracts eventType/id before calling executeEvent; event handling reserves durable runs, snapshots actions, applies rule conditions/depth/cooldown, checks rule activation and records per-action completion. This source inspection does not prove broker retry/DLQ behavior or payment-confirmation-to-provider delivery; those remain integration-test gates.
+- Existing gates remain open: four Attendance independent-connection PostgreSQL lock-order/outbox tests; authenticated Communication HTTP/PostgreSQL negative authorization tests; and a full finance.payment.confirmed → event subscription → automation rule → durable WhatsApp queue → final-send test covering partial/full payment, duplicates, tenant mismatch, opt-out, unapproved template and provider/queue failure.
+- WhatsApp M1-M5 foundations and substantial final-send safeguards remain in place; Finance due/overdue stays fail-closed; V62 remains contract-limited pending authoritative Meta-owned signed fixtures. Worker/feature gates remain default-disabled; live Meta delivery is not verified.
+
+### Next milestone
+1. Add deterministic Attendance PostgreSQL concurrency and transaction/outbox tests using separate connections and bounded synchronization.
+2. Add authenticated Communication denial tests for foreign-tenant conversations, non-members and inactive users.
+3. Trace and test the complete Finance payment-confirmation subscription/dispatch chain; distinguish durable enqueue from provider acceptance and delivery.
+4. Keep V62 blocked until authoritative fixtures establish event identity, WABA scope and ordering; do not infer expiry from waba_ban_date.
+5. Verify exact-head push and PR workflows for each subsequent code or documentation checkpoint.
+
+### Execution and safety boundary
+- This run used remote GitHub branch comparison, file reads and exact-commit Actions workflow lookup. No local Maven, PostgreSQL, Node or Playwright command was executed.
+- No application source, test, dependency, schema or migration changed. Only this audit record is being updated. No merge, rebase, reset, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or its uncommitted changes.
