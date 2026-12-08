@@ -2083,3 +2083,32 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 - This run used remote GitHub compare and source/document reads only. No Maven, PostgreSQL, Node, Playwright or provider command was executed. No new CI result is claimed.
 - This checkpoint updates the audit document only; no application source, tests, dependencies, schema or migrations changed.
 - No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-08 08:44 IST
+
+### Fresh repository and Communication source audit
+- Recomputed branch comparison against `feat/phase-1-auth-access`: **1,053 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Both requested branches exist. PR #10 remains the review destination; no merge/base update.
+- Re-fetched the current branch's `CommunicationController.java`, `CommunicationControllerTest.java`, `StreamService.java`, `StreamServiceTest.java`, `AttendanceController.java`, `AttendanceControllerTest.java` and CI workflow.
+- Communication source-level authorization is stronger than a simple tenant filter: list/detail/messages/send/read paths resolve the required tenant from `TenantContextHolder`; detail/messages/send/read require conversation membership; active-user checks bind user ID + tenant ID + ACTIVE status. Message reads/inserts are tenant-qualified and sender joins bind both user ID and tenant ID. Conversation creation validates each requested participant against the active tenant before inserting.
+- Existing `CommunicationControllerTest` contains four Mockito/annotation tests (direct participant cardinality, oversized title/participant list, oversized message, transaction annotations). It does **not** exercise authenticated HTTP routing/security filters, real PostgreSQL foreign-tenant IDs, non-member reads/writes, or inactive-user access. These remain integration-coverage gaps, not confirmed vulnerabilities. No authorization defect was reproduced from the inspected controller.
+- Attendance/Stream source reconfirmation: `StreamService.update/delete` use tenant-qualified `findByIdAndTenantIdForUpdate`; Attendance session creation locks the batch hierarchy and separately locks the optional stream row rather than attempting to lock a nullable LEFT JOIN side. Existing stream tests remain Mockito-only; independent PostgreSQL lock-order and outbox atomicity tests remain open.
+- CI workflow contract reconfirmed: Java 21 + PostgreSQL 17 API tests; Node 22 frontend unit, Playwright E2E and production build; separate static and backend-authenticated browser tenant-isolation jobs. This is workflow configuration inspection, not a fresh run result.
+
+### WhatsApp / Finance boundary
+- Current roadmap continues to distinguish CI-backed outbound foundations from external production readiness. Finance due/overdue remains fail-closed; worker/feature flags remain default-disabled; live Meta setup, approved live templates, webhook registration and delivery are not verified.
+- M6 Finance payment-confirmation -> Automation Engine -> WhatsApp queue -> final-send remains the narrow integration gap. Reuse existing payment and final-send tests; add only the missing cross-boundary test with current balance, tenant/rule state, recipient ownership, consent, approved template and idempotency checks.
+- V62 remains contract-limited pending authoritative Meta-owned signed fixtures for event identity/scope/order. V61 throughput signals are not account restrictions; do not infer expiry from `waba_ban_date`.
+
+### Next bounded work
+1. Add deterministic independent-transaction Attendance PostgreSQL tests for create-first serialization and deactivate-first rejection, then outbox rollback/commit atomicity tests.
+2. Add authenticated Communication HTTP + PostgreSQL negative tests for foreign-tenant conversation IDs, non-members and inactive users, preserving the existing tenant/member predicates.
+3. Add one Finance payment-confirmation-to-final-send integration test without duplicating existing payment/final-send cases.
+4. Keep V62 blocked until authoritative fixtures exist.
+5. For every code change, verify exact-head push and PR workflows and record job-level results; do not reuse prior-head CI.
+
+### Execution and safety
+- This run performed remote GitHub branch comparison, source/document reads and CI workflow configuration inspection. No Maven, PostgreSQL, Node, Playwright or provider command was executed; no new CI pass is claimed.
+- This checkpoint updates this audit document only. No application source, tests, dependencies, schema or migrations changed.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
