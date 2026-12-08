@@ -2138,3 +2138,36 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 - This run performed GitHub branch comparison, document/source evidence reconciliation and exact workflow/job inspection. No local Maven/Node/Playwright command was run in this environment; CI job evidence above is from GitHub Actions.
 - Documentation update only; no application source, tests, dependencies, schema or migrations changed in this checkpoint.
 - No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-08 11:19 IST
+
+### Repository and exact-head CI
+- Fresh comparison: `audit/continuous-bugfix-loop-2026-11` is **1,055 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base `458fa5628e0cca60500046887c17be3011e731d4`. Both branches exist. PR #10 remains open, draft and unmerged.
+- Exact head `7974265b6f585bd24ea06e7064f848a4ddc2bf9d` passed push run #1887 (47984095268) and PR run #1888 (47984100622), **4/4 jobs each**.
+- Job-level steps verified on both: API Maven test with PostgreSQL service; static source/migration checks; web npm install, unit tests, Playwright E2E and production build; backend-authenticated browser tenant-isolation scenario using disposable seeded tenants and a real API. These are exact-head CI results, not evidence that every module-specific concurrency case exists.
+
+### Attendance reinspection — concrete coverage boundary
+- Re-read `StreamService.java`, `StreamServiceTest.java` and `AttendanceController.java` at this branch head.
+- Stream update/deactivation uses `findByIdAndTenantIdForUpdate` inside transactional service methods. The two StreamService tests only verify repository lock invocation through Mockito.
+- Attendance session creation acquires the batch hierarchy lock; session close changes OPEN to CLOSED and publishes the session-closed plus ABSENT/LATE domain events inside a transactional controller method. This source inspection does not establish independent-transaction ordering or actual outbox atomicity.
+- Four PostgreSQL integration cases remain required: create-first/deactivation waits; deactivation-first/session creation rejects; forced close failure rolls back session status and all outbox rows; successful close commits the expected session and event rows. Use independent transactions and bounded, database-observable synchronization; avoid sleep-only race tests.
+- No reproducible production defect was established in this read-only source pass. No speculative test or application patch was added.
+
+### WhatsApp / cross-module gates
+- Existing PR roadmap records M1–M5 foundations and extensive Finance final-send / webhook / template work. Finance payment-confirmation -> Automation Engine -> outbound queue -> final-send preflight remains the narrow integration gap; reuse existing payment and final-send PostgreSQL suites.
+- Finance DUE/OVERDUE remains fail-closed; worker and production activation remain default-disabled. V62 remains contract-limited: no account restriction semantics or expiry may be inferred from throughput metadata or `waba_ban_date`; require authoritative Meta-owned signed fixtures.
+- Communication authenticated negative HTTP/PostgreSQL coverage for foreign-tenant IDs, non-members and inactive users remains outstanding; current mocked controller coverage is not a substitute.
+
+### Next bounded milestone
+1. Add and run the four Attendance PostgreSQL tests described above.
+2. Add authenticated Communication tenant-boundary tests.
+3. Add one Finance payment-confirmation-to-final-send integration test with live balance, tenant/rule state, recipient ownership, consent, approved-template and idempotency checks.
+4. Keep V62 blocked pending authoritative fixtures; retain default-disabled dispatch.
+5. Record exact-head push and PR CI for each code change.
+
+### Execution and safety
+- This run performed remote GitHub branch comparison, source/test inspection, and exact workflow/job inspection. No local Maven, PostgreSQL, Node, Playwright or live Meta/provider command was executed; CI evidence above comes from GitHub Actions.
+- This audit-document update is the only change in this checkpoint; application source, tests, dependencies, schema and migrations were not changed.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
