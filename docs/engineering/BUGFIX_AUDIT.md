@@ -2112,3 +2112,29 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 - This run performed remote GitHub branch comparison, source/document reads and CI workflow configuration inspection. No Maven, PostgreSQL, Node, Playwright or provider command was executed; no new CI pass is claimed.
 - This checkpoint updates this audit document only. No application source, tests, dependencies, schema or migrations changed.
 - No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 09:36 IST
+
+### Repository and exact-head CI reconciliation
+- Confirmed both requested branches exist. Fresh compare against `feat/phase-1-auth-access`: **1,054 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains the review destination; no merge or base mutation.
+- Reconciled the exact workflows for Communication audit checkpoint `1a64074d05116e63a2c13e99538ea2fac5063405`: push run #1885 (47977469648) and PR run #1886 (47977476376) both completed successfully, with all four jobs passing.
+- Job-level evidence on each run: `api` (Maven `mvn -B test` with PostgreSQL service), `static` (source/migration checks), `web` (npm install, unit tests, Playwright E2E, production build), and `Backend-authenticated browser tenant isolation` (real API + disposable seeded tenants + authenticated browser checks). This verifies that checkpoint; it does not replace the specific Attendance concurrency/outbox cases below.
+
+### Source audit status — do not overstate coverage
+- Communication controller source uses tenant-scoped active-user checks and conversation-membership predicates; message reads and sender joins are tenant/conversation-qualified. Existing controller tests are Mockito/annotation tests. Authenticated HTTP/PostgreSQL negative cases for foreign-tenant IDs, non-members and inactive users remain additional coverage, not a reproduced vulnerability.
+- Attendance uses tenant-qualified pessimistic stream locking and separately locks the optional stream after the batch hierarchy. Existing Mockito lock-invocation tests do not prove independent PostgreSQL transaction serialization. Four cases remain: create-first/deactivate-first ordering and close/outbox rollback/commit atomicity.
+- Finance has extensive existing payment concurrency and WhatsApp final-send PostgreSQL coverage. Avoid duplicating those cases; the remaining narrow integration is payment-confirmation event -> Automation Engine -> outbound queue -> final-send preflight with live balance, tenant/rule state, recipient ownership, consent, approved template and idempotency.
+- WhatsApp roadmap snapshot (2026-12-08) records M1-M5 and substantial M7b foundations, while correctly retaining Finance payment-confirmation message linkage/live receipt-balance preflight as pending, Finance DUE/OVERDUE as fail-closed, worker flags default-disabled, and V62 contract-limited. V61 throughput metadata is not an account restriction. Do not infer expiry from `waba_ban_date`; obtain authoritative Meta-owned signed fixtures for V62 event identity/scope/order before schema or enforcement changes.
+
+### Next bounded milestone
+1. Implement deterministic Attendance PostgreSQL lock-order tests using independent transactions and bounded database-observable synchronization, then verify outbox rollback/commit.
+2. Add authenticated Communication HTTP/PostgreSQL negative tests.
+3. Add the single missing Finance payment-confirmation-to-final-send integration test, reusing existing payment and final-send suites.
+4. Keep V62 blocked until authoritative fixtures establish its contract; do not enable production dispatch.
+5. Attribute CI only to exact commit heads and record job-level results.
+
+### Execution and safety
+- This run performed GitHub branch comparison, document/source evidence reconciliation and exact workflow/job inspection. No local Maven/Node/Playwright command was run in this environment; CI job evidence above is from GitHub Actions.
+- Documentation update only; no application source, tests, dependencies, schema or migrations changed in this checkpoint.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
