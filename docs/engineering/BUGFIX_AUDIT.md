@@ -2202,3 +2202,28 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 - This run used GitHub source/document reads, branch comparison and Actions job inspection. No local Maven, PostgreSQL, Node or Playwright command was executed; the stated test/build evidence is from the two GitHub Actions runs above.
 - This checkpoint changes the audit document only. No application source, test, dependency, schema or migration changed.
 - No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled verification checkpoint — 2026-12-08 12:36 IST
+
+### Exact-head CI re-verification
+- Rechecked checkpoint `7a4ddf520c51571ee316a22700f3aba6aa39050e` against GitHub Actions.
+- Push workflow #1891 (run 48001905625) completed successfully; all four jobs passed: API/PostgreSQL (`mvn -B test`), static source/migration checks, web unit tests + Playwright + production build, and backend-authenticated browser tenant-isolation checks.
+- Pull-request workflow #1892 (run 48001915408) completed successfully; the same four jobs passed.
+- This is exact-head CI evidence for the documentation checkpoint. It does not close Attendance's four dedicated PostgreSQL stream/session lock-order and outbox atomicity cases, Communication's authenticated negative API cases, or the Finance payment-confirmation-to-final-send integration gap.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48001905625 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48001915408.
+
+### Current source boundary
+- Re-fetched `AttendanceControllerTest` and `StreamServiceTest`: controller tests use mocked `JdbcTemplate`; stream lifecycle tests verify Mockito repository lock invocation. No independent-transaction PostgreSQL contention test is present in these inspected classes. Do not describe mocked lock invocation as proof of transaction serialization.
+- Re-fetched `apps/web/package.json`: the unit suite uses Node `node:test`; React/React DOM are 18.3.1, Vite 7.1.9, TypeScript 5.9.3 and Playwright 1.65.1. The manifest declares no mounted React test renderer. CI's successful web job verifies the configured suite, not unimplemented mounted-component race coverage.
+- WhatsApp remains unchanged: Finance DUE/OVERDUE is fail-closed, payment-confirmation linkage remains pending, outbound worker/production activation remains default-disabled, and V62 remains contract-limited pending authoritative Meta-owned signed account-event fixtures. No live Meta delivery is verified.
+
+### Next bounded implementation
+1. Add four deterministic PostgreSQL Attendance tests: create-first serialization, deactivate-first rejection, failed-close outbox rollback, and successful-close event commit. Use separate transactions and bounded synchronization, not sleep-only races.
+2. Add authenticated Communication cross-tenant/non-member/inactive-user API tests.
+3. Add the narrow Finance payment-confirmation -> Automation Engine -> outbound queue -> final-send integration test with live balance, consent, template, tenant, recipient and idempotency checks.
+4. Keep V62 blocked until authoritative fixtures establish event identity, scope and ordering.
+
+### Execution and safety
+- This run used remote GitHub source reads, branch comparison and Actions run/job inspection. No local Maven, PostgreSQL, Node or Playwright command was executed; CI evidence is from the two linked GitHub Actions runs.
+- This documentation entry does not change application code, tests, dependencies, schema or migrations. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not access or modify the user's local checkout or uncommitted local changes.
