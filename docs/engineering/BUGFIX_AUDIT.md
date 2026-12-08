@@ -2055,3 +2055,31 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 - This run performed remote GitHub compare, source-document reads and exact-head workflow/job inspection. No local Maven, PostgreSQL, Node or Playwright commands were run in this environment.
 - This update changes engineering documentation only; no application code, tests, dependencies, schema or migrations were changed.
 - No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 07:38 IST
+
+### Fresh repository and source verification
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,052 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The prior 1,050 count is superseded. Audit branch remains separate; no merge or base update.
+- Re-fetched current branch versions of `AttendanceController`, `AttendanceControllerTest`, `StreamServiceTest`, `FinancePaymentVerificationPostgresTest`, `HomeworkResultsWhatsAppEventIntegrationPostgresTest`, `CommunicationControllerTest`, and both engineering roadmaps.
+- Attendance: `StreamServiceTest` still contains only two Mockito tests for tenant-scoped lock invocation. `AttendanceControllerTest` is a mocked-JdbcTemplate controller suite; it does not establish independent PostgreSQL transaction serialization or transactional outbox atomicity. No Attendance PostgreSQL test class was found in the inspected changed-file inventory. The four database cases remain open: create-first serialization, deactivate-first rejection, failed-close outbox rollback, and successful-close event atomicity.
+- Finance: existing `FinancePaymentVerificationPostgresTest` covers same-payment idempotency and concurrent partial-payment oversubscription. Existing WhatsApp final-send PostgreSQL coverage must be retained; do not duplicate it. A direct payment-confirmation event -> Automation Engine -> WhatsApp queue -> final-send integration remains a distinct unverified path.
+- Communication: current `CommunicationControllerTest` still uses a mocked JdbcTemplate and checks input limits/transaction annotations. Authenticated HTTP tests for foreign-tenant conversation IDs, non-member access and inactive-user access remain unverified. These are coverage gaps, not confirmed vulnerabilities.
+- Homework/Results: `HomeworkResultsWhatsAppEventIntegrationPostgresTest` exists on this branch and exercises event/automation foundations. Do not describe all WhatsApp event integration as absent; Finance payment-confirmation linkage is the narrower remaining gap.
+
+### WhatsApp roadmap boundary
+- M1–M7b and V56–V61 remain documented as substantial/CI-backed implementation foundations. This is not proof of production Meta credentials, WABA approval, approved live templates, webhook registration or live delivery.
+- Finance due/overdue remains fail-closed; worker/feature flags remain default-disabled.
+- V61 is phone-throughput operational metadata, not account restriction state. V62 remains contract-limited pending authoritative Meta-owned signed fixtures or controlled-WABA callbacks establishing event identity, scope and ordering. Do not infer expiry from `waba_ban_date`; REINSTATE must not override tenant/operator disablement, consent, template approval, recipient ownership or Finance preflight.
+
+### Next bounded implementation
+1. Implement the four Attendance PostgreSQL transaction/outbox tests with independent transactions and database-observed synchronization; avoid timing-only sleeps.
+2. Add one direct Finance payment-confirmation-to-queue/final-send regression, reusing rather than duplicating existing payment and final-send cases.
+3. Add authenticated Communication two-tenant negative API tests after tracing route authorization and tenant-qualified queries.
+4. Keep V62 blocked until authoritative fixtures exist; then design a forward-only scoped ledger and duplicate/stale/conflict/replay tests before final-send enforcement.
+5. For each application-code change, require exact-head push and PR CI. Do not treat prior checkpoint results as verification of a later head.
+
+### Execution and safety boundary
+- This run used remote GitHub compare and source/document reads only. No Maven, PostgreSQL, Node, Playwright or provider command was executed. No new CI result is claimed.
+- This checkpoint updates the audit document only; no application source, tests, dependencies, schema or migrations changed.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
