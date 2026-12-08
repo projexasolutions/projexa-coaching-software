@@ -2227,3 +2227,36 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 ### Execution and safety
 - This run used remote GitHub source reads, branch comparison and Actions run/job inspection. No local Maven, PostgreSQL, Node or Playwright command was executed; CI evidence is from the two linked GitHub Actions runs.
 - This documentation entry does not change application code, tests, dependencies, schema or migrations. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 13:43 IST
+
+### Repository state and source reinspection
+- Fresh GitHub comparison: audit branch is **1,058 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Both named branches resolve. PR #10 was previously reported open/draft; this run did not mutate PR state or base.
+- Re-fetched the actual audit-branch paths under `services/api` (not the obsolete `apps/api` path): `StreamService.java`, `StreamRepository.java`, `StreamServiceTest.java`, `AttendanceController.java`, `AttendanceControllerTest.java`, `FinanceInvoiceReminderEventService.java`, and `FinanceInvoiceReminderFinalSendService.java`.
+- Stream update/deactivation uses tenant-qualified `findByIdAndTenantIdForUpdate` with JPA `PESSIMISTIC_WRITE`. The inspected `StreamServiceTest` contains two Mockito tests that verify lock repository invocation; they do not exercise two independent PostgreSQL transactions.
+- Attendance session creation separately locks the optional stream after locking the batch hierarchy, avoiding a lock clause over the nullable side of a LEFT JOIN. The inspected controller method is transactional. The inspected controller tests use mocked `JdbcTemplate`; they do not prove PostgreSQL lock ordering or outbox atomicity.
+- A filename comparison of all branch-changed attendance test files found only `StreamServiceTest` and `AttendanceControllerTest`; no dedicated Attendance PostgreSQL stream/session race or close/outbox atomicity test is present in the audit-vs-base change set. This is a verified coverage gap, not proof of a production defect.
+- Four tests remain required: create-first/deactivation waits; deactivate-first/session creation rejects; failed close/outbox publication rolls back status and events; successful close commits expected status/events. Use independent transactions and bounded database-observable synchronization (for example PostgreSQL lock/blocking state), not sleep-only race assertions.
+
+### Finance / WhatsApp boundary reinspection
+- `FinanceInvoiceReminderEventService.publishReminder` validates positive remaining balance and consistency with amount minus paid amount, checks for an active tenant rule, inserts a deduplicated reminder event, then publishes the domain event within a transaction. This supports the existing DUE/OVERDUE reminder event foundation; it does not prove end-to-end provider delivery.
+- `FinanceInvoiceReminderFinalSendService` is the shared final-send transaction boundary and calls the provider while holding bounded locks for tenant/settings/template/consent and related state. The remaining narrow gap remains payment-confirmation event -> existing Automation Engine -> outbound queue -> final-send live-balance/consent/template/tenant/recipient/idempotency preflight. Reuse existing payment and final-send PostgreSQL suites rather than duplicating them.
+- WhatsApp roadmap status remains M1-M5 foundations implemented in code/CI, Finance DUE/OVERDUE fail-closed, Finance payment-confirmation linkage/live receipt-balance preflight pending, worker/default production activation disabled, and V62 contract-limited. V61 throughput metadata is not an account restriction ledger. Do not infer expiry from `waba_ban_date`; authoritative Meta-owned signed fixtures for event identity, scope and ordering remain required before V62 schema/parser/enforcement.
+- No live Meta account setup, approved production template, webhook registration or provider delivery is verified.
+
+### Frontend verification boundary
+- Re-fetched `apps/web/package.json`: React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3 and Playwright 1.65.1. Unit tests are explicitly enumerated through Node `node:test`; no mounted React component test renderer is declared. CI uses Node 22 and `npm install` (the inspected workflow does not establish lockfile-pinned dependency resolution).
+- Existing configured unit/E2E/build checks do not prove mounted-component race/unmount behavior in Finance screens. Before adding a renderer, inspect the full dependency/install policy and make the test dependency reproducible under Node 22.
+
+### Next bounded milestone
+1. Implement the four Attendance PostgreSQL tests described above and run them on PostgreSQL 17.
+2. Add authenticated Communication HTTP/PostgreSQL negative tests for foreign-tenant conversation IDs, non-members and inactive users; mocked controller tests alone are insufficient.
+3. Add the single Finance payment-confirmation -> Automation Engine -> queue -> final-send integration case, reusing existing payment and final-send suites.
+4. Keep V62 contract-limited until authoritative Meta-owned signed fixtures establish event identity, WABA scope and ordering.
+5. Record exact-head push and PR CI job outcomes for every application-code commit; do not attribute prior CI to a new head.
+
+### Execution and safety
+- This checkpoint performed remote GitHub branch comparison, source/test/document inspection and change-set filename analysis. No local Maven, PostgreSQL, Node, Playwright or live Meta/provider command was executed in this run.
+- Audit-document update only; no application source, tests, dependencies, schema or migrations changed.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
