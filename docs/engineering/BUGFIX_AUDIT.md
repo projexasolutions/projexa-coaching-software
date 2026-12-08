@@ -1789,7 +1789,8 @@ Remote GitHub operations only. No merge, base-branch update, destructive migrati
 
 - **Attendance:** source protocol remains tenant-qualified and serialized through the separate stream-row pessimistic lock. Four real PostgreSQL tests remain open: both independent-transaction lock orders, rollback after a later outbox insert fails, and successful close with exactly the expected committed events. Existing Mockito tests do not close this gap.
 - **Finance:** payment verification producer already locks payment/invoice, revalidates live balance, updates payment/invoice and creates the receipt before transactionally publishing `finance.payment.confirmed`. The outstanding case is the distinct downstream Automation Engine → queue → final-send path, including paid/partial balance and consent/template revalidation. Do not duplicate the producer or existing final-send suite.
-- **Communication:** existing controller/Mockito coverage is not equivalent to real two-tenant API tests for foreign conversation identifiers, non-members and inactive users.- **WhatsApp:** outbound settings, encrypted credentials, provider abstraction, queue, templates, consent and shared webhook foundations are present in the audited branch and exercised by existing CI. This does not establish live Meta delivery or production activation.
+- **Communication:** existing controller/Mockito coverage is not equivalent to real two-tenant API tests for foreign conversation identifiers, non-members and inactive users.
+- **WhatsApp:** outbound settings, encrypted credentials, provider abstraction, queue, templates, consent and shared webhook foundations are present in the audited branch and exercised by existing CI. This does not establish live Meta delivery or production activation.
 
 ### WhatsApp M7b-21b contract boundary
 
@@ -2275,3 +2276,29 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 - Verification in this checkpoint used remote GitHub source reads, branch comparison and exact-commit Actions job inspection. No local Maven, PostgreSQL, Node or Playwright command was executed.
 - This entry changes audit documentation only. No application source, test, dependency, schema or migration changed.
 - No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not access or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 15:42 IST
+
+### Branch and CI
+- GitHub branch comparison: `audit/continuous-bugfix-loop-2026-11` is 1,060 commits ahead / 0 behind `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact checkpoint `7054bb47a72c9b03543b4772becd7a7844ff4f4d` has successful push run #1897 (48029280721) and PR run #1898 (48029290606). All four jobs passed in each workflow: API Maven tests, static source/migration checks, web unit + Playwright + production build, and backend-authenticated browser tenant isolation.
+- These are results for the prior exact commit only; no test was added in this checkpoint.
+
+### Attendance source/test boundary
+- Re-fetched `StreamServiceTest.java` and `AttendanceControllerTest.java` from the audit branch. Stream lifecycle coverage shown in the former is Mockito-based and verifies tenant-qualified pessimistic-lock repository calls. Attendance controller coverage shown in the latter mocks `JdbcTemplate` and the event publisher; it verifies query shape and event publication calls, not database commit/rollback behavior.
+- The four independent PostgreSQL cases remain open: create-first/deactivation waits; deactivation-first/session creation rejects; failure during close/outbox persistence rolls back state and events; successful close commits expected events exactly once.
+- The GitHub connector available in this run provides file reads and Git object writes but no working-tree checkout or Maven/PostgreSQL execution environment. The test-source directory cannot be enumerated by the file-content endpoint (directory fetch returned 404). Do not guess an integration-test path or commit uncompiled tests. A repository-tree-capable read plus executable disposable PostgreSQL CI harness is needed for a safe code milestone.
+
+### WhatsApp and cross-module gates
+- WhatsApp foundations remain present as previously audited; live Meta credentials, production template approval, webhook registration and message delivery are not established by CI. Keep dispatch workers default-disabled.
+- Finance payment-confirmation -> Automation Engine -> outbound queue -> final-send remains the narrow integration gate; preserve live-balance, tenant, consent, recipient, approved-template and idempotency checks.
+- V62 remains contract-limited until authoritative Meta-owned signed fixtures establish event identity, WABA scope and ordering. Do not infer restriction expiry from `waba_ban_date`.
+- Communication authenticated two-tenant negative API coverage remains outstanding; mocked controller tests alone do not establish the HTTP authorization boundary.
+
+### Documentation hygiene
+- Corrected three malformed line joins in earlier audit entries where adjacent bullets had been concatenated. No finding or implementation status was changed by these editorial corrections.
+
+### Execution and safety
+- This run performed GitHub branch comparison, source reads, exact-commit Actions run/job inspection, and this audit-document edit. No local Maven, PostgreSQL, Node or Playwright command was executed.
+- No application source, tests, dependencies, schema or migrations changed. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
