@@ -2464,3 +2464,30 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 ### Execution and safety boundary
 - This run used remote GitHub ref comparison, file reads and Actions job inspection, then updated this audit document. GitHub Actions ran the eight CI jobs listed above; no local Maven, PostgreSQL, Node or Playwright commands were executed.
 - No application source, test, dependency, schema or migration file changed in this checkpoint. No merge, force-push, destructive migration, production DB access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-09 00:45 IST
+
+### Exact-head CI reconciliation
+- Re-checked the documented audit checkpoint commit `a56c3e3b981c7dab61270bf610ab416ed0d52fef`.
+- GitHub Actions push run #1915 (run ID 48125203920) completed successfully; PR run #1916 (run ID 48125219764) also completed successfully.
+- Inspected all four jobs in both workflows. API/Maven with disposable PostgreSQL, static source/migration checks, web unit tests + Playwright + production build, and backend-authenticated browser tenant-isolation all passed: **8/8 jobs across push and PR**.
+- These results apply to `a56c3e3...` only. They do not verify any later commit.
+
+### Repository and scope
+- Live branch comparison still reports `audit/continuous-bugfix-loop-2026-11` at **1,069 ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Reconciled the prior checkpoint's pending CI status. No application source, test, dependency, schema or migration change was made in this run.
+- The repository's current open engineering gates remain unchanged: four Attendance PostgreSQL lock-order/outbox cases; authenticated Communication HTTP/PostgreSQL authorization tests; and a full `finance.payment.confirmed` event-to-Automation-Engine-to-WhatsApp-queue/final-send integration test. Existing mocked tests do not prove database contention or authorization, and event publication/enqueue does not prove delivery.
+- WhatsApp M1-M5 foundations and substantial M7b safeguards remain documented; Attendance/Finance event activation and Finance payment-confirmation dispatch verification remain partial. Finance due/overdue stays fail-closed. V62 remains blocked on authoritative Meta-owned signed fixtures for event identity, WABA scope and ordering. Worker/feature gates remain default-disabled; live Meta delivery is not verified.
+
+### Next milestone
+1. Implement deterministic Attendance PostgreSQL tests with independent connections and bounded, database-observable synchronization for both stream/session lock orders and closure/outbox rollback/commit.
+2. Add authenticated HTTP/PostgreSQL Communication denial tests for foreign-tenant conversations, non-members and inactive users.
+3. Trace and test payment confirmation through the registered event subscription, rule evaluation, durable queue and final-send; cover partial/full payment, duplicate events, tenant mismatch, opt-out, unapproved template and provider/queue failure.
+4. Keep V62 blocked until authoritative Meta fixtures are supplied. Do not infer account expiry from `waba_ban_date`.
+5. Require exact-head push and PR CI for every subsequent application-code change.
+
+### Execution and safety boundary
+- This run performed remote GitHub ref comparison, file reads and Actions workflow/job inspection. GitHub Actions executed the eight CI jobs above; no local Maven, PostgreSQL, Node or Playwright commands were run.
+- No merge, rebase, reset, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
