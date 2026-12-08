@@ -2030,3 +2030,28 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 - No application source, tests, dependencies, schema or migrations changed. This entry is documentation only.
 - No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
 - Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 07:06 IST
+
+### Repository and exact-head CI reconciliation
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,050 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains the review destination; no merge or base update was performed.
+- Reconciled both workflow events for checkpoint `ea5c5741e60da0465ca57bb3f89df557c7f7f2b3`: push run #1877 (47944659404) and PR run #1878 (47944668085) both completed successfully, **4/4 jobs each**: API/PostgreSQL, static checks, web unit + Playwright + production build, and backend-authenticated browser tenant-isolation checks. Job-level results were inspected, not inferred from the run summary.
+- These CI runs verify that exact checkpoint only. They do not close the separately tracked Attendance PostgreSQL concurrency gaps, Finance payment-confirmation downstream integration, Communication negative authorization coverage, or V62 contract blocker.
+
+### WhatsApp roadmap reconciliation
+- Re-read the current `WHATSAPP_ROADMAP.md` on the audit branch. Its 2026-12-07 snapshot records M1–M5 and shared webhook/final-send foundations as CI-verified, while explicitly keeping worker and feature flags default-disabled and live Meta delivery unverified.
+- M6 is partial: attendance/finance source events are mapped, but Finance payment-confirmation message linkage and live receipt/balance preflight remain pending. M7 due/overdue producer/outbox exists but its queue guard remains fail-closed.
+- M7b shared final-send protections and V53–V61 signals have recorded CI evidence. V61 throughput signals are operational metadata, not account restrictions. V62 remains contract refinement only; no expiry is inferred from `waba_ban_date`.
+- Production prerequisites remain external: Meta Business/WABA/phone setup, approved templates where required, webhook registration and user-controlled credentials. No live account or delivery verification is claimed.
+
+### Module checklist / remaining gates
+- Attendance: source uses tenant-qualified pessimistic locking; current Mockito invocation tests do not prove PostgreSQL serialization. Four DB cases remain: create-first serialization, deactivate-first rejection, failed-close outbox rollback, successful-close event atomicity.
+- Finance: preserve existing payment concurrency and final-send PostgreSQL suites. Add only the distinct payment-confirmation → Automation Engine → WhatsApp queue → final-send integration, with live balance, tenant/rule state, consent, template approval, recipient ownership and idempotency revalidated.
+- Communication: authenticated two-tenant negative API tests remain for foreign conversation IDs, non-members and inactive users. Treat as coverage gaps until source predicates and tenant-qualified queries are exercised.
+- V62: remain blocked pending authoritative Meta-owned signed fixtures establishing event identity, account scope and ordering. Any later forward-only ledger must include duplicate/stale/conflict/replay and tenant/WABA isolation tests before final-send enforcement.
+
+### Execution and safety
+- This run performed remote GitHub compare, source-document reads and exact-head workflow/job inspection. No local Maven, PostgreSQL, Node or Playwright commands were run in this environment.
+- This update changes engineering documentation only; no application code, tests, dependencies, schema or migrations were changed.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
