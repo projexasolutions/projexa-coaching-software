@@ -2572,3 +2572,45 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 ### Execution and safety boundary
 - This run used remote GitHub compare, file reads, PR metadata and exact-SHA Actions/job inspection. GitHub CI executed API, static, web and backend-authenticated browser checks; no local Maven, PostgreSQL, Node or Playwright command was run.
 - This checkpoint changes only this audit document. No application source, test, dependency, schema or migration changed. No merge, rebase, reset, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or alter the local checkout or its uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 05:01 IST
+
+### Repository state (fresh remote comparison)
+- Verified the dedicated branch exists: `audit/continuous-bugfix-loop-2026-11`.
+- Compared it directly with `feat/phase-1-auth-access`: **1,073 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- This is a remote GitHub comparison. The connector does not expose the user's local checkout or uncommitted local changes. No merge or base-branch mutation was performed.
+- The prior conversational checkpoint SHAs and CI run numbers were not assumed to be current. Exact-head workflow evidence must be fetched for the actual branch head before reporting a pass.
+
+### Source and test inventory recheck
+- `StreamServiceTest.java` contains two Mockito tests: tenant-scoped lock invocation before update and before deactivation. It does not exercise independent PostgreSQL transactions.
+- `AttendanceControllerTest.java` is a mocked-JdbcTemplate controller suite. The repository comparison did not surface a dedicated Attendance/Stream PostgreSQL concurrency test. The two lock-order scenarios (create-first/deactivate-second and deactivate-first/create-second), plus outbox commit/rollback behavior, remain unverified at the database level.
+- A real PostgreSQL `FinancePaymentVerificationPostgresTest.java` exists. It covers concurrent verification of the same payment and concurrent partial payments/oversubscription protection, with receipt and `finance.payment.confirmed` outbox assertions. Therefore earlier broad statements that Finance payment verification had no PostgreSQL integration coverage are too broad; retain only the downstream automation/WhatsApp dispatch linkage as an open gate.
+- `HomeworkResultsWhatsAppEventIntegrationPostgresTest.java` exists and exercises homework/results domain-event automation integration. This is not proof of Finance payment-confirmation-to-WhatsApp linkage.
+- `FinanceInvoiceReminderFinalSendPostgresTest.java` exists (large PostgreSQL suite) and is the correct existing home for final-send preflight/concurrency regressions. Its existence alone does not establish live provider delivery.
+- `WHATSAPP_ROADMAP.md` records the account lifecycle V62 work as contract-limited. Keep that boundary: V61 throughput signals are not an account restriction ledger; do not infer expiry from `waba_ban_date`; require authoritative Meta-owned signed fixtures before V62 parser/schema/final-send enforcement.
+
+### Checklist and status
+| Area | Evidence reviewed | Status / next gate |
+|---|---|---|
+| Attendance stream lifecycle | Service/repository + Mockito tests | In progress; add real PostgreSQL lock-order tests |
+| Attendance session/outbox | Controller mocked tests; event path | In progress; prove transaction rollback/commit with PostgreSQL |
+| Finance payment verification | PostgreSQL concurrency test source | Existing coverage; verify exact CI and remaining edge cases |
+| Finance → automation → WhatsApp | Payment outbox source and automation integration test inventory | In progress; prove event subscriber, rule execution, queue persistence and final-send preflight together |
+| Homework/results automation | PostgreSQL integration test source exists | Existing integration foundation; reverify exact test execution |
+| WhatsApp final-send | PostgreSQL final-send suite exists | Reverify consent, recipient, approved-template, finance balance, cancellation and provider failure cases |
+| Meta account lifecycle V62 | Roadmap contract notes | Blocked pending authoritative fixtures and bounded semantics |
+| Communication authorization | Mocked controller test inventory | Authenticated PostgreSQL-backed negative access coverage remains a gate |
+
+### Verification and limitations
+- GitHub remote branch existence, branch-vs-base comparison, exact source files and test-file contents were inspected in this run.
+- No new application-code defect was reproduced. No application source, test, dependency or migration was changed.
+- No local Maven/PostgreSQL/frontend test execution is claimed. No exact-head CI pass is claimed until the workflow runs for the actual branch head are fetched and their jobs inspected.
+- The previous CI evidence recorded in historical entries applies only to the SHA named in each entry; it must not be attributed to later commits.
+
+### Next milestone
+1. Implement deterministic Attendance PostgreSQL lock-order tests using independent transactions/connections and bounded synchronization (not timing-only sleeps).
+2. Add PostgreSQL session-close outbox rollback/commit assertions if not already present in the current branch test tree.
+3. Trace Finance payment-confirmed outbox consumption through the actual automation listener and WhatsApp queue, then add one end-to-end PostgreSQL test covering partial/fully-paid balance, duplicate event, consent revocation, tenant mismatch and provider failure.
+4. Re-run exact-head push and PR workflows and inspect each job.
+5. Keep V62 blocked until Meta-owned signed fixtures establish event identity, WABA scope, ordering and any expiry/restriction semantics.
