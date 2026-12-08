@@ -1,6 +1,6 @@
 # Projexa Coaching OS — WhatsApp automation roadmap
 
-## Current implementation snapshot — 2026-12-07
+## Current implementation snapshot — 2026-12-08
 
 - **M1 settings/provider foundation:** tenant-scoped settings, encrypted credentials, restricted access, official Meta Cloud API abstraction and mocked connection checks are implemented and CI-verified. Live Meta account setup and provider delivery remain external blockers.
 - **M2 outbound dispatch:** persisted queue, claim fencing, idempotency, retry/backoff, rate limits, cancellation, dead-letter handling and shared final-send transaction are implemented. The worker remains default-disabled.
@@ -20,7 +20,7 @@
 - **Next:** resolve V62 event identity, scope and ordering from Meta-owned fixtures; then implement append-only account-state handling and final-send enforcement with PostgreSQL regression tests. Attendance PostgreSQL lock-order tests and Finance mounted-component race tests also remain open.
 
 **Branch:** audit/continuous-bugfix-loop-2026-11  
-**Status date:** 2026-12-07  
+**Status date:** 2026-12-08  
 **Provider:** official Meta WhatsApp Business Platform / Cloud API only
 
 ## Architecture contracts verified (M0 discovery)
@@ -3501,3 +3501,10 @@ Required PostgreSQL cases: FLAGGED no-send-state mutation, DISABLE final-send bl
 - Before V62 code: obtain fixtures with event identity, WABA scope, event timestamp/order, restriction discriminator and any expiry semantics; then add append-only tenant/WABA persistence, duplicate/stale/conflict tests, multi-tenant routing tests, and final-send enforcement. REINSTATE may clear only provider restriction and must preserve tenant/operator disablement, consent, approved template, recipient ownership and Finance checks.
 - Attendance PostgreSQL lock-order and outbox atomicity tests, plus Finance provider-call lock-duration and payment-confirmation receipt/balance linkage checks, remain open.
 - No application source, migration, provider configuration or worker state changed in this contract/documentation reconciliation. No live Meta delivery is claimed.
+
+
+## Scheduled verification update — 2026-12-08
+
+- Audit checkpoint `ea5c5741e60da0465ca57bb3f89df557c7f7f2b3` passed exact-head push CI #1877 (run 47944659404) and PR CI #1878 (run 47944668085), four jobs each: API/PostgreSQL, static checks, web unit/Playwright/build, and backend-authenticated browser tenant isolation.
+- This verifies the checkpoint only; it does not close Finance payment-confirmation message linkage/live balance preflight, Attendance PostgreSQL lock-order tests, Communication authenticated negative API tests, or V62 account-lifecycle contract work.
+- Worker and feature flags remain default-disabled. Finance DUE/OVERDUE remains fail-closed. Live Meta account setup, webhook registration, approved live templates and provider delivery are not verified.
