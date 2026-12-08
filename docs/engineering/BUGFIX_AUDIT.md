@@ -2415,3 +2415,27 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 ### Execution boundary and safety
 - This run performed remote GitHub ref comparison, source/test reads, and exact-head workflow/job inspection, then updated this audit document. The CI API/Maven/PostgreSQL and frontend/browser checks above ran in GitHub Actions; no local checkout commands were run.
 - No application source, test, dependency, schema or migration file changed in this checkpoint. No merge, base mutation, force-push, destructive migration, production DB access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-08 23:16 IST
+
+### Branch and exact-head CI reconciliation
+- Recomputed comparison of `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,067 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Both refs exist. No merge, rebase, reset or base update.
+- Exact-head workflow lookup for `bc3824a6b1960011e9fc1f0764762cedd439755d`: push workflow #1911 (run 48111757562) and PR workflow #1912 (run 48111769205) both completed successfully. Inspected each workflow's four jobs: API/Maven+PostgreSQL, static source/migration checks, web unit+Playwright+production build, and backend-authenticated browser tenant isolation. All eight jobs passed. This result applies to this SHA only.
+- The next audit-document commit is not covered by these runs; its exact-head workflows must be checked separately.
+
+### WhatsApp roadmap consistency check
+- Re-read the roadmap's current implementation snapshot. It explicitly distinguishes implemented M1-M5 foundations, partial M6 attendance/finance wiring, fail-closed M7 due/overdue queue, substantial M7b final-send protections, and contract-only V62. It also states the worker and feature gates remain default-disabled and live Meta delivery is not verified.
+- The roadmap records source-event availability for attendance session close/absent/late, finance invoice/payment, homework assignment/due-soon and results publication. This is not evidence that every event has a production WhatsApp rule enabled or that provider delivery occurred.
+- V62 remains blocked pending authoritative Meta-owned signed fixtures establishing account-event identity, WABA scope and ordering. Do not infer expiry from `waba_ban_date`; do not allow REINSTATE to override tenant/operator disablement, consent, template approval, recipient ownership or finance checks.
+- Finance payment-confirmation linkage/live receipt-balance preflight remains a named integration gap. DUE/OVERDUE remains fail-closed. No production Meta credentials, approvals, callback registration or message delivery are claimed.
+
+### Remaining module gates
+- Attendance: four PostgreSQL cases remain unverified: create-first/deactivation-waits; deactivate-first/create-rejects; failed-close/outbox rollback; successful-close/event commit. Existing inspected unit tests use mocks and do not prove independent-transaction lock ordering.
+- Communication: authenticated PostgreSQL-backed denial tests remain needed for foreign-tenant conversation IDs, non-members and inactive users. Existing mocked controller tests do not establish these authorization outcomes.
+- Finance/WhatsApp: trace the actual `finance.payment.confirmed` subscription through Automation Engine, durable queue and shared final-send. Test partial/full payment, duplicate event, tenant mismatch, opt-out, unapproved template and queue/provider failure; assert live balance and consent are revalidated immediately before dispatch.
+- Reuse existing PostgreSQL fixtures and transaction patterns. Avoid timing-only concurrency assertions and do not introduce cleanup operations that could affect non-test data.
+
+### Execution and safety boundary
+- This run used remote GitHub branch comparison, file reads and Actions job inspection, then updated this audit document. The eight GitHub Actions jobs above ran on GitHub; no local Maven, PostgreSQL, Node or Playwright commands were run.
+- No application source, tests, dependencies, schema or migrations changed. No merge, force-push, destructive migration, production DB access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
