@@ -2507,3 +2507,32 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 ### Execution and safety boundary
 - This run used remote GitHub branch comparison, file reads and exact-commit Actions workflow lookup. No local Maven, PostgreSQL, Node or Playwright command was executed.
 - No application source, test, dependency, schema or migration changed. Only this audit record is being updated. No merge, rebase, reset, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or its uncommitted changes.
+
+
+## Scheduled engineering audit — 2026-12-09 02:43 IST
+
+### Repository and exact-head CI
+- Live compare of `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,071 ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains open and unmerged.
+- Reconciled exact-head CI for `85f4a22bff744956dc245380c5b52d3936022da9`: push run #1919 (48151546973) and PR run #1920 (48151561986) both completed successfully. Inspected all four jobs in each: API `mvn -B test`, static source/migration checks, web unit tests + Playwright + production build, and backend-authenticated browser tenant isolation. **8/8 jobs passed across both workflows.** This evidence applies to `85f4a22...` only.
+
+### Attendance source/test re-audit
+- Re-read `StreamService.java`, `StreamRepository.java`, `StreamServiceTest.java`, `AttendanceController.java`, and the full `AttendanceControllerTest.java` on the audit branch.
+- Confirmed the stream mutation path uses `findByIdAndTenantIdForUpdate`; session creation locks batch/academic/class rows and then separately locks the active stream row because PostgreSQL cannot lock the nullable side of its LEFT JOIN. Both stream writers and session creation therefore serialize on the stream row, with the observed lock order being batch/academic/class → stream for session creation and stream-only for stream lifecycle mutation. No reproducible lock-order defect was established by this read-only pass.
+- Existing Attendance tests include batch/resource lock SQL assertions and a mocked close test proving event intent/order. They do **not** prove two-connection PostgreSQL contention or transactional outbox rollback/commit. Keep the four PostgreSQL cases open: creation-first/deactivation-waits; deactivation-first/creation-rejects; failed close rolls back session/outbox writes; successful close commits session and expected events.
+- The repository already has a reusable disposable-PostgreSQL pattern in `InstituteSetupStateTransitionPostgresTest`: require a dedicated `projexa_phase1` localhost database, use independent JDBC connections, observe blocked sessions via `pg_stat_activity`, apply a bounded wait, and scope fixtures to unique tenant rows. Reuse this pattern; do not add a test that can connect to an arbitrary or production database.
+
+### WhatsApp / Finance / Communication gates
+- Finance payment source publication and Automation Engine/WhatsApp queue foundations remain present, but a successful transactional event or queue insertion is not proof of provider acceptance or delivery. The complete `finance.payment.confirmed` subscription → rule → queue → final-send chain remains an integration-test gate, including partial/full payment, duplicate event, tenant mismatch, revoked consent, unapproved template and provider/queue failure.
+- Communication still requires authenticated HTTP/PostgreSQL negative tests for foreign-tenant conversation IDs, non-members and inactive users. Current mocked controller tests do not establish those database-backed authorization outcomes.
+- WhatsApp M1-M5 foundations and substantial M7b safeguards remain documented. Attendance/Finance event activation and payment-confirmation dispatch verification remain partial; Finance due/overdue stays fail-closed. V62 remains contract-limited pending authoritative Meta-owned signed fixtures for event identity, WABA scope and ordering. Worker/feature gates remain default-disabled; live Meta delivery, approved production templates and real callback registration are not verified.
+
+### Next milestone
+1. Implement Attendance PostgreSQL concurrency/outbox tests using the existing dedicated test-database guard and bounded database-observable synchronization.
+2. Add authenticated Communication negative authorization tests using disposable tenant fixtures.
+3. Trace the actual Finance event subscription and prove the complete payment-confirmation-to-final-send path with consent and balance revalidation.
+4. Keep V62 blocked until authoritative Meta fixtures exist; do not infer expiry from `waba_ban_date`.
+5. Require exact-head push and PR CI for any subsequent code or documentation commit.
+
+### Execution and safety boundary
+- This run performed remote GitHub compare, file reads and exact-SHA Actions workflow/job inspection, then appended this audit checkpoint. The GitHub CI runs above executed the configured API, static, web and authenticated browser checks. No local Maven, PostgreSQL, Node or Playwright command was executed.
+- No application source, test, dependency, schema or migration changed in this checkpoint. No merge, rebase, reset, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
