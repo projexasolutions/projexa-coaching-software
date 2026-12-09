@@ -2722,3 +2722,32 @@ Remote GitHub inspection and documentation update only. No merge, rebase, reset,
 ### Verification and safety
 - Source inspection and GitHub Actions evidence only. No local Maven, PostgreSQL, Node or Playwright execution is claimed. No code/test/migration was changed in this checkpoint; the scheduler mismatch is recorded for test-backed resolution.
 - No merge, force-push, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 11:08 IST
+
+### Finance reminder scheduler — prior finding corrected by exact test inspection
+
+- Re-fetched the exact audit-branch versions of `FinanceInvoiceReminderScheduler.java`, `FinanceInvoiceReminderSchedulerTest.java`, `FinanceInvoiceReminderEventServiceTest.java` and `FinanceInvoiceReminderEventRollbackPostgresTest.java`.
+- The previous checkpoint's proposed 09:00–09:14 strict cutoff was incorrect. The existing test `delayedPollStillEmitsWithinTenantLocalDay` explicitly establishes the intended catch-up behavior: a poll at 11:30 tenant-local time is expected to publish that day's reminder. Do not add a 09:14 hard cutoff or suppress delayed polls.
+- The actual discrepancy was the scheduler Javadoc, which claimed a 09:00–09:14 window while executable behavior and its existing test specify catch-up from 09:00 onward during the tenant-local day. Corrected the Javadoc to describe the existing catch-up contract; no runtime behavior changed.
+- Existing scheduler tests cover 09:05 emission, pre-09:00 suppression, delayed 11:30 catch-up, and invalid timezone handling. Existing event-service tests cover due/overdue offsets, active-rule suppression, ledger idempotency, validation and transactional annotation. The PostgreSQL rollback test verifies ledger rollback and retry after outbox publication failure.
+- Existing Finance reminder test paths were confirmed directly; do not create duplicate scheduler tests. The PostgreSQL rollback fixture uses a dedicated local test database and cleans only its unique test tenant fixtures; it is not a production-data operation.
+
+### Commit and verification boundary
+
+- Scheduler documentation correction: `5ba042a76f5c2b4fd511e4c0299e06a89d3fc54f`.
+- This is a comment-only source change. No executable logic, tests, dependencies, schema or migrations changed.
+- Exact-head push/PR CI for the new commit must be checked separately; prior CI results do not apply automatically.
+
+### Remaining milestones
+
+1. Attendance: add deterministic independent-transaction PostgreSQL tests for both stream deactivation/session-creation lock orders and session-close outbox atomicity, after rechecking current test-tree coverage.
+2. Finance: retain the existing scheduler catch-up semantics. Complete the distinct payment-confirmation → outbox consumer → Automation Engine → durable WhatsApp queue → final-send integration test; reuse existing payment and final-send suites.
+3. Communication: complete authenticated PostgreSQL-backed foreign-tenant, non-member and inactive-user authorization tests.
+4. V62 remains blocked pending authoritative Meta-owned signed fixtures establishing event identity, WABA/phone scope, ordering and supported restriction semantics. Do not infer expiry from `waba_ban_date`.
+5. Keep dispatch/worker disabled by default; no live Meta delivery is verified.
+
+### Safety
+
+Remote GitHub branch operations only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
