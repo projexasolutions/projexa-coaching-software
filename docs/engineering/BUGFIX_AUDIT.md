@@ -2919,3 +2919,36 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Exact previous-head CI: push run 48272997830 and PR run 48273007743, both successful across four jobs. No local Maven, PostgreSQL, Node or Playwright execution is claimed.
 - This checkpoint appends audit documentation only; no application code, tests, dependencies, schema or migrations changed.
 - No merge, rebase, reset, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 18:08 IST
+
+### Repository state
+- Fresh GitHub compare: `audit/continuous-bugfix-loop-2026-11` is **1,086 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The named audit branch exists. No branch update or merge was performed during inspection.
+- The contents API confirmed the current audit document and Attendance source/test blobs. The compare response did not expose the branch tip SHA, so this checkpoint does not attribute any workflow result to an unverified head SHA.
+
+### Attendance close/outbox re-verification
+- Re-fetched `AttendanceController.java`, `AttendanceControllerTest.java` and `JdbcDomainEventPublisher.java` from the audit branch.
+- Confirmed `POST /sessions/{sessionId}/close` has both `@PreAuthorize("hasAuthority('attendance.manage')")` and Spring `@Transactional` directly on `close`. The method resolves the session/batch using the required tenant context, conditionally transitions only a tenant-owned OPEN session, then publishes one `attendance.session.closed` event and per-record `attendance.absent` / `attendance.late` events for the active enrolled roster.
+- Confirmed the publisher validates tenant/aggregate/event identity, serializes the payload, and inserts into `outbox_events` via JdbcTemplate. Its `@Transactional` method joins the caller transaction when configured with the same transaction manager/data source.
+- Existing Mockito coverage asserts event order/types and that a failed OPEN-to-CLOSED update publishes no events. It does not prove PostgreSQL rollback after a later outbox insert fails. No runtime defect is established by this source review; do not change the transaction or lock implementation speculatively.
+
+### Coverage checklist / next test milestone
+- [x] Tenant context and authorization on session close.
+- [x] OPEN-only conditional state transition.
+- [x] Session-closed and per-record ABSENT/LATE event contract.
+- [x] JDBC outbox insert and transaction annotations reverified.
+- [ ] PostgreSQL failure-injection test: fail a later outbox insert after an earlier insert; assert session remains OPEN and no close-related outbox rows persist.
+- [ ] PostgreSQL success test: assert session closure and exactly the expected close/ABSENT/LATE events commit together.
+- [ ] Independent-transaction stream/session lock-order tests using bounded PostgreSQL lock-wait observation, not timing-only sleeps.
+- [ ] Trace Finance payment-confirmation subscriber through Automation Engine, durable WhatsApp enqueue and final-send preflight; reuse existing payment/final-send test fixtures.
+
+### WhatsApp status
+- This checkpoint revalidated the Attendance-to-outbox boundary only; it did not re-audit every WhatsApp submodule end-to-end. Previously documented settings/provider, queue, templates/consent, shared webhook and Automation Engine foundations remain unpromoted to full verification by this run.
+- Finance payment-confirmation end-to-end linkage remains pending; due/overdue remains fail-closed. Worker and production dispatch gates remain default-disabled. Live Meta delivery and production template approval are not verified.
+- V62 remains blocked pending authoritative Meta-owned signed fixtures that establish event identity, WABA/phone scope and ordering. Do not infer expiry from `waba_ban_date`.
+
+### Verification and safety boundary
+- Remote GitHub source inspection and branch comparison only. The current branch tip SHA and exact-head workflow runs were not independently resolved in this run; earlier CI results must not be attributed to this checkpoint.
+- No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
+- This checkpoint records findings only. No application source, tests, dependencies, schema or migrations changed. No merge, rebase, reset, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
