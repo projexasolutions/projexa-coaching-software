@@ -3207,3 +3207,44 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Remote GitHub compare, source/document fetch and GitHub Actions status/job inspection only. No local test/build execution occurred.
 - This checkpoint is documentation-only; no application source, test source, dependency, schema, migration, secret, provider setting or worker state was changed.
 - No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. No local checkout or uncommitted local changes were accessed.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-10 02:08 IST
+
+### Repository state and branch integrity
+- Fresh compare against `feat/phase-1-auth-access`: audit branch is **1,094 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Both requested branch names resolve. No merge, base update, rebase, reset or force-push was performed.
+- The audit document already contains the 2026-12-10 01:08 checkpoint. This entry advances the record rather than repeating the earlier conclusions.
+
+### Source/test inventory correction
+- Reconciled the repository layout from the compare result: backend source and tests are under `services/api/`, not `apps/api/`. The prior checkpoint's path examples using `apps/api/` should not be used for subsequent fetches.
+- The compare confirms these existing PostgreSQL test files are present:
+  - `services/api/src/test/java/com/projexa/coaching/finance/controller/FinancePaymentVerificationPostgresTest.java`
+  - `services/api/src/test/java/com/projexa/coaching/finance/reminders/FinanceInvoiceReminderEventRollbackPostgresTest.java`
+  - `services/api/src/test/java/com/projexa/coaching/automation/HomeworkResultsWhatsAppEventIntegrationPostgresTest.java`
+  - `services/api/src/test/java/com/projexa/coaching/whatsapp/FinanceInvoiceReminderFinalSendPostgresTest.java`
+  - `services/api/src/test/java/com/projexa/coaching/whatsapp/WhatsAppSharedWebhookPostgresTest.java`
+  - `services/api/src/test/java/com/projexa/coaching/whatsapp/WhatsAppTemplateSignalWebhookPostgresTest.java`
+- The compare also confirms the Attendance test suite currently includes `AttendanceControllerTest.java` and StreamService tests, but no Attendance-specific PostgreSQL rollback/concurrency test file appears in the branch file set. Treat this as a concrete coverage gap, not proof of a production defect.
+- Finance verification concurrency, invoice-reminder outbox rollback, homework/results event integration, invoice-reminder final-send and shared-webhook PostgreSQL coverage already exist as distinct tests. Do not duplicate them or overstate their scope: none alone proves the separate Finance `finance.payment.confirmed` event through Automation Engine to WhatsApp final-send.
+- Prior idempotency assessment stands: the inspected web PaymentDialog retains a stable key across retries; the API's missing/blank-key fallback is a compatibility concern for other consumers, not a reproduced defect in that web caller. No contract-breaking change is justified without inventory of all clients.
+
+### WhatsApp roadmap boundary
+- Existing V61 throughput signal migration and template quality/category signal coverage are present in the branch. These do not establish Meta account restriction/reinstatement semantics.
+- M7b-21b remains blocked pending authoritative Meta-owned fixtures/contracts for event identity, account scope, ordering, and lifecycle. Do not infer expiry from `waba_ban_date`; REINSTATE must never override tenant/operator disablement, consent, template approval, recipient ownership or Finance preflight.
+- Finance payment-confirmation-to-WhatsApp remains an independent integration gate. Required evidence: active rule for `finance.payment.confirmed`, duplicate outbox delivery idempotency, correct partial-payment variables, full-payment/reminder suppression, tenant/recipient isolation, consent revocation immediately before send, and provider/queue failure isolation.
+
+### Milestone checklist
+- [x] Recompute branch/base comparison and merge base.
+- [x] Reconcile backend repository root (`services/api/`) and existing PostgreSQL test inventory.
+- [x] Distinguish existing Finance verification/reminder tests from the missing payment-confirmation-to-WhatsApp end-to-end proof.
+- [ ] Add Attendance PostgreSQL finalization rollback and close/check-in serialization tests using disposable PostgreSQL fixtures and deterministic synchronization.
+- [ ] Add Finance payment-confirmation event → Automation Engine → durable WhatsApp queue integration coverage; reuse existing fixtures and avoid duplicating reminder tests.
+- [ ] Inventory all payment API consumers before changing optional idempotency-key compatibility.
+- [ ] Implement M7b-21b only after authoritative Meta event contract/fixtures are available.
+
+### Verification and safety
+- This run performed remote GitHub branch comparison, file inventory reconciliation and an engineering-document update only. No local Maven, PostgreSQL, Node, frontend, Playwright or Actions execution is claimed.
+- No application source, tests, dependencies, schema, migrations, secrets, provider settings or worker state were changed.
+- No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
