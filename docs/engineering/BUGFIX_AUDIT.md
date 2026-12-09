@@ -3163,3 +3163,47 @@ This checkpoint appends audit documentation only. No application source, tests, 
 ### Verification and safety
 - Remote GitHub compare and source/document fetch only. No Maven, PostgreSQL, Node, frontend, Playwright or Actions run was executed in this checkpoint. Prior exact-head CI remains evidence only for its recorded SHA.
 - This checkpoint is documentation-only. No application code, tests, dependencies, schema, migrations, secrets, provider settings or worker state changed. No merge, force-push, base mutation, production DB access, data deletion, live Meta request or WhatsApp send. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-10 01:08 IST
+
+### Repository and exact-head verification
+- Fresh compare: `audit/continuous-bugfix-loop-2026-11` is **1,093 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The audit branch and base branch both remain present. No merge, rebase, reset, force-push or base mutation.
+- Exact commit `fc19e9a4e8155f0371f9f554808abfb28ef0d68b` has successful push workflow #1962 (run `48376448607`) and pull-request workflow #1963 (run `48376466274`). Both workflows report all four jobs successful: API/Maven, static checks, web unit+Playwright+build, and backend-authenticated browser tenant isolation. Individual push job steps were inspected; all steps completed successfully. PR job summaries also report all four successful.
+- These CI results apply only to the exact SHA above. No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
+
+### Attendance module — test coverage gap confirmed
+- Re-fetched `AttendanceController.java` and `AttendanceControllerTest.java` at the audit branch. The controller's session creation and attendance mutations are tenant-scoped; check-in locks the session row and requires OPEN state before recording; finalization publishes the session-closed and qualifying ABSENT/LATE events from its transactional endpoint.
+- The branch compare contains no Attendance PostgreSQL integration-test file. The current Attendance test class is Mockito/JdbcTemplate based and cannot establish real PostgreSQL rollback or lock serialization.
+- Required next tests in a dedicated disposable PostgreSQL integration harness: (1) force a later outbox insert to fail and assert session remains OPEN and no earlier event rows persist; (2) successful finalization commits the exact expected event set; (3) concurrent close versus check-in serializes on the session row; (4) verify stream/batch lock ordering against concurrent deactivation. No production locking change is justified until these tests characterize current behavior.
+
+### Finance module — refined idempotency and transaction evidence
+- Re-fetched `FinanceController.java` and `FinanceControllerTest.java`. The API still creates a random key when `idempotencyKey` is absent/blank. The inspected web payment dialog generates one UUID, retains it in component state across retries, and resets it for a new invoice. Therefore the absent-key behavior is an external/API-client compatibility risk, not a reproduced defect in the inspected web flow. Do not make the key mandatory or derive it from invoice+amount without a full client contract inventory; partial payments can legitimately share invoice and amount.
+- Existing `FinancePaymentVerificationPostgresTest.java` already provides a real PostgreSQL concurrent verification test for the same payment, checking idempotent success, one receipt and one invoice balance application. This narrows the previous generic concurrency gap: verification concurrency has dedicated coverage; payment *creation* duplicate-key races and absent-key retry semantics remain separate.
+- Existing `FinanceInvoiceReminderEventRollbackPostgresTest.java` proves reminder ledger rollback when outbox publication fails. It does not prove the separate `finance.payment.confirmed` transaction or WhatsApp send path.
+- Existing `HomeworkResultsWhatsAppEventIntegrationPostgresTest.java` exercises homework/results events through the existing Automation Engine to a mocked WhatsApp queue. It is not a Finance payment-confirmation integration test and does not establish live Meta delivery.
+- Finance payment confirmation remains distinct from DUE/OVERDUE reminder events. Remaining targeted matrix: active rule for `finance.payment.confirmed`; event duplicate delivery; partial-payment variables; fully-paid suppression of reminders; tenant/recipient isolation; opt-out immediately before send; queue/provider failure isolation; and durable queue idempotency.
+
+### WhatsApp milestone status
+- Existing outbound provider/queue, template, consent, webhook and Automation Engine foundations remain in place as previously documented. M7b-19 authenticated browser tenant-isolation and M7b-20/M7b-21a provider signal milestones remain supported by their previously recorded exact-run evidence.
+- M7b-21b account restriction/reinstatement remains blocked pending authoritative Meta-owned event contracts/fixtures for identity, scope, ordering and lifecycle. Do not infer restriction expiry from a date field or invent provider payload semantics.
+- No credentials, approved template, Meta account state, live API response or delivery is claimed in this checkpoint. Production worker remains subject to existing disabled-by-default safeguards.
+
+### Module checklist and next milestone
+- [x] Reconcile branch/base relationship and merge base.
+- [x] Verify exact-head push and PR CI for `fc19e9a4e8155f0371f9f554808abfb28ef0d68b`.
+- [x] Confirm Attendance currently lacks a PostgreSQL-specific integration test in the compared branch file set.
+- [x] Reverify Finance payment verification PostgreSQL concurrency coverage and distinguish it from payment creation idempotency.
+- [x] Reverify Finance reminder rollback test scope and distinguish it from payment-confirmation dispatch.
+- [x] Reverify homework/results → Automation Engine → mocked WhatsApp queue integration scope.
+- [ ] Add Attendance PostgreSQL finalization rollback and close/check-in concurrency tests in an isolated test fixture; do not run destructive cleanup against any non-disposable database.
+- [ ] Add Finance payment-creation concurrent duplicate-key and missing-key contract tests.
+- [ ] Add Finance payment-confirmation → Automation Engine → durable WhatsApp queue integration tests, including consent, tenant, partial/full balance and provider failure.
+- [ ] Resolve M7b-21b only after authoritative Meta fixtures/contracts are available.
+
+### Verification and safety
+- Remote GitHub compare, source/document fetch and GitHub Actions status/job inspection only. No local test/build execution occurred.
+- This checkpoint is documentation-only; no application source, test source, dependency, schema, migration, secret, provider setting or worker state was changed.
+- No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. No local checkout or uncommitted local changes were accessed.
