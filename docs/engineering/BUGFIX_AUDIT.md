@@ -2780,3 +2780,35 @@ Remote GitHub branch operations only. No merge, force-push, base mutation, destr
 
 ### Safety
 No merge, rebase, reset, force-push, base-branch update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 13:08 IST
+
+### Repository and current CI evidence
+- Fresh compare confirms `audit/continuous-bugfix-loop-2026-11` is **1,082 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Existing PR #10 remains unmerged. No base-branch mutation.
+- Current head reviewed: `bd9fb6ef929bd2ce1e4cb28d478e84993354ce8e`.
+- Exact-head push workflow run #355 (run ID `42965828784`) completed successfully. Inspected all three jobs and steps: `api` ran `mvn -B test`, `static` ran source/migration checks, and `web` ran `npm install --no-audit --no-fund` plus `npm run build`. All three jobs succeeded.
+- No pull_request workflow run was returned for this exact SHA. This run's workflow matrix differs from earlier four-job CI; do not claim authenticated browser tenant-isolation E2E on this SHA.
+
+### Attendance finalization source contract
+- Re-fetched exact-head `AttendanceController.java`. `close(sessionId)` is transactional, tenant-resolves the session's batch, transitions only an OPEN tenant-owned session to CLOSED, calculates counts over active enrollments/active students, publishes `attendance.session.closed`, then publishes one `attendance.absent` or `attendance.late` event for each matching tenant-owned record. All events are sent through the injected `DomainEventPublisher` inside the transaction.
+- The exact test path in this branch is `services/api/src/test/java/com/projexa/coaching/attendance/controller/AttendanceControllerTest.java` (not the previously assumed package-level path). The earlier 404 was a path mistake, not evidence that the test is absent.
+- The stream-lock test gap remains: no dedicated independent-transaction PostgreSQL Attendance lock-order test was identified in the current compare inventory. Existing controller tests are not a substitute for real row-lock contention.
+- Next test work must use independent PostgreSQL connections and bounded lock observation, and assert the exact close-event names/payload above. Test rollback must verify both the session status transition and all outbox inserts roll back; successful close must verify one session-closed event plus only the applicable ABSENT/LATE record events. Do not guess event IDs or assert events for PRESENT/LEAVE/UNMARKED records.
+
+### Finance / WhatsApp continuation
+- Re-fetched current Finance reminder scheduler: it still intentionally starts at 09:00 tenant-local and catches up on subsequent polls during the local day. Existing `delayedPollStillEmitsWithinTenantLocalDay` remains the controlling contract; no scheduler runtime change is warranted.
+- Re-fetched `AutomationExecutionService`: it owns the existing automation run/action transaction and receives `WhatsAppMessageQueueService`; the Finance-to-WhatsApp proof remains a distinct integration gap. Existing payment, final-send and homework/results PostgreSQL suites must be reused rather than duplicated.
+- WhatsApp M1–M5/shared webhook foundations remain documented as implemented; Finance payment-confirmation linkage remains pending; DUE/OVERDUE remains fail-closed; worker/dispatch remains default-disabled; live Meta delivery is unverified. V62 remains blocked on authoritative Meta-owned signed fixtures. No inferred WABA expiry or account restriction is permitted.
+
+### Module checklist / next milestone
+- Attendance routes/controller and tenant scoping: source reviewed; independent PostgreSQL lock-order + outbox atomicity tests pending.
+- Finance payment transaction and scheduler: existing regression coverage retained; event-subscription → automation rule → durable queue → final-send integration test pending.
+- Communication: authenticated foreign-tenant, non-member and inactive-user authorization tests pending.
+- WhatsApp provider: mock/interface and queue foundations only; production Meta credentials, approvals, approved templates and live delivery not verified.
+- Next: add Attendance PostgreSQL concurrency/outbox tests using the actual test package and existing test database conventions; then complete one Finance payment-confirmation-to-WhatsApp integration test.
+
+### Verification boundary and safety
+- Exact-head remote GitHub Actions evidence only. No local Maven, PostgreSQL, Node or Playwright execution is claimed.
+- This checkpoint updates the audit record only; no executable application code, tests, dependencies, schema or migrations were changed.
+- No merge, rebase, reset, force-push, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
