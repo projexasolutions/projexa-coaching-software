@@ -50,7 +50,7 @@ public class FinanceInvoiceReminderScheduler {
         runOnce();
     }
 
-    /** Runs within each tenant's local 09:00–09:14 window. Ledger uniqueness makes repeated ticks safe. */
+    /** Starts processing at 09:00 tenant-local time and catches up on later polls that day. Ledger uniqueness makes repeated ticks safe. */
     public int runOnce() {
         List<Map<String,Object>> tenants=db.queryForList(TENANTS_SQL);
         int published=0;
