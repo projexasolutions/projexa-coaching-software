@@ -3134,3 +3134,32 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Remote GitHub compare, source fetch and exact-head Actions job-step inspection only. No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
 - This checkpoint documents a concrete payment API retry risk; no application source, tests, dependencies, schema or migrations were changed in this run.
 - No merge, rebase, reset, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 00:08 IST
+
+### Repository state
+- Fresh GitHub compare: `audit/continuous-bugfix-loop-2026-11` is **1,092 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Both branch names remain present. The compare response does not expose the audit tip SHA; no head SHA is inferred. No merge/base mutation.
+- Re-fetched the current audit document, Finance controller, Finance controller tests, web services client and Finance page source at the audit branch ref.
+
+### Finance payment idempotency — caller review narrows prior risk
+- Backend `POST /api/v1/finance/payments` still accepts an absent/blank idempotency key and substitutes a new random UUID. Therefore API clients that omit the key do not receive retry deduplication.
+- The inspected web `PaymentDialog` caller does generate `crypto.randomUUID()`, stores it in component state before sending, and reuses that state value for retries while the invoice dialog remains open. This means the earlier generic warning must **not** be represented as a demonstrated defect in this inspected UI caller.
+- Scope limitation: this pass found one web caller in `Phase1Pages.tsx`; it did not establish that there are no other external/mobile/API consumers. No public API contract or gateway callback contract was found in the inspected files.
+- Existing `FinanceControllerTest` already covers idempotency-key reuse conflicts for a different invoice and gateway, payment verification event payload, and repeat verification without republishing. No dedicated PostgreSQL concurrent duplicate-payment test was found at the expected path.
+- Decision: do not make the key mandatory or derive it from invoice+amount. That could break existing integrations and incorrectly collapse legitimate partial payments. Keep the backend compatibility behavior until all consumers are inventoried and an explicit API contract/versioning decision is made. Add a targeted test for the documented absent-key behavior and a PostgreSQL concurrency test before any behavior change.
+
+### Finance UI state review
+- The Finance page's `PaymentDialog` retains the generated key in state after a failed request and only resets it when the dialog is initialized for a new invoice. This supports retrying an ambiguous network failure with the same key.
+- The parent disables closing while the request is busy. The component uses a local busy guard to prevent double-submit.
+- This is source-level review only; no browser test was executed in this run. A future mounted/browser test should cover timeout-after-server-commit followed by retry, dialog close/reopen behavior, and invoice switch resetting the key.
+
+### Attendance / WhatsApp
+- Attendance PostgreSQL rollback, successful outbox commit and independent-transaction lock-order/close-vs-check-in tests remain open. Existing Mockito SQL/interaction tests do not prove those database behaviors.
+- Finance payment confirmation remains a distinct event from DUE/OVERDUE reminder events. End-to-end payment-confirmation rule → queue → final-send coverage remains outstanding, including duplicate delivery, partial/full balance, wrong tenant, consent revocation and provider failure isolation.
+- M7b-21b remains blocked on authoritative Meta-owned event contracts/fixtures for restriction scope, event identity and ordering. No expiry is inferred from `waba_ban_date`; worker remains default-disabled and no live delivery is claimed.
+
+### Verification and safety
+- Remote GitHub compare and source/document fetch only. No Maven, PostgreSQL, Node, frontend, Playwright or Actions run was executed in this checkpoint. Prior exact-head CI remains evidence only for its recorded SHA.
+- This checkpoint is documentation-only. No application code, tests, dependencies, schema, migrations, secrets, provider settings or worker state changed. No merge, force-push, base mutation, production DB access, data deletion, live Meta request or WhatsApp send. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
