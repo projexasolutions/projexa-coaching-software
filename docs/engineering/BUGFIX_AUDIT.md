@@ -2751,3 +2751,32 @@ Remote GitHub inspection and documentation update only. No merge, rebase, reset,
 ### Safety
 
 Remote GitHub branch operations only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+## Scheduled engineering checkpoint — 2026-12-09 12:08 IST
+
+### Repository and exact-head CI
+- Fresh GitHub compare confirms `audit/continuous-bugfix-loop-2026-11` is **1,081 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains the existing unmerged review path. No base mutation.
+- Exact current branch head `26972f15e47376827bcfdffd30d150797d90db5f`: push workflow #1940 (run 48237676211) and pull-request workflow #1941 (run 48237685905) both completed successfully. All four jobs in each run succeeded: `api`, `static`, `web`, and `Backend-authenticated browser tenant isolation`.
+- These exact-head runs validate the preceding comment/documentation checkpoint only. They do not establish the outstanding Attendance PostgreSQL concurrency or Finance event-to-WhatsApp integration coverage.
+
+### Attendance module source review
+- Re-fetched exact audit-branch source for `AttendanceController`, `StreamService`, `StreamRepository`, and `InstituteSetupStateTransitionPostgresTest`.
+- Session creation locks the tenant-owned active batch/academic-year/class rows, then separately locks the optional tenant-owned active stream row. The separate stream lock is necessary because it is the nullable side of a LEFT JOIN and cannot be included in the same PostgreSQL `FOR UPDATE OF` clause. Stream update/deactivation obtains the same tenant-qualified JPA `PESSIMISTIC_WRITE` lock.
+- Existing `StreamServiceTest` remains Mockito invocation coverage, not independent PostgreSQL contention coverage. The existing setup-state PostgreSQL test demonstrates independent JDBC transactions and bounded polling of `pg_stat_activity` for lock waits; adapt this pattern rather than using timing-only sleeps.
+- Attendance controller review also confirms tenant predicates on session/record reads and writes, active enrollment validation, duplicate-student payload rejection, session-row locking before marking records, and a tenant-scoped fee restriction lookup. No new reproducible application defect was established in this pass.
+- Outstanding tests remain: (1) session creation obtains the stream lock first and deactivation waits/serializes; (2) deactivation obtains the stream lock first and subsequent session creation rejects the inactive stream; (3) failed session finalization rolls back its outbox events; (4) successful finalization commits the expected events. Before adding tests, inspect the remainder of the Attendance finalization method and its exact event contract to avoid asserting guessed event names/payloads.
+
+### Finance and WhatsApp status
+- Re-fetched `FinanceInvoiceReminderScheduler` and its exact branch test. The documented behavior is intentionally catch-up after 09:00 tenant-local time; `delayedPollStillEmitsWithinTenantLocalDay` verifies an 11:30 poll. The previous 09:00–09:14 concern is resolved by the comment-only correction in `5ba042a76f5c2b4fd511e4c0299e06a89d3fc54f`; no runtime scheduler change is warranted.
+- Existing Finance payment verification, reminder rollback and WhatsApp final-send PostgreSQL suites must be reused. The remaining integration proof is one test tracing the actual `finance.payment.confirmed` subscription through Automation Engine rule execution, durable WhatsApp queue persistence and final-send preflight, including receipt/live-balance and consent checks.
+- WhatsApp M1–M5 and shared V56–V59 webhook foundations remain documented as implemented/CI-verified. Finance DUE/OVERDUE remains fail-closed; worker/dispatch flags remain default-disabled; live Meta registration, approved production templates and delivery are not verified. V62 remains blocked on authoritative Meta-owned signed fixtures for event identity, WABA/phone scope, ordering and restriction semantics. Do not infer expiry from `waba_ban_date` or treat V61 throughput signals as account restrictions.
+
+### Next milestone and verification boundary
+1. Inspect Attendance finalization event publication and test fixture/migration setup, then add deterministic independent-transaction PostgreSQL lock-order and outbox atomicity tests.
+2. Trace the actual Finance payment-confirmation event subscription and add one complete event-to-queue/final-send integration test, reusing existing fixtures.
+3. Complete Communication authenticated PostgreSQL authorization cases for foreign-tenant, non-member and inactive-user access.
+4. Continue V62 only when authoritative Meta fixtures are available; retain fail-closed dispatch defaults.
+- Remote source/CI inspection only. No local Maven, PostgreSQL, Node or Playwright execution is claimed. This checkpoint changed no application source, tests, dependencies, schema or migrations.
+
+### Safety
+No merge, rebase, reset, force-push, base-branch update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
