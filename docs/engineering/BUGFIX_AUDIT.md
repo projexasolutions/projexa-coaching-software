@@ -3284,3 +3284,38 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Remote GitHub compare and source/document fetch only. No local Maven, PostgreSQL, Node, frontend, Playwright or Actions execution occurred in this run.
 - This checkpoint changes engineering documentation only; no application source, test source, dependencies, schema, migrations, secrets, provider settings or worker state changed.
 - No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 04:08 IST
+
+### Fresh repository and branch reconciliation
+- Recomputed compare: audit branch is **1,096 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The earlier 1,095 count was stale by one commit; this is a count correction, not a base change.
+- PR #10 remains open, draft and unmerged. No branch reset, rebase, force update or base mutation.
+
+### Communication module — interconnected source review
+- Re-fetched `CommunicationController.java`, `CommunicationControllerTest.java` and current tenant-scoped query paths.
+- Create is guarded by `communication.send`, validates active tenant users, bounds participant/title input, deduplicates participants and enforces exactly two participants for DIRECT conversations.
+- List/detail/messages/read paths constrain conversation membership and tenant; messages/read also reject inactive users. Message writes are transactional and bounded to 10,000 characters.
+- Existing tests cover oversized input, DIRECT participant count and transaction annotations, but they are controller/Mockito tests rather than authenticated HTTP + PostgreSQL negative tests.
+- No reproducible cross-tenant disclosure or authorization bypass was established in this source pass. Do not label missing integration coverage as a vulnerability.
+- Remaining Communication coverage: authenticated two-tenant HTTP tests for non-member detail/messages/read/send, inactive member, cross-tenant conversation ID and message ownership; assert no writes on denied operations. Review migrations' tenant-qualified foreign keys/indexes alongside these tests before changing schema.
+
+### Outbox and Automation boundary recheck
+- Re-fetched `OutboxPublisher.java` and `AutomationExecutionService.java`. Outbox publication uses conditional PENDING→PUBLISHING claims with claim tokens, publisher confirms/returned-message checks, bounded retries and stale-claim recovery. This supports at-least-once delivery; consumers must remain idempotent.
+- Automation execution reserves/claims runs and action ledgers separately from action execution. The finance.payment.confirmed → SEND_WHATSAPP_TEMPLATE path still needs a dedicated end-to-end PostgreSQL test proving duplicate outbox delivery cannot enqueue duplicate messages and notification failure cannot roll back payment verification.
+- Existing homework/results mocked-queue integration and Finance invoice-reminder final-send tests do not cover that payment-confirmation path.
+
+### Module checklist / next milestone
+- [x] Recompute branch comparison and verify unchanged merge base / unmerged draft PR.
+- [x] Re-fetch Attendance mocked controller tests and StreamService tests; PostgreSQL atomicity/lock contention remains unproven.
+- [x] Re-fetch Communication controller and tests; no source-level tenant bypass reproduced.
+- [x] Re-fetch OutboxPublisher and AutomationExecutionService; confirm claim-token/at-least-once boundary.
+- [ ] Add Attendance PostgreSQL rollback and close/check-in serialization tests.
+- [ ] Add Communication authenticated tenant-negative API tests and migration/FK review.
+- [ ] Add Finance payment-confirmation → Automation Engine → durable WhatsApp queue/final-send PostgreSQL integration coverage.
+- [ ] M7b-21b remains blocked until authoritative Meta account restriction/reinstatement event contracts and signed fixtures are available.
+
+### Verification and safety
+- Remote GitHub source/document inspection only. No local Maven, PostgreSQL, Node, frontend, Playwright or Actions execution is claimed.
+- This checkpoint updates this audit document only; no application source, tests, dependencies, schema, migrations, secrets, provider settings or worker state changed.
+- No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
