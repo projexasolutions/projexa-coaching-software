@@ -2988,3 +2988,39 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Remote GitHub compare and source-file inspection only. No exact audit-head SHA or exact-head workflow runs were independently resolved; earlier CI results are not carried forward as proof for this checkpoint.
 - No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
 - This checkpoint appends audit documentation only. No application source, tests, dependencies, schema or migrations changed. No merge, rebase, reset, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 20:08 IST
+
+### Repository state
+- Fresh GitHub compare confirms `audit/continuous-bugfix-loop-2026-11` is **1,088 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Both named branches exist. No merge or base-branch mutation was performed.
+- The compare response does not expose the audit tip SHA. This checkpoint therefore records the compare state, not an inferred head SHA or CI result.
+
+### Attendance: additional review of check-in and session creation
+- Re-fetched the audit-branch `AttendanceController.java` and `AttendanceControllerTest.java`.
+- `createSession` locks the active batch, academic year and class, then separately locks the optional stream row. This is necessary because the stream is on the nullable side of the LEFT JOIN and PostgreSQL cannot include it in the same `FOR UPDATE OF` list. The documented lock order matches the stream deactivation service.
+- `checkIn` tenant-resolves the session/batch, locks and verifies the session is OPEN, checks the caller's own-student authorization and active enrollment, evaluates the configured fee restriction, and uses a tenant-guarded upsert that only changes UNMARKED/PRESENT records. The SQL includes the session ID in the inserted row.
+- `AttendanceControllerTest` covers SQL shape and mocked decisions, including check-in's session ID and status guard. It is not a substitute for PostgreSQL transaction/concurrency tests.
+- No new reproducible defect was established by this pass. No production code change is justified from SQL-string inspection alone.
+
+### Attendance checklist / next concrete milestone
+- [x] Session creation tenant/resource validation and duplicate guard previously inspected.
+- [x] Batch/academic then optional stream lock order rechecked.
+- [x] Session-close authorization, tenant scope and OPEN-only transition previously inspected.
+- [x] Check-in tenant ownership, enrollment, fee restriction and guarded upsert rechecked.
+- [x] JDBC outbox publisher transaction boundary previously rechecked.
+- [ ] PostgreSQL failure injection: fail a later close-event outbox insert after an earlier insert; assert session remains OPEN and no close-related events persist.
+- [ ] PostgreSQL successful close: assert session status and exactly the expected close/ABSENT/LATE events commit together.
+- [ ] Independent-transaction stream/session lock-order tests using bounded observation of real PostgreSQL blocking.
+- [ ] Add PostgreSQL check-in concurrency coverage for close-vs-check-in and verify a closed session cannot accept a new check-in under competing transactions.
+
+### WhatsApp / Finance boundary
+- Re-read `FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md` and the WhatsApp roadmap. The shared final-send transaction has extensive locking for tenant lifecycle, settings, approved template, recipient consent, invoice state, claim token and recipient ownership, but its documented scope still distinguishes payment-confirmation messages from DUE/OVERDUE invoice reminders.
+- Finance payment-confirmation end-to-end receipt/balance linkage remains an explicit gap. Do not assume the DUE/OVERDUE invoice-lock path automatically protects payment-confirmation sends.
+- V62 remains contract-limited pending authoritative Meta-owned signed fixtures for event identity, WABA scope, event ordering and restriction semantics. Worker remains default-disabled; live Meta delivery and production approval are not verified.
+
+### Verification and safety boundary
+- Remote GitHub branch search, compare and source/document fetch only. No exact audit-tip SHA was independently resolved, so no exact-head workflow result is claimed.
+- No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
+- This checkpoint updates audit documentation only; no application source, tests, dependencies, schema or migrations changed. No merge, rebase, reset, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
