@@ -3319,3 +3319,43 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Remote GitHub source/document inspection only. No local Maven, PostgreSQL, Node, frontend, Playwright or Actions execution is claimed.
 - This checkpoint updates this audit document only; no application source, tests, dependencies, schema, migrations, secrets, provider settings or worker state changed.
 - No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 05:08 IST
+
+### Fresh branch comparison
+- Recomputed compare against `feat/phase-1-auth-access`: **1,097 ahead / 0 behind**. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Branch exists. This count supersedes the 1,096 figure in the prior checkpoint. No base mutation, merge, rebase, reset or force update.
+
+### Communication module — UI/backend path review
+- Re-fetched `CommunicationController.java`, `CommunicationControllerTest.java`, and `apps/web/src/features/CommunicationPage.tsx`.
+- Backend checks tenant membership before detail/messages/send/read; validates active tenant users; applies a 10,000-character message bound; transactional create/send/read; group participant input bounded to 100 and DIRECT conversations constrained to exactly two participants.
+- Web screen has distinct list/message loading and error scopes, retry actions, request-sequence fencing for list and message reads, and disables send while sending/loading. No reproducible UI stale-response or cross-tenant defect was established in this pass.
+- Current tests remain controller/Mockito tests. Missing authenticated HTTP + PostgreSQL coverage remains a test gap: non-member detail/messages/read/send, inactive member, foreign-tenant conversation ID, and denied-write assertions. Do not call this a proven vulnerability.
+
+### Outbox publisher — operational invariant identified
+- Re-fetched `OutboxPublisher.java`, `OutboxPublisherTest.java`, `application.yml`, `.env.example`, and `.env.production.example`.
+- The publisher's default claim lease is 300,000 ms and default publisher-confirm wait is 10,000 ms. The example environment files do not override these properties.
+- The constructor independently clamps the lease to at least 1,000 ms and confirm timeout to at least 1 ms. Therefore an operator override can configure a claim lease shorter than the maximum in-flight confirm wait. If the lease expires while the first publisher is still awaiting confirmation, stale-claim recovery may release the row and a second publisher may publish it concurrently. Claim-token predicates prevent the stale worker from finalizing the newer claim, but cannot retract an already-sent RabbitMQ publish. This is consistent with at-least-once delivery, but can increase concurrent duplicates.
+- Treat this as a configuration safety invariant, not a demonstrated default-environment defect: require `claimLeaseMillis > publisherConfirmTimeoutMillis` plus operational margin (or otherwise prove no overlapping publish can occur) and add a regression test for invalid configuration before enabling aggressive lease overrides. No production source change made without an agreed configuration policy.
+- Existing publisher tests cover success, nack, confirm timeout and stale-claim recovery; they do not cover the lease/confirm-timeout relationship.
+
+### WhatsApp / Automation status
+- `WHATSAPP_DISPATCH_ENABLED=false` remains the example default; production example also explicitly keeps dispatch disabled pending approvals, templates, consent and staging pilot.
+- Finance payment-confirmation → Automation Engine → durable WhatsApp enqueue → final-send still requires dedicated end-to-end PostgreSQL coverage. Homework/results queue integration and invoice-reminder final-send tests do not prove that path.
+- M7b-21b remains blocked on authoritative Meta-owned event contracts/fixtures for account restriction/reinstatement. Do not infer payload lifecycle or expiry.
+
+### Checklist / next milestone
+- [x] Recompute exact branch comparison and unchanged merge base.
+- [x] Review Communication backend + UI load/error/retry/request-fencing behavior.
+- [x] Review Outbox publisher, tests and effective default lease/confirm configuration.
+- [ ] Add authenticated Communication tenant-negative HTTP + PostgreSQL tests.
+- [ ] Add Outbox configuration invariant validation/test for claim lease versus confirm wait.
+- [ ] Add Attendance PostgreSQL finalization rollback and close/check-in concurrency tests.
+- [ ] Add Finance payment-confirmation → Automation Engine → durable WhatsApp queue/final-send integration test.
+- [ ] Resolve M7b-21b only from authoritative Meta event contracts and signed fixtures.
+
+### Verification and safety
+- Remote GitHub compare and source fetch only. No local Maven, PostgreSQL, Node, frontend, Playwright or Actions execution occurred.
+- This checkpoint updates documentation only; no application source, test source, dependency, schema, migration, secret, provider setting or worker state changed.
+- No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
