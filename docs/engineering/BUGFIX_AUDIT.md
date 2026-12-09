@@ -2675,3 +2675,27 @@ Remote GitHub operations only. No merge, base mutation, force-push, destructive 
 ### Safety
 
 No merge, force-push, base-branch update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 08:13 IST
+
+### Repository and exact-head CI reconciliation
+- Fresh GitHub compare: `audit/continuous-bugfix-loop-2026-11` is **1,077 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains the existing unmerged review path. No base mutation.
+- Exact branch head reviewed: `a746365e3c6e3314a3370fab98a5176863ae6ece`.
+- Push CI #1930 (run 48206673842) and PR CI #1931 (run 48206677757) both completed successfully, four jobs each: API/Maven + PostgreSQL, static source/migration checks, web unit + Playwright + production build, and backend-authenticated browser tenant-isolation checks. All steps in the four jobs were completed successfully.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48206673842 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48206677757. These results apply to the exact SHA above only.
+
+### Source review and module checklist
+- Re-read `StreamService`, `StreamRepository`, `AttendanceController`, `StreamServiceTest` and the existing independent-transaction PostgreSQL test pattern in `InstituteSetupStateTransitionPostgresTest`.
+- Attendance stream update/deactivation and session creation use the same tenant-qualified stream row lock, with session creation taking the optional stream lock separately after batch/academic resource locks. Existing stream tests remain Mockito-only; actual Attendance lock-order and close-outbox PostgreSQL assertions are still the next focused coverage milestone. Do not alter production lock ordering without a failing concurrency test.
+- Re-read Finance payment verification and AutomationExecutionService. Payment verification publishes `finance.payment.confirmed` transactionally with payment/invoice/student IDs, receipt number, paid amount, remaining balance and invoice status. The automation action resolves recipients/parameters and inserts into the durable WhatsApp queue. The missing proof remains a single integration test of the actual Finance event subscription → rule execution → queue persistence → final-send preflight path; existing payment-verification, reminder-final-send and homework/results suites should be reused, not duplicated.
+- Reconciled the current WhatsApp roadmap: M1–M5 foundations and V56–V59 shared webhook processing are already implemented/CI-verified; M6 attendance/finance is partial; Finance payment-confirmation message linkage remains pending; DUE/OVERDUE remains fail-closed; worker/dispatch gates remain default-disabled; live Meta delivery is not verified.
+- V62 WABA account lifecycle remains blocked pending authoritative Meta-owned signed fixtures establishing event identity, WABA/phone scope, ordering and restriction semantics. V61 throughput signals are not account restrictions. Do not infer expiry from `waba_ban_date`.
+
+### Verification boundary and next milestone
+- GitHub Actions executed the full API, static, web and authenticated-browser CI matrix at the exact SHA. No local Maven, PostgreSQL, Node or Playwright execution is claimed.
+- This checkpoint made no application source, test, dependency, schema or migration changes; no reproducible new defect was established in this pass.
+- Next: implement deterministic Attendance PostgreSQL lock-order and outbox atomicity tests using independent transactions and bounded lock observation; then add one end-to-end Finance payment-confirmation-to-WhatsApp queue/final-send test, reusing existing fixtures. Keep V62 blocked until the provider contract fixtures are available.
+
+### Safety
+Remote GitHub inspection and documentation update only. No merge, rebase, reset, force-push, base-branch update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
