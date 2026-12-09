@@ -2614,3 +2614,32 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 3. Trace Finance payment-confirmed outbox consumption through the actual automation listener and WhatsApp queue, then add one end-to-end PostgreSQL test covering partial/fully-paid balance, duplicate event, consent revocation, tenant mismatch and provider failure.
 4. Re-run exact-head push and PR workflows and inspect each job.
 5. Keep V62 blocked until Meta-owned signed fixtures establish event identity, WABA scope, ordering and any expiry/restriction semantics.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 05:36 IST
+
+### Exact-head CI reconciliation
+
+- Verified the prior audit documentation commit `9e775a068d715c33e6d3361acd90124e286bb244` against both exact-head GitHub Actions events.
+- Push workflow #1925 (run 48187619001): all four jobs completed successfully — API/Maven with PostgreSQL, static source and migration checks, web unit tests + Playwright + production build, and backend-authenticated browser tenant isolation.
+- Pull-request workflow #1926 (run 48187627534): the same four jobs completed successfully. All job steps shown by GitHub completed successfully; no failed or skipped job was reported.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48187619001 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48187627534.
+- This verifies the preceding documentation commit only. It does not close application coverage gaps or prove live Meta connectivity/delivery.
+
+### Scope and implementation decision
+
+- Reconciled the WhatsApp roadmap snapshot at the same branch ref: M1–M5 foundations are documented as implemented/CI-verified; M6 attendance/finance is partial; Finance payment-confirmation WhatsApp linkage and live receipt/balance preflight remain pending; M7 DUE/OVERDUE remains fail-closed; V62 WABA account lifecycle remains contract-limited pending authoritative Meta-owned signed fixtures and deterministic ordering tests.
+- Existing documented Attendance PostgreSQL lock-order/outbox tests and Finance mounted-component race coverage remain open. Existing finance payment-verification and WhatsApp final-send PostgreSQL suites must be reused rather than duplicated; the end-to-end payment-confirmation-to-dispatch path is a distinct outstanding integration gate.
+- No new reproducible application defect was established in this run. No production code, tests, dependencies, schema or migrations were changed. Avoid speculative changes and do not infer account restriction/expiry semantics from `waba_ban_date`.
+- The connector's attempt to fetch two guessed Java test paths returned 404; those paths were not treated as evidence of missing tests. Exact test inventory must be obtained from the branch tree or known source paths before further test changes.
+
+### Next milestone
+
+1. Resolve exact Attendance PostgreSQL test fixture paths and add deterministic independent-transaction lock-order/outbox atomicity coverage.
+2. Trace the real Finance `finance.payment.confirmed` subscription through Automation Engine, durable WhatsApp queue and final-send; add one integration test covering partial/full payment, duplicate event and consent revocation without duplicating existing payment/final-send tests.
+3. Continue V62 only after Meta-owned signed fixtures establish event identity, WABA scope, ordering and supported restriction semantics; then add forward-only persistence and replay/order tests before final-send enforcement.
+4. For every application-code change, inspect exact-head push and PR CI jobs; do not attribute a prior documentation commit's green checks to a later SHA.
+
+### Safety
+
+Remote GitHub operations only. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The remote connector does not access the user's local checkout or uncommitted local changes.
