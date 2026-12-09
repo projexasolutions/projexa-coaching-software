@@ -2812,3 +2812,38 @@ No merge, rebase, reset, force-push, base-branch update, destructive migration, 
 - Exact-head remote GitHub Actions evidence only. No local Maven, PostgreSQL, Node or Playwright execution is claimed.
 - This checkpoint updates the audit record only; no executable application code, tests, dependencies, schema or migrations were changed.
 - No merge, rebase, reset, force-push, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 14:08 IST
+
+### Repository and exact-head verification
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,083 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The dedicated audit branch exists. No base-branch update, merge, rebase or force-push was performed.
+- Re-fetched AttendanceController, AttendanceControllerTest, JdbcDomainEventPublisher and the WhatsApp roadmap from the audit branch.
+- Reconciled prior checkpoint `b3aa71bbdacf3619e774e95aef348b6b617b0afb`: push run 48253841075 and PR run 48253848575 both completed successfully. Each is an exact-SHA workflow success; this checkpoint does not claim local execution.
+
+### Attendance transaction/event review
+- `AttendanceController.close` transitions OPEN to CLOSED with a tenant-qualified conditional UPDATE, then publishes the session-closed event and one event per ABSENT/LATE record inside the same transactional controller method.
+- `JdbcDomainEventPublisher.publish` inserts into `outbox_events` using JdbcTemplate and a Spring `@Transactional` boundary. Under the normal shared transaction manager/data source, the insert joins the caller transaction; serialization or insert failure propagates as a runtime exception. This is the intended atomicity boundary, but the real PostgreSQL rollback/commit behavior is not established by Mockito tests.
+- Existing `AttendanceControllerTest.closePublishesSessionAndPerStudentAbsentLateEvents` verifies event shape/count with mocks; it does not prove rollback. `closeDoesNotPublishWhenSessionCannotTransition` covers only a failed conditional update.
+- No new reproducible application defect was established in this pass. Do not alter the established locking order speculatively.
+
+### Coverage checklist / next implementation
+- [x] Tenant-qualified session lookup and conditional close transition inspected.
+- [x] Session-closed, ABSENT and LATE event payloads inspected.
+- [x] JDBC outbox publisher transaction boundary inspected.
+- [ ] Add PostgreSQL integration test: force an outbox insert failure after the session status update and assert session status and all outbox rows roll back.
+- [ ] Add PostgreSQL success test asserting exactly one session-closed event and the expected ABSENT/LATE events commit together.
+- [ ] Add deterministic independent-transaction stream/session lock-order tests using bounded observation of PostgreSQL blocking state, not timing-only sleeps.
+- [ ] Trace Finance `finance.payment.confirmed` through the actual outbox consumer, Automation Engine, durable WhatsApp queue and final-send preflight; reuse existing payment/final-send suites.
+- [ ] Continue V62 only with authoritative Meta-owned signed fixtures establishing account-event identity, WABA scope and ordering. Do not infer expiry from `waba_ban_date`.
+
+### WhatsApp status
+- Existing settings/provider, outbound queue, template/consent, shared Meta callback and Automation Engine foundations remain in place as documented. The worker and production dispatch gates remain default-disabled.
+- Finance payment-confirmation WhatsApp linkage and complete end-to-end queue/final-send proof remain pending. Finance due/overdue remains fail-closed.
+- V62 account lifecycle remains blocked on authoritative fixtures. No live Meta registration, approved live template, live send or delivery is claimed.
+
+### Verification and safety
+- Exact checkpoint workflows: push run 48253841075 — success; PR run 48253848575 — success. No new application-code commit was made in this checkpoint.
+- Remote GitHub inspection only; no local Maven, PostgreSQL or frontend execution is claimed.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
