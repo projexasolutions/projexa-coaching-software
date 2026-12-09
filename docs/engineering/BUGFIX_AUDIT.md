@@ -2699,3 +2699,26 @@ No merge, force-push, base-branch update, destructive migration, production data
 
 ### Safety
 Remote GitHub inspection and documentation update only. No merge, rebase, reset, force-push, base-branch update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 09:08 IST
+
+### Repository and CI
+- Fresh compare confirms `audit/continuous-bugfix-loop-2026-11` is 1,078 commits ahead / 0 behind `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact checkpoint `0fea9738c78d9c7584335cd6e34b916f84c79aae`: push CI #1932 (run 48215445578) and PR CI #1933 (run 48215452970) both completed successfully. The previous full CI matrix is green for this SHA only; no claim is made for a subsequent commit.
+
+### Finance reminder scheduler audit — concrete behavior mismatch
+- Re-read `FinanceInvoiceReminderScheduler.java` and `FinanceInvoiceReminderEventService.java` at this branch. The scheduler comment says each tenant runs within a local **09:00–09:14** window, but `runOnce()` currently skips only when `localNow.getHour() < 9`. It therefore continues to publish due/overdue reminder events at any later hour on that local date, subject to ledger uniqueness.
+- This is a reproducible implementation/documentation mismatch in the scheduler's time gate. It may be intentional catch-up behavior, but that conflicts with the explicit 09:00–09:14 contract. No production behavior was changed without a test-backed decision about missed-window catch-up semantics.
+- Candidate query is tenant-scoped and restricts invoice states to UNPAID/PARTIALLY_PAID, active students, and four relevant due dates. Event service validates positive remaining balance and consistency against amount-paid, checks for active matching automation rules, and uses a unique tenant/invoice/kind/date ledger before publishing.
+- **Required next test:** inject a fixed Clock for 08:59, 09:00, 09:14, 09:15 and a later hour; assert the intended schedule contract and ledger idempotency. Then choose explicitly between strict 09:00–09:14 execution (with a documented missed-window policy) and all-day catch-up; align code and comment. Add scheduler tests before changing the gate.
+- No scheduler tests were found by the connector's code-search endpoint (which searches the repository default branch, not this audit ref); this is not proof that no branch-local test exists. Exact branch test-tree inventory remains required before creating a new test.
+
+### Attendance / WhatsApp continuation
+- Stream lifecycle remains tenant-qualified and pessimistically locked; session creation takes the optional stream lock separately after batch/academic locks. The outstanding Attendance PostgreSQL lock-order and session-close outbox atomicity tests remain unchanged.
+- Finance payment-verification, final-send and homework/results PostgreSQL suites already exist. The remaining integration gate is still the complete `finance.payment.confirmed` subscription → Automation Engine → durable WhatsApp queue → final-send preflight path; do not duplicate component tests.
+- WhatsApp M1–M5 and shared webhook foundations remain implemented/CI-verified as documented. Finance DUE/OVERDUE remains fail-closed; worker/dispatch gates remain default-disabled; live Meta delivery is unverified. V62 remains contract-limited pending authoritative Meta-owned signed fixtures for event identity, WABA scope, ordering and restriction semantics. Do not infer expiry from `waba_ban_date` or treat V61 throughput as account restriction.
+
+### Verification and safety
+- Source inspection and GitHub Actions evidence only. No local Maven, PostgreSQL, Node or Playwright execution is claimed. No code/test/migration was changed in this checkpoint; the scheduler mismatch is recorded for test-backed resolution.
+- No merge, force-push, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
