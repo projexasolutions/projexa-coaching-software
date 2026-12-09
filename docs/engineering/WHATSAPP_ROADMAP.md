@@ -1,6 +1,6 @@
 # Projexa Coaching OS — WhatsApp automation roadmap
 
-## Current implementation snapshot — 2026-12-08
+## Current implementation snapshot — 2026-12-09
 
 - **M1 settings/provider foundation:** tenant-scoped settings, encrypted credentials, restricted access, official Meta Cloud API abstraction and mocked connection checks are implemented and CI-verified. Live Meta account setup and provider delivery remain external blockers.
 - **M2 outbound dispatch:** persisted queue, claim fencing, idempotency, retry/backoff, rate limits, cancellation, dead-letter handling and shared final-send transaction are implemented. The worker remains default-disabled.
@@ -20,8 +20,20 @@
 - **Next:** resolve V62 event identity, scope and ordering from Meta-owned fixtures; then implement append-only account-state handling and final-send enforcement with PostgreSQL regression tests. Attendance PostgreSQL lock-order tests and Finance mounted-component race tests also remain open.
 
 **Branch:** audit/continuous-bugfix-loop-2026-11  
-**Status date:** 2026-12-08  
+**Status date:** 2026-12-09  
 **Provider:** official Meta WhatsApp Business Platform / Cloud API only
+
+
+
+## Scheduled engineering checkpoint — 2026-12-09 07:08 IST
+
+- Re-read the current branch and this roadmap before changing status. The shared Meta callback and V56–V59 webhook foundations are already implemented; do not repeat discovery or label them unimplemented. M7b-21b remains contract-limited, not verified.
+- Reconciled the exact previous documentation head `a0145c45dffaa352e781df87f68957829e1c21bb`: push CI #1927 (run 48193013704) and PR CI #1928 (run 48193023256) each completed all four jobs successfully (API/PostgreSQL, static, web unit + Playwright + production build, and backend-authenticated browser tenant isolation).
+- Branch comparison against `feat/phase-1-auth-access`: 1,075 ahead / 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains open, draft and unmerged.
+- Attendance remains a focused regression-coverage gap: stream lifecycle uses tenant-qualified pessimistic locking and session creation separately locks the optional stream row; the outstanding evidence is deterministic independent-transaction PostgreSQL coverage for both lock orders plus session-close outbox rollback/commit. Do not change the established lock order without a failing test.
+- Finance payment verification, final-send, homework/results event foundations and webhook processing already have substantial PostgreSQL coverage. Avoid duplicating those suites. The remaining Finance integration gate is the complete `finance.payment.confirmed` → Automation Engine → WhatsApp queue → final-send path, including receipt/live-balance linkage and consent revalidation.
+- V62 remains blocked on Meta-owned signed fixtures for account-event identity, scope, ordering and restriction semantics. Do not infer expiry from `waba_ban_date`; V61 throughput metadata is not an account-restriction ledger. Keep worker and production dispatch gates disabled.
+- This checkpoint is documentation and remote-CI reconciliation only; no new application defect was reproduced. No application source, tests, dependencies, schema or migrations changed. No live Meta request or provider send.
 
 ## Architecture contracts verified (M0 discovery)
 
