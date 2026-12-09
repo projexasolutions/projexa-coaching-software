@@ -2643,3 +2643,35 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 ### Safety
 
 Remote GitHub operations only. No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The remote connector does not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 07:08 IST
+
+### Repository and exact-head CI
+
+- Verified branch `audit/continuous-bugfix-loop-2026-11` at `a0145c45dffaa352e781df87f68957829e1c21bb`; base `feat/phase-1-auth-access` remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- GitHub compare reports **1,075 commits ahead / 0 behind** and the original merge base unchanged. PR #10 is open, draft and unmerged.
+- Exact-head push CI #1927 (run 48193013704) and PR CI #1928 (run 48193023256) both completed successfully: 4/4 jobs each. Verified API Maven/PostgreSQL, static/migration checks, web unit tests + Playwright + production build, and backend-authenticated browser tenant-isolation checks. These results apply to `a0145c45`, not any later commit.
+
+### Interconnected module status
+
+- **Attendance:** tenant-qualified pessimistic stream locking and separate optional-stream locking are present. The remaining gap is deterministic independent-transaction PostgreSQL coverage for both deactivation/session-creation orders and session-close outbox rollback/commit. Do not alter the lock order without a reproduced failure.
+- **Finance:** payment-verification, invoice final-send and homework/results integration PostgreSQL suites already exist; do not duplicate them. The remaining end-to-end gap is `finance.payment.confirmed` through the real outbox consumer, Automation Engine, queue and final-send, including receipt/live-balance linkage and consent revalidation.
+- **WhatsApp:** M1–M5 foundations, shared callback and V56–V59 webhook processing are already documented as implemented/CI-verified. Finance due/overdue remains fail-closed; worker and dispatch flags remain default-disabled. Live Meta registration, approved production templates and delivery are not verified.
+- **V62:** contract-limited and blocked on Meta-owned signed fixtures establishing account-event identity, WABA/phone scope, ordering and restriction semantics. Do not infer expiry from `waba_ban_date` or reuse V61 throughput signals as account restrictions.
+
+### Documentation reconciliation
+
+- Updated `docs/engineering/WHATSAPP_ROADMAP.md` status date to 2026-12-09 and appended this exact-head CI/source checkpoint while preserving historical milestone entries.
+- No new application defect was reproduced. This run changed documentation only; no source, tests, dependencies, schema or migrations changed.
+
+### Next milestone
+
+1. Add deterministic Attendance PostgreSQL lock-order and outbox atomicity tests.
+2. Trace the actual Finance payment-confirmation subscription and add one complete event-to-queue/final-send integration test, reusing existing payment and final-send fixtures.
+3. Continue V62 only after authoritative Meta fixtures are available; retain fail-closed dispatch defaults.
+4. Run exact-head push and PR CI after every implementation change; do not attribute earlier CI results to a later SHA.
+
+### Safety
+
+No merge, force-push, base-branch update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
