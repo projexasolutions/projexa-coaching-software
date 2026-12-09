@@ -3064,3 +3064,36 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Verified CI jobs are historical exact workflow runs listed above, not a claim that an unknown current branch tip has passed CI.
 - Remote GitHub source/document inspection only. No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
 - This checkpoint changes this audit document only. No application source, tests, dependencies, schema or migrations changed. No production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. No local checkout or local uncommitted changes were accessed.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 22:08 IST
+
+### Repository and scope
+- Re-compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: 1,090 commits ahead, 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the audit branch Attendance controller, Attendance Mockito tests, FinanceController, FinanceInvoiceReminderScheduler, FinanceInvoiceReminderEventService, finance dispatch boundary design, and AutomationExecutionService. No local checkout or local uncommitted state was accessed.
+
+### Attendance review
+- Confirmed `close()` has `@PreAuthorize("hasAuthority('attendance.manage')")` and `@Transactional`; session state transition and the session-closed/ABSENT/LATE event publications are intended to share the transaction.
+- The existing Mockito test verifies event order and event types only. It does not demonstrate PostgreSQL rollback or concurrent transaction behavior.
+- No reproducible Attendance defect was established. Required PostgreSQL coverage remains: failure on a later outbox insert rolls back the close and earlier inserts; successful close commits the complete event set; stream deactivation/session creation lock ordering; close-versus-check-in serialization.
+
+### Finance payment-confirmation trace — source-level progress
+- Confirmed `FinanceController.verifyPayment()` locks the tenant-scoped payment row and invoice row, verifies the pending payment against the current invoice balance, updates payment and invoice state, issues/loads the receipt, and publishes `finance.payment.confirmed` with paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance, invoiceStatus and verifiedAt.
+- The endpoint is transactional. The already-SUCCESS idempotent branch returns the existing receipt without publishing a second confirmation event, preventing duplicate confirmation publication on repeat verification.
+- Separately confirmed DUE/OVERDUE reminder generation is implemented by `FinanceInvoiceReminderScheduler` + `FinanceInvoiceReminderEventService`, with tenant-local 09:00 catch-up, candidate filtering to UNPAID/PARTIALLY_PAID invoices with positive remaining balance, and a unique reminder ledger key. This is a distinct event family from payment confirmation.
+- `AutomationExecutionService` has a `SEND_WHATSAPP_TEMPLATE` action path and intentionally rejects legacy `SEND_WHATSAPP`. Its Finance reminder guard is an explicit gate; do not assume it proves the payment-confirmation path is correctly configured or tested.
+- Remaining end-to-end evidence: an active tenant rule for `finance.payment.confirmed`, exact recipient/variable resolution for the event payload, durable queue/idempotency behavior under duplicate delivery, opt-out and wrong-tenant suppression, partial-payment balance correctness, provider failure isolation, and status transition coverage. No payment-confirmation E2E test or live provider delivery is claimed by this source inspection.
+
+### Milestone checklist
+- [x] Reconcile current branch/base relationship and merge base.
+- [x] Reverify Attendance close authorization and transaction annotation.
+- [x] Trace Finance payment verification through its emitted domain event and distinguish it from invoice reminder events.
+- [x] Reverify Automation Engine WhatsApp action boundary and legacy action rejection.
+- [ ] Attendance PostgreSQL failure-injection/atomicity and concurrency tests.
+- [ ] Finance payment-confirmation rule-to-queue end-to-end regression matrix.
+- [ ] M7b-21b account lifecycle implementation remains contract-limited; do not infer unverified restriction scope/expiry/partner lifecycle behavior.
+
+### Verification and safety
+- This checkpoint is based on remote source inspection only. No Maven, PostgreSQL, Node, frontend, Playwright or CI run was executed in this run.
+- No application code, tests, schema, migrations, dependencies, secrets, provider settings or worker state were changed. No live Meta request or WhatsApp send occurred. No merge, force-push, data deletion or production database operation was performed.
+- Next milestone: add real PostgreSQL Attendance atomicity/concurrency tests in the existing integration-test harness, then implement/verify the Finance payment-confirmation automation test path without widening the invoice reminder lock boundary by assumption.
