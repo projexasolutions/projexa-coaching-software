@@ -3024,3 +3024,43 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Remote GitHub branch search, compare and source/document fetch only. No exact audit-tip SHA was independently resolved, so no exact-head workflow result is claimed.
 - No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
 - This checkpoint updates audit documentation only; no application source, tests, dependencies, schema or migrations changed. No merge, rebase, reset, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-09 21:08 IST
+
+### Repository state
+- GitHub compare confirms `audit/continuous-bugfix-loop-2026-11` is **1,089 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Both requested branches exist. PR #10 remains open and draft. No merge, rebase, reset, force-push or base-branch mutation was performed.
+- The compare API does not expose the current audit tip SHA. This checkpoint does not invent one.
+
+### Reconciliation of previously pending browser milestone
+- The earlier M7b-19 backend-browser workflow #46912880803 did fail its dedicated backend-authenticated browser job; static, API and web jobs passed. This failure is not the final status.
+- Later push #1502 (run **46916028799**) and PR #1503 (run **46916043847**) were fetched job-by-job. All four jobs passed in each workflow, including the dedicated backend-authenticated browser tenant-isolation job. M7b-19 is therefore **VERIFIED**, not pending.
+- The verified scenario uses actual Spring login/JWT, PostgreSQL-backed owner/admin/teacher permissions, two-tenant template/message isolation, cross-tenant cancellation returning 404, and Redis-backed login throttling. Test dependencies/keys/data are confined to disposable CI services; outbound WhatsApp remains disabled.
+
+### WhatsApp Meta webhook milestones reconciled
+- M7b-20 template quality/category processing (V60) is documented as verified. Its exact final push #1524 and PR #1525 results are recorded in the roadmap.
+- M7b-21a phone-number throughput routing (V61) is documented as verified. I fetched the jobs for push #1562 (run **46958408523**) and PR #1563 (run **46958420814**): all four jobs passed in both workflows, including static, API/PostgreSQL, web and backend-authenticated browser tenant-isolation.
+- V61's documented safety contract is preserved: provider-verified display-number ownership, exact tenant routing, fail-closed ambiguous/missing mapping, HMAC fingerprinting, idempotency/stale-event handling, and throughput tier kept separate from connection state/template quality. No raw callback body or display number is added to the new event ledger.
+- M7b-21b account restriction/reinstatement and partner-app lifecycle remains the next documented WhatsApp milestone. No account lifecycle behavior is inferred from undocumented fields.
+
+### Attendance review boundary
+- Re-fetched `AttendanceController.java`, `AttendanceControllerTest.java` and `JdbcDomainEventPublisher.java` from the audit branch.
+- Session creation, check-in and close retain tenant/resource checks, guarded state transitions and the existing JDBC outbox boundary. Mock tests cover event ordering and SQL guards; they do not prove PostgreSQL rollback or competing-transaction behavior.
+- No reproducible Attendance defect was established from this source pass. The concrete remaining tests are still PostgreSQL failure injection for a later close-event insert, successful close/event atomicity, stream/session lock ordering, and close-vs-check-in concurrency. Do not change lock ordering speculatively.
+
+### Module and WhatsApp checklist
+- [x] Reconciled M7b-19 actual-backend browser CI; earlier failed run superseded by later successful push/PR runs.
+- [x] Reconciled M7b-20 V60 full-CI verification recorded in the roadmap.
+- [x] Reconciled M7b-21a V61 push/PR jobs directly; 8/8 jobs passed across both workflows.
+- [x] Rechecked Attendance controller, mocked regression coverage and JDBC outbox publisher source.
+- [ ] M7b-21b: account restrictions, disabled/reinstated WABA lifecycle, partner-app installation/offboarding and normalized account alerts; require authoritative Meta payload contracts and tests before implementation.
+- [ ] Attendance PostgreSQL failure-injection and successful-commit tests.
+- [ ] Attendance independent-transaction lock-order and close-vs-check-in tests.
+- [ ] Trace Finance payment-confirmation separately from the DUE/OVERDUE reminder final-send path; prove receipt/invoice linkage, partial-balance variables, Automation Engine consumption, durable enqueue, consent/recipient revalidation and idempotent final-send. Do not assume the invoice reminder lock path covers payment confirmations.
+
+### Verification and safety boundary
+- Verified CI jobs are historical exact workflow runs listed above, not a claim that an unknown current branch tip has passed CI.
+- Remote GitHub source/document inspection only. No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
+- This checkpoint changes this audit document only. No application source, tests, dependencies, schema or migrations changed. No production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. No local checkout or local uncommitted changes were accessed.
