@@ -2881,3 +2881,41 @@ No merge, rebase, reset, force-push, base-branch update, destructive migration, 
 
 ### Safety
 This checkpoint appends audit documentation only. No application source, tests, dependencies, schema or migrations changed. No merge, rebase, reset, force-push, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-09 16:08 IST
+
+### Repository and exact-head CI
+- Fresh compare: `audit/continuous-bugfix-loop-2026-11` is **1,085 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Existing PR #10 remains open and unmerged.
+- Current head verified: `3eca98454a896de54e2790e69d0434a708261c45`.
+- Exact-head push run 48272997830 and PR run 48273007743 both completed successfully. Inspected all four jobs and steps in each: API Maven tests, static source/migration checks, web unit tests + Playwright E2E + production build, and backend-authenticated browser tenant-isolation checks. All succeeded.
+- This is CI evidence for the exact previous head, not for this new documentation checkpoint.
+
+### Attendance source review and test gap
+- Re-fetched exact branch `AttendanceController.java`, `JdbcDomainEventPublisher.java`, `AttendanceControllerTest.java`, and the existing PostgreSQL integration-test pattern in `InstituteSetupStateTransitionPostgresTest.java`.
+- Confirmed the actual Attendance package path is `services/api/src/main/java/com/projexa/coaching/attendance/controller/AttendanceController.java`; the event publisher lives under `common/events`, not `attendance/event`.
+- `close(sessionId)` is transactional and tenant-scopes the session/batch. It conditionally changes OPEN to CLOSED, calculates active-roster counts, emits exactly one `attendance.session.closed`, then emits `attendance.absent` or `attendance.late` for each qualifying record. PRESENT, LEAVE and UNMARKED records do not emit per-record events.
+- The JDBC publisher validates event identity, serializes payload and inserts into `outbox_events` using JdbcTemplate under Spring `@Transactional`. This is consistent with atomic publication when the shared transaction manager/data source are used; it remains source-level evidence, not a PostgreSQL rollback proof.
+- Existing Mockito controller tests verify requested event sequence and failed state-transition behavior only. The independent-transaction test pattern in the institute setup suite uses separate connections, explicit row locks and bounded `pg_stat_activity` lock-wait observation. Adapt this pattern for Attendance rather than timing-only sleeps.
+- No new reproducible production defect was established. No speculative application change was made.
+
+### Checklist and next implementation milestone
+- [x] Tenant-qualified session lookup and OPEN-to-CLOSED conditional update inspected.
+- [x] Exact close event names, aggregate IDs and qualifying statuses inspected.
+- [x] JDBC outbox transaction implementation inspected.
+- [x] Existing PostgreSQL concurrency-test pattern located.
+- [ ] Add PostgreSQL failure test: cause a later event insert to fail after an earlier insert; assert session remains OPEN and no close-related outbox rows persist.
+- [ ] Add PostgreSQL success test: assert one session-closed event plus only applicable ABSENT/LATE events commit together.
+- [ ] Add deterministic independent-transaction stream/session lock-order tests with bounded lock observation.
+- [ ] Trace Finance payment-confirmation event subscription through Automation Engine, durable WhatsApp queue and final-send; reuse existing payment/final-send fixtures.
+
+### WhatsApp status
+- Existing settings/provider, outbound queue, templates/consent, shared webhook and Automation Engine foundations remain in the repository; this checkpoint did not re-audit every submodule end-to-end.
+- Finance payment-confirmation linkage to complete queue/final-send remains pending. Finance due/overdue remains fail-closed. Worker and production dispatch gates remain default-disabled.
+- V62 remains blocked on authoritative Meta-owned signed fixtures establishing event identity, WABA/phone scope and ordering. No live Meta registration, approved production template, live delivery or account approval is verified.
+
+### Verification boundary and safety
+- Exact previous-head CI: push run 48272997830 and PR run 48273007743, both successful across four jobs. No local Maven, PostgreSQL, Node or Playwright execution is claimed.
+- This checkpoint appends audit documentation only; no application code, tests, dependencies, schema or migrations changed.
+- No merge, rebase, reset, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
