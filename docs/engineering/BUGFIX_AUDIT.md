@@ -3097,3 +3097,40 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - This checkpoint is based on remote source inspection only. No Maven, PostgreSQL, Node, frontend, Playwright or CI run was executed in this run.
 - No application code, tests, schema, migrations, dependencies, secrets, provider settings or worker state were changed. No live Meta request or WhatsApp send occurred. No merge, force-push, data deletion or production database operation was performed.
 - Next milestone: add real PostgreSQL Attendance atomicity/concurrency tests in the existing integration-test harness, then implement/verify the Finance payment-confirmation automation test path without widening the invoice reminder lock boundary by assumption.
+
+
+## Scheduled engineering checkpoint — 2026-12-09 23:08 IST
+
+### Repository and exact-head CI
+- Fresh compare: `audit/continuous-bugfix-loop-2026-11` is **1,091 commits ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Audit branch head independently resolved as `15d90eab1f8545e512610e346bd289838564793d`; base head remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact-head push workflow #1958 (run **48351831056**) completed successfully: API/Maven, static, web unit+Playwright+production build, and backend-authenticated browser tenant isolation all passed.
+- Exact-head PR workflow #1959 (run **48351846474**) completed successfully with the same four jobs passing. Job step summaries were inspected for both runs. These are CI results for the exact current head, not local execution.
+
+### Finance payment API — newly identified idempotency contract gap
+- Re-fetched `FinanceController.java` from the audit branch. The `POST /payments` endpoint accepts an optional `idempotencyKey`; when it is absent or blank, the controller generates a fresh random UUID before inserting the pending payment.
+- Consequence: a client retry that omits the idempotency key is not deduplicated; each retry receives a different key and can create another PENDING payment for the same intended operation. The database uniqueness constraint only protects retries that reuse the same caller-supplied key.
+- This is a concrete API-contract risk, not yet a safe production fix: first verify every frontend/API caller and documented payment-gateway contract. A compatibility-safe fix may require making the key mandatory for retryable payment creation, or deriving it from a trusted stable provider transaction identifier. Do not derive it from invoice+amount alone because legitimate split/partial payments can share both.
+- Existing `verifyPayment` behavior is distinct: it locks the payment and invoice, verifies only PENDING payments, updates invoice paid amount/status, ensures a receipt, and publishes `finance.payment.confirmed` transactionally. Re-verifying an already-SUCCESS payment returns its receipt without republishing the event. The event includes payment/invoice/student IDs, amount, receipt number, paid amount, remaining balance, invoice status and verification time.
+- Reminder scheduler events remain a separate DUE/OVERDUE family. The reminder final-send safeguards are not evidence that payment-confirmation sends have the same recipient, consent, balance or idempotency gates.
+
+### Attendance audit boundary
+- Re-fetched `AttendanceControllerTest.java`: current Attendance tests use Mockito/JdbcTemplate mocks for SQL shape, tenant guards, enrollment checks, OPEN-session checks and upsert status constraints. They do not prove real PostgreSQL transaction rollback or concurrent lock ordering.
+- No new Attendance defect was established from this pass. Required PostgreSQL tests remain: later outbox-insert failure rolls back the session close and earlier inserts; successful close commits exactly the expected close/ABSENT/LATE event set; stream/session lock ordering; and close-versus-check-in serialization.
+
+### Milestone checklist
+- [x] Resolve exact audit/base branch heads and compare counts.
+- [x] Verify exact-head push CI #1958: 4/4 jobs passed.
+- [x] Verify exact-head PR CI #1959: 4/4 jobs passed.
+- [x] Reinspect Finance payment creation and payment-confirmation source.
+- [x] Record optional-idempotency-key retry risk without making a compatibility-breaking change.
+- [ ] Trace every frontend/API caller of `POST /payments`; establish whether a stable idempotency key is always supplied.
+- [ ] Add regression tests for missing/blank/reused/conflicting idempotency keys and concurrent duplicate requests before changing the API contract.
+- [ ] Complete Finance payment-confirmation event → Automation Engine → durable WhatsApp enqueue → final-send tests, including partial/full balance, tenant, consent, duplicate delivery and provider-failure isolation.
+- [ ] Complete Attendance PostgreSQL atomicity and concurrency tests.
+- [ ] M7b-21b Meta account restriction/reinstatement remains blocked until authoritative Meta-owned payload contracts establish scope, identity, ordering and lifecycle semantics.
+
+### Verification and safety
+- Remote GitHub compare, source fetch and exact-head Actions job-step inspection only. No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
+- This checkpoint documents a concrete payment API retry risk; no application source, tests, dependencies, schema or migrations were changed in this run.
+- No merge, rebase, reset, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
