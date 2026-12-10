@@ -3722,3 +3722,40 @@ This is a concrete **integration-coverage and linkage gap**, not proof that a pa
 
 ### Safety
 Documentation-only reconciliation. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 20:08 IST (automation run 11)
+
+### Repository integrity and source-of-truth reconciliation
+- Recomputed compare for `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,115 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Confirmed the audit branch exists and PR #10 remains open. Its recorded policy is draft-only and unmerged; no PR state or base change was made.
+- Re-fetched this audit document and PR #10 description. The PR description is a consolidated implementation record, including broad module coverage, M7b-20/V60 template quality/category verification and M7b-21a/V61 phone throughput routing verification. Those milestone claims are historical evidence as recorded in the PR; they do not establish live Meta delivery or production activation.
+- The latest audit section before this checkpoint recorded 1,114 commits ahead. This section reconciles that count to the live compare result of 1,115.
+
+### Reconciled workstream status
+- **Core module audit:** PR record lists interconnected reviews and regression coverage across Authentication/Phase 1, Students, Attendance, Finance, Timetable, Faculty, Homework, Exams/Results, Admissions, Communication/Notifications/Video, Support, Portal, Reports, Institute Settings and Automation. This is not a claim that every conceivable edge case is exhausted; continue on newly discovered gaps rather than repeating completed reviews.
+- **Attendance:** transactional source implementation and controller tests exist. Deterministic independent-transaction PostgreSQL close-vs-check-in/bulk and later-outbox-insert rollback proof remains the explicitly tracked gap. Mockito controller tests are not treated as concurrency proof.
+- **Finance → WhatsApp payment confirmation:** the current audit's distinct payment-confirmation event-to-automation-to-queue-to-claim-to-final-send integration test remains outstanding. Preserve the already-recorded Finance payment/final-send/consent synchronization safeguards; do not describe the entire Finance final-send foundation as missing. A legitimate fully paid receipt may have zero outstanding balance; partial payment must use the live balance. Provider failure must not roll back committed payment state.
+- **WhatsApp M7b-20/V60:** PR description records full CI verification for template quality/category signals, monotonic webhook handling and PostgreSQL regression coverage.
+- **WhatsApp M7b-21a/V61:** PR description records full CI verification for provider-verified display-number routing, throughput-tier signals, uniqueness, replay handling and tenant-specific mapping. Throughput tier is not an account restriction state.
+- **WhatsApp M7b-21b:** account restrictions/reinstatement, partner-app lifecycle and normalized account alerts remain contract-dependent. Do not infer restriction state from throughput or free-text alert descriptions; require authoritative Meta event contracts and signed fixtures.
+- **Production boundary:** worker and homework reminder gates remain default-disabled per the PR record; Finance DUE/OVERDUE queueing remains fail-closed. No production migration, live callback, approved production template or message delivery is claimed.
+
+### Verification performed in this run
+- GitHub branch search confirmed the dedicated audit branch exists.
+- GitHub compare confirmed 1,115 ahead, zero behind and unchanged merge base.
+- PR #10 search confirmed the open PR and its consolidated milestone/safety record.
+- Re-fetched `docs/engineering/BUGFIX_AUDIT.md` and reconciled the prior checkpoint count.
+- The available connector operations in this run did not expose the branch's exact tip SHA or a PR detail response containing the head SHA. Therefore no workflow run is claimed to be for the exact current branch head. Historical CI listed in the PR remains historical evidence only.
+- No local Maven, PostgreSQL, frontend or Playwright execution was performed. No application source, tests, schema or migration were changed.
+
+### Next milestone
+1. Obtain the exact PR head SHA through a GitHub PR-detail/ref operation that exposes it, then inspect push and pull_request runs for that exact SHA.
+2. Implement the dedicated PostgreSQL payment-confirmation event-to-queue-to-final-send integration regression without duplicating the already-verified Finance final-send foundation.
+3. Add/finish deterministic Attendance PostgreSQL concurrency and transactional outbox rollback tests.
+4. Proceed with M7b-21b only after authoritative Meta contracts and signed fixtures are available.
+5. Keep UI expansion and Phase 2 inbox/analytics deferred until outbound safety and provider integration evidence are stable.
+
+### Safety
+- Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation.
+- Remote GitHub operations do not access, overwrite or otherwise touch the user's local checkout or uncommitted changes.
