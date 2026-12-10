@@ -3859,3 +3859,56 @@ Concrete queue-contract limitation confirmed:
 
 ### Safety
 Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 00:08 IST (automation run 11)
+
+### Repository integrity and current comparison
+- Confirmed both audit/continuous-bugfix-loop-2026-11 and feat/phase-1-auth-access exist.
+- Live compare: 1,119 commits ahead / 0 behind; merge base remains 458fa5628e0cca60500046887c17be3011e731d4.
+- PR #10 remains the tracked open, draft, unmerged audit PR according to its current consolidated description. No PR state or base change was made.
+- The compact compare/branch-search operations did not expose the audit branch exact tip SHA. No exact-current-head CI claim is made.
+
+### Re-fetched Finance → WhatsApp source and contract review
+Fetched current audit-branch versions of:
+- services/api/src/main/java/com/projexa/coaching/whatsapp/WhatsAppMessageQueueService.java
+- services/api/src/main/java/com/projexa/coaching/automation/service/AutomationExecutionService.java
+- services/api/src/main/java/com/projexa/coaching/finance/controller/FinanceController.java
+- services/api/src/main/java/com/projexa/coaching/whatsapp/WhatsAppMessageClaimService.java
+- services/api/src/main/java/com/projexa/coaching/whatsapp/FinanceInvoiceReminderFinalSendService.java
+- services/api/src/test/java/com/projexa/coaching/whatsapp/WhatsAppMessageQueueServiceTest.java
+- docs/engineering/FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md
+
+Confirmed findings:
+1. EnqueueRequest has invoice-reminder linkage (invoiceId, reminderKind, reminderDate, daysOverdue), recipient ownership and homework-assignment linkage, but no payment ID or receipt identity.
+2. validateReminderMetadata treats any invoice ID as reminder metadata and requires the complete DUE/OVERDUE tuple. The current typed queue API is unsuitable for a distinct payment receipt linked to an invoice.
+3. Insert and lookup SQL persist/select reminder, ownership and homework fields only. The idempotency matches comparison has no payment/receipt identity to compare.
+4. Existing queue tests cover reminder metadata, recipient ownership and homework linkage, but not payment-confirmation identity.
+5. The previously documented Finance event contains payment/invoice/student/receipt and updated-balance fields. This remains a distinct event-to-queue-to-claim-to-final-send integration gap; it is not the same as the already-verified Finance DUE/OVERDUE final-send safeguards.
+6. Existing final-send coordination and consent/recipient checks must be preserved. A fully paid receipt with zero balance remains valid; partial payment must use a locked live balance. Provider failure must not roll back a committed payment.
+
+This confirms a narrow queue-contract gap; it does not establish an already-sent invalid message or production incident.
+
+### Implementation decision and next coherent unit
+No partial production-code patch was made. The correction crosses the request record, enqueue/lookup SQL, schema, claim projection, idempotency/fencing, automation action mapping, final-send locking and PostgreSQL integration tests. Adding only a payment field to the request would lose identity at persistence/claim and would be unsafe.
+
+Next implementation unit:
+1. Define explicit payment-confirmation linkage, separate from reminder metadata.
+2. Add an additive forward-only migration for payment/receipt identity with tenant-safe FK/index constraints after inspecting current schema and migration conventions.
+3. Carry identity through insert, lookup, claim projection, claim-token fencing and null-safe idempotency comparison.
+4. Revalidate invoice and payment under one documented lock order at final send; preserve existing recipient/consent/template/settings locks and do not hold domain payment transactions open across Meta network I/O.
+5. Add PostgreSQL tests for the real event-consumer → automation action → queue → claim → final-send path: partial payment, full-payment receipt, duplicate event, cross-tenant linkage, opt-out after enqueue and provider failure isolation.
+6. Run targeted Maven/PostgreSQL tests and exact-head push + PR CI before marking verified.
+
+### Attendance gate
+Attendance close remains transactional and publishes outbox events; bulk marking uses session-state locking. Independent PostgreSQL transaction tests remain needed for close-vs-check-in, close-vs-bulk and rollback when a later outbox insert fails. Existing Mockito/direct-controller tests are not concurrency proof. Keep this as a separate milestone after Finance queue contract work.
+
+### Verification and limitations
+- Branch existence, base branch existence and live ahead/behind/merge-base comparison verified.
+- Current queue, automation, Finance controller, claim, final-send and queue unit-test source fetched from the audit branch and reviewed.
+- PR #10 consolidated implementation record re-fetched; historical CI claims remain historical and are not promoted to exact-current-head verification.
+- No exact current branch SHA or corresponding push/PR workflow run was exposed by available branch/compare/search responses.
+- No local Maven, PostgreSQL, frontend or Playwright execution occurred. No application source, test, schema or migration was changed in this run.
+
+### Safety
+Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
