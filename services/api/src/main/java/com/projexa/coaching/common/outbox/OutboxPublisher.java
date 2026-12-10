@@ -20,6 +20,7 @@ public class OutboxPublisher {
   private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
   private static final int MAX_ATTEMPTS = 5;
   private static final int PUBLISH_BATCH_SIZE = 10;
+  private static final long MIN_CLAIM_LEASE_MARGIN_MILLIS = 1000L;
   private final JdbcTemplate db;
   private final RabbitTemplate rabbit;
   private final ObjectMapper mapper;
@@ -35,6 +36,10 @@ public class OutboxPublisher {
     this.mapper = mapper;
     this.claimLeaseMillis = Math.max(1000L, claimLeaseMillis);
     this.publisherConfirmTimeoutMillis = Math.max(1L, publisherConfirmTimeoutMillis);
+    if (this.claimLeaseMillis - this.publisherConfirmTimeoutMillis < MIN_CLAIM_LEASE_MARGIN_MILLIS) {
+      throw new IllegalArgumentException("outbox claim lease must exceed publisher confirm timeout by at least "
+          + MIN_CLAIM_LEASE_MARGIN_MILLIS + " ms");
+    }
   }
 
   public OutboxPublisher(JdbcTemplate db, RabbitTemplate rabbit, ObjectMapper mapper, long claimLeaseMillis) {
@@ -79,6 +84,13 @@ public class OutboxPublisher {
                  "where id=? and status='PUBLISHING' and claim_token=?", id, claimToken);
       } catch (Exception ex) {
         String errorType = ex.getClass().getSimpleName();
+        if (ex instanceof java.util.concurrent.TimeoutException) {
+          // The broker may have accepted the publish even though its confirm was delayed.
+          // Keep the claim until lease recovery rather than immediately making the event
+          // available to another publisher and creating an avoidable concurrent duplicate.
+          log.warn("Outbox event {} publisher confirmation timed out; retaining claim until lease recovery", id);
+          continue;
+        }
         try {
           db.update(
             "update outbox_events set status=case when attempts>=5 then 'FAILED' else 'PENDING' end," +
