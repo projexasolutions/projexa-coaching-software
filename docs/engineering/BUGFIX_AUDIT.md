@@ -3404,3 +3404,33 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Web, static and authenticated browser jobs passed on the implementation checkpoint; API job failed as detailed above.
 - No local Maven or frontend execution is claimed.
 - No schema, migration, dependency, secret, production data, provider setting or worker state changed in this CI follow-up.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 08:08 IST
+
+### Exact-head repository and CI investigation
+
+- Recomputed the branch comparison against `feat/phase-1-auth-access`: **1,103 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains open, draft and unmerged.
+- Exact branch head at the start of this checkpoint was `79b09e78e99b5a851254ccd465cc20d5fd76f12e`.
+- Push CI #1982 (run 48450168091) and PR CI #1983 (run 48450174492) both failed in the API job; web, static and backend-authenticated browser tenant-isolation jobs passed in both.
+- Retrieved API job logs. Maven executed 476 tests: 1 failure, 0 errors, 0 skipped. The sole failure was `OutboxPublisherTest.rejectsClaimLeaseWithoutConfirmTimeoutSafetyMargin` at line 129: it expected `IllegalArgumentException` for lease 11,000 ms and confirmation timeout 10,000 ms. The production invariant is “at least 1,000 ms”; equality is valid, so the fixture was incorrect, not the constructor behavior.
+- Corrected only the regression-test fixture to use a 10,999 ms lease against a 10,000 ms timeout, which is 999 ms and must be rejected. The production implementation and timeout-retained-claim behavior were not weakened or changed.
+- Test-only commit: `03671fe0482e2978cfac7ba7c4ade36018c91d7e`. Fresh push/PR CI for this exact head is required before marking the Outbox fix verified.
+
+### Module and WhatsApp status reconciliation
+
+- The PR #10 body records prior verified milestones through M7b-15 and documents M7b-16 as the next backend-backed browser fixture. Those historical milestone claims remain tied to their cited CI runs; this checkpoint does not re-verify every prior run.
+- WhatsApp shared callback routing and V56–V61 webhook/throughput foundations are recorded in the PR body. V61 throughput metadata is not an account restriction ledger. M7b-21b remains blocked on authoritative Meta-owned signed fixtures establishing account restriction event identity, scope, ordering and timestamp semantics. Do not infer expiry from `waba_ban_date`.
+- Worker and finance reminder gates remain default-disabled/fail-closed as documented. No live Meta delivery, production approval, or production credential is claimed.
+- Remaining engineering gates include Attendance deterministic independent-transaction PostgreSQL lock-order/rollback tests; backend-backed browser authorization and tenant-isolation fixtures where still open; and Finance payment-confirmation-to-WhatsApp end-to-end PostgreSQL verification with partial/full payment, consent revocation, duplicate event and provider-failure cases.
+
+### Verification and limitations
+
+- The failing API run reached the full suite and exercised PostgreSQL 17 with Flyway schema version 61. All tests except the single Outbox constructor-boundary assertion passed in that run.
+- Frontend unit/build/Playwright and backend-authenticated browser isolation jobs passed for head `79b09e78e99b5a851254ccd465cc20d5fd76f12e`; static checks passed. Do not attribute these results to the later test-only commit until fresh exact-head CI completes.
+- No local Maven/frontend execution was performed in this checkpoint. Remote GitHub CI is the verification source.
+- Next: inspect the new exact-head push and PR runs; if API passes, close this specific test-fixture issue and proceed to Attendance PostgreSQL transaction tests. If it fails again, retrieve the new Surefire report before modifying source.
+
+### Safety
+
+Only the Outbox test fixture and this audit document were updated on the dedicated audit branch. No production code, migration, secret, runtime configuration, data or base branch was changed. No merge, force-push, data deletion, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
