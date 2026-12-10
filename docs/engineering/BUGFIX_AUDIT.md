@@ -3387,3 +3387,20 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - GitHub source reads and branch comparison completed. No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
 - Application source and unit-test source changed only in the dedicated audit branch. No schema/migration, dependency, secret, provider credential, production data or worker setting changed.
 - No merge, force-push, destructive migration, data deletion, live provider send or worker activation. Remote GitHub changes do not access or overwrite the user's local checkout or uncommitted local changes.
+
+
+## CI follow-up — 2026-12-10 07:08 IST
+
+### Outbox fix verification result
+- Inspected exact-head push run #1974 (48441632458) and PR run #1975 (48441639674) associated with implementation checkpoint `7f4b2de91e57db367c38b6068130514c6e43b27c`.
+- In both runs, API job failed while web, static, and backend-authenticated browser tenant-isolation jobs passed. Push run: 3/4 jobs passed; PR run: 3/4 jobs passed.
+- Retrieved API job logs. Maven reports `OutboxPublisherTest.publisherConfirmTimeoutIsBoundedAndSchedulesRetry` failed at line 116; 475 tests ran, 1 failure. This is the pre-update test name/expectation: the workflow was associated with the implementation commit before the revised regression-test commit `6c85c8772e68731ca6e1b870205021dd705dc992` was incorporated into the subsequent branch head. Do not treat the failed run as verification of the revised test source, and do not claim the revised test has passed.
+- PostgreSQL service logs also show expected negative-path constraint/lock errors from integration tests; these are not the Maven failure identified in the summary. The decisive failure is the stale OutboxPublisherTest assertion.
+- Next action: verify the current audit-branch head includes both implementation and revised test commits, then obtain fresh push and PR CI for that exact head. If the API job still fails, inspect the new Surefire failure before changing production code. Do not rerun the old failed job as evidence for the updated source.
+
+### Verification status
+- Outbox implementation: committed; behavior not yet green in CI.
+- Revised timeout/lease regression tests: committed; exact-head API execution pending.
+- Web, static and authenticated browser jobs passed on the implementation checkpoint; API job failed as detailed above.
+- No local Maven or frontend execution is claimed.
+- No schema, migration, dependency, secret, production data, provider setting or worker state changed in this CI follow-up.
