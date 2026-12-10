@@ -4117,3 +4117,45 @@ The payment-confirmation correction remains one coordinated change:
 
 ### Safety
 Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 05:08 IST
+
+### Live repository state
+- Confirmed the dedicated branch exists and PR #10 remains open, draft and unmerged, targeting `feat/phase-1-auth-access`.
+- Live compare: **1,124 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The branch head observed in this run is `e5c864604b4e961df0c68b8025ab0088594a100a`. The PR description and compare metadata agree on the original base/head branch names.
+
+### Exact-head CI
+- Push workflow run **48653787706** and PR workflow run **48653801458** are both completed with conclusion **success** for `e5c864604b4e961df0c68b8025ab0088594a100a`.
+- These results are tied to that exact application/documentation head. No CI result is attributed to the documentation checkpoint appended below.
+
+### Fresh Finance → WhatsApp source re-verification
+Fetched current branch versions:
+- `WhatsAppMessageQueueService.java` blob `7efeb1aad3352981f999a2dc08b4750da2e00985`.
+- `AutomationExecutionService.java` blob `5c71c314844febd17ba83576ca43460e0026a255`.
+- `WhatsAppMessageClaimService.java` blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`.
+
+Confirmed:
+1. The queue schema SQL, enqueue request, idempotency comparison and claim projection still contain invoice/reminder, recipient ownership and homework assignment linkage, but no payment ID or receipt identity.
+2. The inspected AutomationExecutionService extracts `ReminderMetadata` and `AssignmentMetadata`; it does not derive a separate payment-confirmation linkage for the WhatsApp queue.
+3. Claim SQL returns invoice/reminder and homework linkage but no payment identity. A request-only patch would therefore lose payment identity before final-send.
+4. This remains a source-contract integration gap. Do not weaken invoice reminder validation or overload reminder metadata for payment receipts.
+
+### Next coherent implementation unit — not yet implemented
+- Inspect current payment/receipt schema and migration conventions, then design a distinct payment-confirmation linkage (payment ID, invoice ID, receipt identity) with tenant-safe FK/index constraints.
+- Carry it through queue validation, additive forward-only migration, INSERT/LOOKUP, idempotency matching, claim projection and claim-token-fenced transitions.
+- Add payment-aware final-send preflight for successful payment, tenant/invoice/receipt linkage, live balance, recipient ownership, current consent, approved template, active tenant/settings and disabled-state checks.
+- Document one lock order; never hold finance locks across Meta network I/O.
+- PostgreSQL tests: partial payment/live balance; full-payment receipt with zero balance; duplicate event/idempotency conflict; cross-tenant linkage; opt-out after enqueue; disabled rule/dispatch; queue/provider failure isolation.
+- Run targeted Maven/PostgreSQL tests and exact-head push + PR CI before marking verified.
+
+### Other open gates
+- Attendance still requires independent PostgreSQL transaction tests for close-vs-check-in, close-vs-bulk marking and rollback after a later outbox insert failure.
+- Meta account restriction/reinstatement lifecycle remains blocked pending authoritative Meta-owned event contracts and signed fixtures. Do not infer restrictions from throughput signals or `waba_ban_date`.
+- WhatsApp worker remains default-disabled. No live Meta credentials, production approval, production migration, production callback registration, approved production template or delivery is claimed.
+
+### Verification limitations and safety
+- GitHub source, branch comparison, PR state and exact-head workflow results were inspected remotely. No local Maven/PostgreSQL/frontend execution was performed in this run.
+- This checkpoint changes documentation only; no application source, test or schema change was made because the payment linkage must be implemented coherently across persistence, claiming and final-send.
+- No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
