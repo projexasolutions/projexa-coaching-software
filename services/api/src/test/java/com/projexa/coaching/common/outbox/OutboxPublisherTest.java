@@ -127,6 +127,6 @@ class OutboxPublisherTest {
     RabbitTemplate rabbit = mock(RabbitTemplate.class);
 
     assertThrows(IllegalArgumentException.class,
-        () -> new OutboxPublisher(db, rabbit, new ObjectMapper(), 11000L, 10000L));
+        () -> new OutboxPublisher(db, rabbit, new ObjectMapper(), 10999L, 10000L));
   }
 }
