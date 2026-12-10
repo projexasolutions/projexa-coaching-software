@@ -4069,3 +4069,51 @@ Do not patch only the request record. The safe change must cover all of:
 
 ### Safety
 Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 04:08 IST
+
+### Exact-head repository and CI verification
+- Fetched the live Git ref directly: audit branch head is `e5c864604b4e961df0c68b8025ab0088594a100a`.
+- PR #10 remains open, draft, unmerged; base is `feat/phase-1-auth-access`.
+- Live compare: **1,123 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact-head push workflow #2022 (run `48653787706`) and PR workflow #2023 (run `48653801458`) both completed successfully for `e5c864604b4e961df0c68b8025ab0088594a100a`.
+- Inspected every job and step in both runs: static checks, Maven/API with PostgreSQL, frontend unit tests, Playwright E2E, production build, and backend-authenticated browser tenant-isolation job all passed. These are exact-head results, not historical results.
+
+### Finance → WhatsApp source re-verification
+Fetched the current audit-branch versions of:
+- `WhatsAppMessageQueueService.java` (blob `7efeb1a`)
+- `WhatsAppMessageClaimService.java` (blob `5d8b4e5`)
+- `AutomationExecutionService.java` (blob `5c71c31`)
+- `FinanceController.java` (blob `865ef78`)
+- `WhatsAppMessageQueueServiceTest.java` (blob `17ac88b`)
+
+Confirmed against the current branch:
+1. Finance `verifyPayment` locks the tenant-scoped payment and invoice, verifies payment state and balance, writes the receipt and invoice totals, and publishes `finance.payment.confirmed` with payment ID, invoice ID, student ID, amount, receipt number, paid amount, remaining balance, invoice status and verification timestamp.
+2. Queue service, claim service, automation execution service and queue tests still do not contain a distinct payment-ID/receipt-identity contract. Queue INSERT/LOOKUP and claim projection therefore cannot preserve payment identity through the durable lifecycle.
+3. Queue validation still treats invoice linkage as reminder linkage. Payment receipt must remain a separate typed purpose; do not weaken DUE/OVERDUE reminder validation or overload reminder metadata.
+4. Existing Finance invoice-reminder final-send and preflight coverage does not prove payment-confirmation event → automation → durable queue → claim → final-send.
+
+This remains a confirmed source-contract integration gap, not evidence of an incorrect production send or incident.
+
+### Next coherent application milestone
+The payment-confirmation correction remains one coordinated change:
+- Define explicit payment-confirmation metadata (payment ID, invoice ID, receipt identity), mutually exclusive with reminder/homework linkage.
+- Inspect current Flyway schema and tenant/payment/receipt FK conventions before adding an additive forward-only migration.
+- Update queue validation, INSERT/LOOKUP, idempotency comparison, claim projection and claim-token-fenced transitions.
+- Add payment-aware final-send revalidation for successful payment, tenant/invoice/receipt linkage, current balance, recipient ownership, consent, approved template, active tenant/settings and dispatch-disable state.
+- Document a single lock order and release finance locks before provider network I/O.
+- PostgreSQL tests: partial payment/live balance, fully paid receipt (zero balance valid), duplicate event, idempotency conflict, cross-tenant linkage, consent revoked after enqueue, disabled rule/dispatch, queue failure and provider failure isolation.
+- Run targeted API/PostgreSQL tests and exact-head push + PR CI before marking verified.
+
+### Other remaining gates
+- Attendance still needs independent PostgreSQL transaction tests for close-vs-check-in, close-vs-bulk marking and rollback after a later outbox insert failure.
+- M7b-21b account restriction/reinstatement remains blocked on authoritative Meta-owned event contracts and signed fixtures. Do not infer account restriction from phone throughput signals or `waba_ban_date`.
+- WhatsApp worker remains default-disabled. No live Meta credential, production approval, production webhook registration, approved production template, production migration or delivery is claimed.
+
+### Verification limitations
+- GitHub source/ref/PR/CI inspected remotely. No local Maven, PostgreSQL or frontend execution was available in this run.
+- No application source, tests or schema changed in this checkpoint; the Finance correction remains a coordinated implementation unit rather than a lossy partial patch.
+
+### Safety
+Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
