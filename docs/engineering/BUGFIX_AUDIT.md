@@ -3780,3 +3780,37 @@ Documentation-only reconciliation. No merge, force-push, base mutation, destruct
 - This run performed remote GitHub comparison, PR metadata retrieval, exact-SHA workflow retrieval and per-job/step inspection. It did not run a local checkout or change application code. No production database or Meta account was accessed.
 - Next milestone remains the dedicated Finance payment-confirmation PostgreSQL integration test, followed by Attendance concurrency/rollback tests. M7b-21b proceeds only when authoritative provider contracts/fixtures are available.
 - No merge, force-push, base mutation, destructive migration, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 22:08 IST (automation run 11)
+
+### Repository and evidence reconciliation
+- Confirmed the dedicated audit branch exists and PR #10 remains the tracked draft PR. The PR description explicitly requires keeping it open, draft and unmerged; no PR state change was made.
+- Re-fetched the complete current audit document from the audit branch. Its latest recorded checkpoint is 21:08 IST and records 1,116 commits ahead / 0 behind, merge base `458fa5628e0cca60500046887c17be3011e731d4`, and exact-head CI success for application commit `fc9bba23b7d0228fcbba57f3e1933a4a4512b7a4` (push #2008 and PR #2009; all four jobs in each workflow passed).
+- The current PR description is a consolidated milestone ledger. It records broad core-module audit coverage, Finance payment/final-send/consent synchronization, webhook V56–V59, template quality/category V60, phone throughput routing V61, and real Spring-authenticated browser work. These historical records are not evidence of live Meta delivery or production activation.
+- A repository-wide recent-commit search returned commits from the default branch, not the dedicated audit branch; those results were deliberately not used to infer the audit branch head. The available branch search confirms the branch name but does not expose its SHA. No exact-current-head CI claim is made for this checkpoint.
+
+### Workstream gates retained
+- **Finance payment confirmation:** the distinct event → Automation Engine → durable queue → claimed message → final-send PostgreSQL integration proof remains open. Preserve the already-verified shared Finance final-send safeguards. The test must distinguish partial payment (use locked live balance) from a legitimate fully-paid receipt (zero outstanding balance is valid), and cover duplicate event delivery, tenant/recipient ownership, immediate consent revocation, queue failure and provider failure isolation.
+- **Attendance:** deterministic independent-transaction PostgreSQL tests for close-versus-check-in, close-versus-bulk marking, and rollback when a later outbox insert fails remain open. Existing Mockito controller tests are not PostgreSQL concurrency proof.
+- **Meta account lifecycle M7b-21b:** remains blocked on authoritative Meta-owned event contracts and signed fixtures. Do not infer restrictions from V61 throughput tiers or free-text alerts.
+- **Safety gates:** dispatch and homework reminders remain default-disabled; Finance DUE/OVERDUE queueing remains fail-closed as recorded in the PR. No production migration, approved production template, live callback or delivery is claimed.
+
+### Verification performed
+- Confirmed audit branch existence via branch search.
+- Re-fetched PR #10 and its consolidated description; it remains the tracked open/draft PR.
+- Re-fetched the current audit document and confirmed the latest checkpoint and recorded SHA/CI evidence above.
+- Attempted targeted source retrieval using guessed Java paths; GitHub returned 404, so no source-level conclusion or code change was based on those guessed paths. The repository's actual package paths must be discovered before further source edits.
+- Recent commit search did not identify the audit branch tip. No push or pull_request workflow run was fetched for an exact current audit-branch SHA in this checkpoint.
+- No local Maven, PostgreSQL, frontend or Playwright execution was performed.
+
+### Next milestone
+1. Discover the repository's actual source paths from its tree/search results before editing any Finance queue or final-send class.
+2. Implement the payment-confirmation linkage and PostgreSQL test as one coherent unit only after reviewing the actual entity, migration, claim SQL, worker and consent code together.
+3. Complete Attendance independent-transaction and outbox rollback tests.
+4. Retrieve the exact audit branch/PR head SHA through a PR-detail or ref endpoint, then verify push and pull_request workflows for that SHA.
+5. Continue M7b-21b only when authoritative Meta contracts and signed fixtures are available; defer inbox/analytics until outbound safety is verified.
+
+### Safety
+- Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation.
+- Remote GitHub operations do not access, overwrite or modify the user's local checkout or uncommitted changes.
