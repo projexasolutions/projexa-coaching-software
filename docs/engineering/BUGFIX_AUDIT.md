@@ -3574,3 +3574,29 @@ Only the Outbox test fixture and this audit document were updated on the dedicat
 1. Add deterministic Attendance PostgreSQL tests for close-versus-check-in/bulk and transactional outbox rollback using only the guarded disposable integration database.
 2. Add a distinct Finance payment-confirmation → Automation Engine → WhatsApp queue integration test; keep provider calls mocked and assert consent/recipient/balance checks at final dispatch.
 3. Run exact-head push and PR CI for each application change; inspect test reports for failures rather than treating workflow status alone as diagnosis.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 15:08 IST
+
+### Branch and source verification
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,110 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Audit branch exists. No base update or merge was performed.
+- Re-fetched the exact audit-branch sources: `AttendanceController.java`, `AttendanceControllerTest.java`, `JdbcDomainEventPublisher.java`, `FinanceController.java`, and `AutomationExecutionService.java`.
+- Attendance controller still uses tenant-scoped batch/session operations, locks session status with `FOR UPDATE` for check-in/bulk, and performs a conditional OPEN-to-CLOSED update before publishing finalized/absent/late events. Its current controller test constructs the controller directly with Mockito `JdbcTemplate`, mocked access and mocked event publisher; it does not exercise Spring transaction proxies or independent PostgreSQL transactions.
+- `JdbcDomainEventPublisher.publish` is Spring `@Transactional`, validates tenant/event metadata, serializes payload and throws unless exactly one outbox row is inserted. Under normal Spring proxy invocation and REQUIRED propagation it participates in the caller transaction. The required database proof remains close/check-in/bulk serialization and rollback of session close plus earlier outbox inserts if a later event insert fails.
+- No reproducible Attendance production defect was established in this source pass. Missing database coverage is not reported as a confirmed race.
+
+### Finance payment-confirmation → WhatsApp trace
+- `FinanceController.pay` is transactional and, after verified payment/invoice/receipt work, publishes `finance.payment.confirmed` with paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance, invoiceStatus and verifiedAt (current source line 116).
+- `AutomationExecutionService` consumes events, matches active tenant rules, reserves idempotent runs, and recognizes `SEND_WHATSAPP_TEMPLATE`; it calls `FinanceInvoiceReminderQueueGuard.assertQueueAllowed(payload)` before `enqueueWhatsAppTemplate`. The enqueue path resolves a student/guardian recipient and hands a durable queue request to `WhatsAppMessageQueueService`.
+- This proves source-event publication and generic action/queue plumbing exist; it does **not** prove a configured payment-confirmation rule is provisioned, that payment payloads map to the approved template variables, or that the final-send path revalidates live remaining balance and consent for this event type. The Finance payment-confirmation end-to-end milestone remains **in progress / not verified**.
+- Required focused integration cases: verified partial payment produces the correct remaining balance/receipt variables; fully paid invoice suppresses any reminder action; duplicate event/outbox delivery does not enqueue twice; wrong-tenant student/guardian mapping is rejected; opt-out between enqueue and send suppresses dispatch; disabled/missing rule is a no-op; provider/queue failure never rolls back the committed payment.
+
+### WhatsApp account lifecycle boundary
+- Re-read the current roadmap contract notes. V61 throughput metadata is not WABA account restriction state. V62 remains contract-limited; do not infer expiry from `waba_ban_date` or accept partner-only payload variants as Meta guarantees. Account restriction parsing/final-send enforcement remains unverified; no live Meta request or delivery is claimed.
+
+### Verification and next milestone
+- This run performed remote source inspection and branch comparison only. No exact-head workflow result was fetched for the current branch head in this run; previous CI results remain tied to their recorded historical SHAs. No local Maven, PostgreSQL, frontend or Playwright execution is claimed.
+- Next: add deterministic Attendance PostgreSQL close-vs-check-in/bulk and outbox rollback tests using only the repository's guarded disposable integration database; then add the distinct Finance payment-confirmation-to-WhatsApp integration tests above with provider calls mocked. Run push and PR workflows against the exact application head and inspect job/test reports.
+
+### Safety
+- Documentation checkpoint only. No application source, tests, dependencies, schema/migrations, credentials, provider settings, production data or worker state changed. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or local uncommitted changes.
