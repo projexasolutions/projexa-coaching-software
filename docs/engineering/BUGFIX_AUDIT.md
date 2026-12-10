@@ -3359,3 +3359,31 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Remote GitHub compare and source fetch only. No local Maven, PostgreSQL, Node, frontend, Playwright or Actions execution occurred.
 - This checkpoint updates documentation only; no application source, test source, dependency, schema, migration, secret, provider setting or worker state changed.
 - No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 06:08 IST
+
+### Repository state
+- Recomputed branch comparison: audit branch remains **1,098 ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged. No merge/rebase/reset/force update; base branch untouched.
+
+### Outbox publisher — reproducible ambiguous-confirm duplicate window corrected
+- Re-fetched current `OutboxPublisher.java` and `OutboxPublisherTest.java` on the audit branch.
+- Confirm-timeout handling previously caught `TimeoutException` in the generic failure path and immediately changed the row from PUBLISHING back to PENDING. A broker may have accepted the publish while its confirm is delayed; immediate release allowed the next poller to claim and publish the same event while the original publish outcome remained ambiguous.
+- Corrected timeout handling to retain the existing PUBLISHING claim/token and let the configured lease-recovery path make it eligible for retry. This reduces avoidable concurrent duplicate publication; downstream consumers must still be idempotent because delivery remains at-least-once.
+- Added a constructor invariant requiring the claim lease to exceed the publisher-confirm timeout by at least 1,000 ms. This prevents an operator from configuring a lease that expires before the bounded confirm wait plus a minimum safety margin.
+- Updated the timeout regression test to assert the claim is not immediately released, and added an invalid lease/timeout configuration test.
+- Commits: `7f4b2de91e57db367c38b6068130514c6e43b27c` (implementation); `6c85c8772e68731ca6e1b870205021dd705dc992` (regression tests).
+
+### Scope and limitations
+- This is an Outbox reliability correction only. It does not claim exactly-once RabbitMQ delivery; ambiguous broker outcomes still require idempotent consumers and operational monitoring.
+- The 1,000 ms lease margin is a minimum configuration guard, not a formal bound on arbitrary JVM pauses or pre-publish processing. Review deployment-specific timing and broker-confirm behavior before reducing lease settings.
+- No local Maven/PostgreSQL execution was available in this run. The new tests are committed but remain unverified until exact-head CI completes.
+- Attendance PostgreSQL rollback/concurrency and Communication authenticated tenant-negative coverage remain open test milestones.
+- Finance payment-confirmation → Automation Engine → durable WhatsApp queue/final-send integration remains distinct from existing homework/results and invoice-reminder tests.
+- M7b-21b remains blocked on authoritative Meta account restriction/reinstatement event contracts and signed fixtures. WhatsApp dispatch remains default-disabled; no live Meta request or delivery is claimed.
+
+### Verification and safety
+- GitHub source reads and branch comparison completed. No local Maven, PostgreSQL, Node, frontend or Playwright execution is claimed.
+- Application source and unit-test source changed only in the dedicated audit branch. No schema/migration, dependency, secret, provider credential, production data or worker setting changed.
+- No merge, force-push, destructive migration, data deletion, live provider send or worker activation. Remote GitHub changes do not access or overwrite the user's local checkout or uncommitted local changes.
