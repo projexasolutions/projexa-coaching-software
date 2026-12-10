@@ -3461,3 +3461,31 @@ Only the Outbox test fixture and this audit document were updated on the dedicat
 - Exact-head GitHub Actions verification: push 4/4 and PR 4/4 passed as listed above. No local checkout, local Maven invocation or local frontend invocation was performed; CI ran these checks on GitHub-hosted runners.
 - This checkpoint is documentation-only. No application source, tests, dependencies, schema, migrations, secrets, provider settings or worker state changed.
 - No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 11:08 IST
+
+### Branch and exact-head verification
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,106 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains open, draft and unmerged. The earlier section's 1,105 count was stale by one documentation checkpoint; the branch comparison is authoritative.
+- Re-fetched the current audit-branch `OutboxPublisher.java`, `AttendanceController.java`, `AttendanceControllerTest.java`, and existing PostgreSQL integration-test examples. Outbox confirm timeout retains the PUBLISHING claim for lease recovery; the 1,000 ms minimum lease margin remains enforced.
+- Exact application checkpoint `15fd72cb440c1ceda40d9e794da6f795ec810d9e`: push workflow #1988 (48466002656) and pull-request workflow #1989 (48466008608) both completed successfully. Each workflow passed API/Maven/PostgreSQL, static source/migration checks, frontend unit + Playwright + production build, and authenticated browser tenant-isolation jobs (4/4 each). This verifies the Outbox correction and corrected boundary test at that application checkpoint. The current audit-document commit is later and documentation-only; no CI result is attributed to it.
+
+### Attendance complete-unit review — current evidence
+- Re-read controller creation/close/bulk/check-in paths and the current mock-based controller tests. Tenant-qualified session/batch/student queries are used. Session creation locks batch/academic-year/class resources and separately locks a nullable stream; check-in and bulk marking call `ensureOpen(... FOR UPDATE)`; close performs a conditional OPEN→CLOSED update inside a transaction and publishes session-closed plus absent/late events through the injected domain-event publisher.
+- No concrete production defect or race was reproduced by source inspection. In particular, do not report the missing PostgreSQL concurrency coverage as a confirmed race. The outstanding evidence gap is independent-transaction PostgreSQL coverage for close versus check-in/bulk marking and rollback when a later event insert fails.
+- Existing integration tests use a dedicated `PHASE1_TEST_DATABASE_URL` guarded to a local `projexa_phase1` database, Flyway with `cleanDisabled(true)`, unique tenant fixtures, and explicit fixture cleanup. Any new Attendance integration tests must follow this isolated harness, never point at a production URL, avoid timing-only sleeps, use deterministic transaction coordination, and verify both final session state and outbox event set. Do not run these tests against user data.
+
+### WhatsApp / Finance milestone boundaries
+- Existing code/test inventory includes homework/results-to-mocked-WhatsApp integration, invoice-reminder rollback and final-send preflight tests, WhatsApp dispatch worker finance tests, consent/credential/template/provider unit tests, shared-webhook PostgreSQL tests, template signal webhook tests, and tenant-rate-limit PostgreSQL tests. These do not collectively prove the distinct Finance payment-confirmation event path.
+- Next WhatsApp integration must trace the actual payment-confirmed source event through outbox, Automation Engine action, durable message queue and final-send preflight. Required scenarios remain duplicate delivery, partial/full payment balance revalidation, recipient ownership, immediate opt-out/revocation, disabled rule, and provider failure isolation. No live Meta request or delivery is claimed.
+- M7b-21b remains blocked on authoritative Meta-owned signed fixtures/contracts for account restriction/reinstatement identity, WABA scope, ordering and timestamp semantics. Do not infer account state or expiry from throughput metadata or `waba_ban_date`.
+
+### Verification limitations and safety
+- GitHub-hosted exact application workflows above are the verification source. No local Maven, PostgreSQL, Node, frontend or Playwright execution was performed in this checkpoint.
+- This checkpoint changes only this audit document. No application source, tests, dependencies, schema/migrations, secrets, provider settings, production data or worker state changed.
+- No merge, force-push, destructive migration, production database access, data deletion, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or uncommitted local changes.
+
+### Next milestone
+1. Add deterministic Attendance PostgreSQL close/check-in and event-publication rollback tests using only the dedicated disposable integration database.
+2. Run exact-head API CI; inspect Surefire and database logs for any failure rather than treating job status alone as diagnosis.
+3. Add Finance payment-confirmation → Automation Engine → WhatsApp queue/final-preflight PostgreSQL integration coverage, keeping provider calls mocked and domain transactions independent of notification failure.
