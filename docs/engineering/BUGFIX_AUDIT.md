@@ -3690,3 +3690,35 @@ This is a concrete **integration-coverage and linkage gap**, not proof that a pa
 
 ### Safety
 - Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or uncommitted changes.
+
+
+## Scheduled audit — 2026-12-10 19:08 IST (Run 11)
+
+### Repository and evidence reconciliation
+- Re-compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,114 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched this audit document and the current open PR #10 description. PR #10 remains **open, draft and unmerged**. The PR description is a useful consolidated milestone record, but its last dated verified section is 2026-12-03; it is not evidence of today's exact-head CI.
+- Corrected an important stale-summary distinction: the PR records the broader Finance final-send foundation as implemented and verified in historical CI #897–#979. The narrower payment-confirmation event → Automation Engine → durable queue → claimed-message → final-send path must still be proven independently; do not describe the whole Finance final-send foundation as absent.
+- The PR records M7b-20 (V60 template quality/category) and M7b-21a (V61 phone-number throughput routing) as verified, including PostgreSQL regression coverage and historical push/PR CI #1562/#1563. V61 throughput tier is not an account restriction state.
+- M7b-21b account restrictions/reinstatement, partner-app installation/offboarding and normalized account alerts remain the next provider-contract milestone. No account-lifecycle behavior should be inferred from throughput or free-text alerts.
+
+### Current module gates
+- **Attendance:** source-level transactional/tenant-scoped implementation remains recorded; deterministic independent-transaction PostgreSQL close-vs-check-in/bulk and later-outbox-insert rollback tests remain an explicit verification gap. Mockito controller tests are not database concurrency proof.
+- **Finance payment confirmation:** preserve the already-verified payment/final-send/consent foundation. Add a distinct payment-confirmation integration test through event consumption, idempotent automation reservation, durable queue metadata/claim and final-send. Assert tenant, recipient ownership, current payment/receipt state, current balance and immediate consent revocation. A fully paid invoice may send a legitimate receipt with zero outstanding balance; reminder suppression must not suppress receipts. Provider failure must not roll back a committed payment.
+- **WhatsApp platform lifecycle:** M7b-21b is **BLOCKED** until authoritative Meta-owned event schemas and signed fixtures are available. No live Meta callback or production delivery is claimed.
+- **Production boundary:** dispatch/homework reminder gates remain default-disabled; finance DUE/OVERDUE queueing remains fail-closed per the PR record. No production migration or activation is authorized by this audit.
+
+### Verification performed in this run
+- GitHub branch comparison and PR #10 search/retrieval.
+- Re-fetched current `docs/engineering/BUGFIX_AUDIT.md` and reconciled its checkpoint against the PR's consolidated milestone record.
+- Looked up push and pull_request workflow runs for the previously cited commit `30cb782d45477eee9a2d9b43bb5836873db5b6d0`; returned runs #2004 and #2005 are successful but belong to that historical commit, not a verified current branch head.
+- The available PR search response does not expose the current head SHA, and the branch search response returns the branch name only. Therefore no exact-current-head CI claim is made in this checkpoint.
+- No local Maven, PostgreSQL, frontend or Playwright execution was performed. No source, schema, migration, dependency or secret change was made.
+
+### Next milestone
+1. Retrieve the exact PR head SHA through a PR-detail/branch-ref endpoint that exposes it; fetch push and PR workflows for that SHA before reporting exact-head status.
+2. Implement/extend the dedicated PostgreSQL payment-confirmation integration test without duplicating already-verified Finance final-send safeguards.
+3. Add deterministic Attendance PostgreSQL concurrency and transactional outbox rollback coverage.
+4. Only then address M7b-21b using authoritative Meta contracts and signed fixtures.
+
+### Safety
+Documentation-only reconciliation. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or uncommitted changes.
