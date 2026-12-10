@@ -3434,3 +3434,30 @@ This checkpoint appends audit documentation only. No application source, tests, 
 ### Safety
 
 Only the Outbox test fixture and this audit document were updated on the dedicated audit branch. No production code, migration, secret, runtime configuration, data or base branch was changed. No merge, force-push, data deletion, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 09:08 IST
+
+### Exact-head CI result for the corrected Outbox regression
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,105 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains the existing unmerged draft; no merge or base update.
+- The corrected test fixture commit `03671fe0482e2978cfac7ba7c4ade36018c91d7e` is included in the branch checkpoint whose audit document commit is `32056a3915c529f98ebaf1e5f57916d7304193c6`.
+- Exact-head push workflow #1986 (run 48458219354) completed successfully: API/Maven, static source/migration checks, web unit + Playwright + production build, and backend-authenticated browser tenant-isolation jobs all passed (4/4).
+- Exact-head PR workflow #1987 (run 48458227581) completed successfully with the same four jobs passing (4/4).
+- API job step explicitly ran `mvn -B test`; web job ran `npm run test:unit`, `npm run test:e2e`, and `npm run build`. Authenticated browser job started the real API, seeded disposable tenants, and completed its browser checks. This resolves the previously reported stale Outbox test-fixture failure for this exact checkpoint.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48458219354 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48458227581.
+
+### Source re-verification and remaining coverage
+- Re-fetched `AttendanceController.java`: `close` is transactional, changes OPEN→CLOSED, calculates final counts and publishes the closed event plus absent/late events through the injected domain event publisher. `createSession` locks batch/academic/class rows and separately locks the nullable stream row; check-in and bulk marking lock the session via `ensureOpen(... FOR UPDATE)`.
+- Existing Attendance controller tests are mock/JdbcTemplate-oriented; the source-level lock ordering is coherent, but real independent-transaction tests for close-versus-check-in and event-insert rollback remain open. No new Attendance defect was reproduced in this pass; do not describe the test gap as a confirmed race.
+- Re-fetched the Outbox implementation and tests. Confirm timeout retains PUBLISHING/claim token for lease recovery; the constructor enforces at least a 1,000 ms lease margin. The corrected negative-boundary fixture uses 10,999 ms lease against 10,000 ms confirm timeout. The passing exact-head API CI now verifies this test suite.
+- Outbox remains at-least-once, not exactly-once; downstream consumers must remain idempotent. The lease margin is a minimum guard, not a guarantee against arbitrary JVM pauses or broker/network delays.
+
+### WhatsApp and next milestone
+- Existing WhatsApp foundations and homework/results mocked-queue integration remain distinct from Finance payment-confirmation delivery. Finance payment-confirmed → Automation Engine → durable WhatsApp queue → final-send consent/recipient/template/balance preflight still needs dedicated PostgreSQL end-to-end coverage.
+- M7b-21b account restriction/reinstatement remains blocked on authoritative Meta-owned signed fixtures that establish event identity, WABA scope, ordering and timestamp semantics. V61 throughput metadata is not an account restriction ledger; do not infer expiry from `waba_ban_date`. No live Meta delivery is claimed; dispatch remains default-disabled.
+- Next implementation milestone: add deterministic Attendance PostgreSQL transaction tests (close versus check-in, plus rollback when a later outbox insert fails), using the existing disposable PostgreSQL test harness and deterministic synchronization rather than timing-only sleeps. Then add Finance payment-confirmation WhatsApp integration coverage for duplicate outbox delivery, partial/full payment, consent revocation and provider failure isolation.
+
+### Verification and safety
+- Exact-head GitHub Actions verification: push 4/4 and PR 4/4 passed as listed above. No local checkout, local Maven invocation or local frontend invocation was performed; CI ran these checks on GitHub-hosted runners.
+- This checkpoint is documentation-only. No application source, tests, dependencies, schema, migrations, secrets, provider settings or worker state changed.
+- No merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or uncommitted local changes.
