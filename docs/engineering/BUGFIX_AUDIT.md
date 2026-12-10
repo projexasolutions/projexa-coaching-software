@@ -3627,3 +3627,28 @@ Only the Outbox test fixture and this audit document were updated on the dedicat
 
 ### Safety
 - Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or local uncommitted changes.
+
+
+## Finance payment-confirmation dispatch boundary — source finding (2026-12-10 16:08 IST)
+
+A focused source trace was completed across `FinanceController.verifyPayment`, `AutomationExecutionService.perform/enqueueWhatsAppTemplate`, `FinanceInvoiceReminderQueueGuard`, `WhatsAppDispatchPreparationService`, `FinanceInvoiceReminderFinalSendService`, and `WhatsAppDispatchWorkerFinanceTest`.
+
+### Confirmed source behavior
+- `verifyPayment` publishes `finance.payment.confirmed` with `paymentId`, `invoiceId`, `studentId`, amount, receipt number, paid amount, remaining balance, invoice status and verification timestamp.
+- `SEND_WHATSAPP_TEMPLATE` invokes `FinanceInvoiceReminderQueueGuard.assertQueueAllowed(payload)`; that guard blocks only payloads whose `reminderKind` is DUE or OVERDUE.
+- `enqueueWhatsAppTemplate` persists invoice linkage only when `reminderMetadata(payload)` recognizes a DUE/OVERDUE reminder. A payment-confirmation payload has no `reminderKind`, so the resulting generic WhatsApp queue request has a null invoice linkage unless a separate explicit path is added.
+- The shared final-send service locks/revalidates an invoice only when the claimed message has a non-null `invoiceId`. Its general non-invoice path still applies tenant/settings/template/consent/recipient/claim/rate-limit checks, but it does not serialize the provider side effect with payment verification on the invoice row.
+- `WhatsAppDispatchWorkerFinanceTest` currently covers invoice reminder claims and a non-finance attendance claim; it does not exercise a `finance.payment.confirmed` event through the automation engine, queue metadata and final-send boundary.
+
+### Finding and risk boundary
+This is a concrete **integration-coverage and linkage gap**, not proof that a payment receipt is currently being sent incorrectly: no payment-confirmation WhatsApp automation rule is claimed as provisioned or active. If such a rule is configured today, the generic action can queue the message without the invoice linkage used by the Finance final-send lock. Consequently, payment verification and that provider side effect are not proven to serialize, and the final send does not have an invoice-specific live balance/receipt-state preflight.
+
+### Required conservative implementation
+1. Define explicit immutable payment-confirmation metadata (payment ID + invoice ID + expected verified status/receipt identity) distinct from DUE/OVERDUE reminder metadata; do not overload `reminderKind`.
+2. Persist and claim-fence the linkage using an existing schema field only if its semantics are valid for payment-confirmation messages; otherwise add a forward-only migration with tenant-qualified FK/index constraints and migration tests.
+3. Add a dedicated final-send preflight that locks tenant + invoice + payment/receipt in a deterministic order and verifies the payment is still SUCCESS, receipt identity is current, and payload values are derived from locked live rows. A fully paid invoice must not suppress a legitimate payment receipt; it must instead produce the accurate zero remaining balance. Partial payment must use the refreshed outstanding balance.
+4. Keep consent, tenant/settings/template/recipient ownership and claim-token checks in the existing shared boundary. Provider failures must never roll back the already committed payment.
+5. Add PostgreSQL integration coverage for duplicate event delivery, partial/full payment, payment state change/reversal if supported by domain rules, tenant mismatch, immediate opt-out, disabled/missing rule, queue failure and provider ambiguity. Mock provider calls; never send live Meta messages in tests.
+
+### Status
+**IN PROGRESS — not verified.** No application code or schema was changed in this checkpoint because the queue linkage and payment/receipt lock ordering must be implemented and tested together. Existing invoice reminder tests do not close this gap. Finance DUE/OVERDUE queueing remains fail-closed; WhatsApp worker remains default-disabled.
