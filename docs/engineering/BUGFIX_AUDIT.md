@@ -3600,3 +3600,30 @@ Only the Outbox test fixture and this audit document were updated on the dedicat
 
 ### Safety
 - Documentation checkpoint only. No application source, tests, dependencies, schema/migrations, credentials, provider settings, production data or worker state changed. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 16:08 IST
+
+### Repository state and history
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,111 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. This is a remote comparison and does not inspect the user's local checkout.
+- PR #10 remains open and draft; its description still explicitly requires it to remain unmerged. No merge or base update was performed.
+- Re-read the latest PR description (updated 2026-12-10 09:39 UTC). It records M7b-20 template quality/category webhooks VERIFIED and M7b-21a phone-number throughput routing VERIFIED, with V60/V61 CI evidence. It identifies M7b-21b account restrictions, WABA lifecycle, partner-app installation/offboarding and normalized account alerts as the next contract-dependent milestone.
+
+### CI evidence reconciliation
+- Queried workflow runs associated with commit `71ebc4a50d8f4d73f391afa1fe198279a030f701`: push run #1998 (48516755962) and PR run #1999 (48516766249) both report completed/success. Job details show API/Maven, web unit/Playwright/build, backend-authenticated browser tenant isolation and static checks successful; the push static job response briefly reported in_progress with success conclusion, so treat the run-level completed/success result as authoritative and do not infer an additional current-head run.
+- These runs are tied to the queried historical commit, not proven to be the current branch head. The branch comparison gives ahead/behind and merge base but does not expose the current head SHA in this connector response. Therefore **no exact-current-head CI claim is made** in this checkpoint.
+- PR description reports prior V61 verification: push CI #1562 and PR CI #1563, API 472/472, fresh V61 migration/schema assertions, frontend 38/38, Playwright 23/23 and authenticated browser isolation 1/1. These are recorded as historical milestone evidence from the PR description, not newly rerun results.
+
+### Module and WhatsApp roadmap status
+- Existing Finance payment-confirmation event publication and generic `SEND_WHATSAPP_TEMPLATE` action are present, but the dedicated payment-confirmation → automation → durable queue → final-send proof remains separate from invoice reminder tests. No new source-level defect or safe patch was established from this run's available repository metadata; do not label this integration verified without the focused PostgreSQL scenarios.
+- Attendance's unresolved evidence gap remains deterministic PostgreSQL close-versus-check-in/bulk concurrency and transactional rollback when a later outbox event insert fails. Existing Mockito controller tests do not prove these database properties. No speculative code or timing-only test was added.
+- M7b-21b remains blocked pending authoritative Meta-owned account lifecycle event schemas and signed fixtures. Do not infer account restriction from throughput signals, free-text alert descriptions or `waba_ban_date`. Any future implementation must preserve tenant/operator disablement, consent, recipient ownership, template approval and Finance preflight as independent final-send gates.
+- WhatsApp dispatch and homework reminder feature gates remain default-disabled per the latest PR description. No live Meta credentials, approved production templates, webhook registration, delivery or worker activation is claimed.
+
+### Work performed, verification and limitations
+- Compared the audit branch to its original base, reviewed the latest PR description and queried workflow/job records for the known commit. No application source, tests, dependencies, migrations, secrets, provider settings or production data were changed.
+- No local Maven, PostgreSQL, frontend or Playwright execution was performed. Remote workflow evidence is explicitly tied to the commits identified above; exact current branch-head verification remains unavailable from the current metadata response.
+- Next: retrieve the exact PR head SHA and run/fetch push + PR workflows for that SHA; then implement deterministic Attendance PostgreSQL concurrency/rollback tests and the distinct Finance payment-confirmation-to-WhatsApp integration tests with provider calls mocked and final-send consent/balance/tenant checks asserted.
+
+### Safety
+- Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or local uncommitted changes.
