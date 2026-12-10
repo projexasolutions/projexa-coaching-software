@@ -3759,3 +3759,24 @@ Documentation-only reconciliation. No merge, force-push, base mutation, destruct
 ### Safety
 - Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation.
 - Remote GitHub operations do not access, overwrite or otherwise touch the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 21:08 IST (automation run 11)
+
+### Repository and exact-head verification
+- Live compare against `feat/phase-1-auth-access`: **1,116 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 metadata confirms open, draft, unmerged; base `feat/phase-1-auth-access`; exact head `fc9bba23b7d0228fcbba57f3e1933a4a4512b7a4`.
+- Retrieved workflow runs by that exact head SHA: push run #2008 (`48570423115`) and pull_request run #2009 (`48570435320`). Both completed successfully.
+- Inspected each workflow's jobs and steps: both runs passed API/Maven+PostgreSQL, static source/migration checks, web unit + Playwright + production build, and backend-authenticated browser tenant-isolation. All 4/4 jobs passed in each workflow. This is exact-head CI evidence for `fc9bba23...`, not for this subsequent documentation checkpoint.
+
+### Source-of-truth status and next work
+- Reconciled PR #10's consolidated implementation record: M7b-20/V60 template quality/category and M7b-21a/V61 phone throughput routing are recorded as verified with historical PostgreSQL/full-CI evidence. V61 throughput is not account restriction status. M7b-21b account restriction/reinstatement and partner-app lifecycle remains blocked pending authoritative Meta-owned event contracts and signed fixtures.
+- Core audit coverage is recorded across Authentication/Phase 1, Students, Attendance, Finance, Timetable, Faculty, Homework, Exams/Results, Admissions, Communication/Notifications/Video, Support, Portal, Reports, Institute Settings and Automation. Continue from the explicit remaining gates rather than replaying completed reviews.
+- Attendance still needs deterministic independent-transaction PostgreSQL close-vs-check-in/bulk and later-outbox-insert rollback proof; Mockito controller tests are not concurrency proof.
+- Finance payment-confirmation event → Automation Engine → durable queue → claimed-message → final-send remains a distinct integration proof gap. Preserve the existing verified Finance final-send/consent foundation. Cover partial payment with live balance, legitimate fully-paid receipt at zero balance, duplicate event, cross-tenant recipient, opt-out after enqueue, and provider failure isolation.
+- Worker/homework reminder gates remain default-disabled; Finance DUE/OVERDUE queueing remains fail-closed. No live Meta delivery or production activation is claimed.
+
+### Limitations and safety
+- This run performed remote GitHub comparison, PR metadata retrieval, exact-SHA workflow retrieval and per-job/step inspection. It did not run a local checkout or change application code. No production database or Meta account was accessed.
+- Next milestone remains the dedicated Finance payment-confirmation PostgreSQL integration test, followed by Attendance concurrency/rollback tests. M7b-21b proceeds only when authoritative provider contracts/fixtures are available.
+- No merge, force-push, base mutation, destructive migration, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
