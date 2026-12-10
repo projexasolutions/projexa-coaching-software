@@ -97,7 +97,7 @@ class OutboxPublisherTest {
   }
 
   @Test
-  void publisherConfirmTimeoutIsBoundedAndSchedulesRetry() {
+  void publisherConfirmTimeoutRetainsClaimUntilLeaseRecovery() {
     JdbcTemplate db = mock(JdbcTemplate.class);
     RabbitTemplate rabbit = mock(RabbitTemplate.class);
     UUID id = UUID.randomUUID();
@@ -109,13 +109,24 @@ class OutboxPublisherTest {
     event.put("event_type", "student.created");
     event.put("payload", Map.of("name", "Student"));
     when(db.queryForList(anyString())).thenReturn(List.of(event));
-    when(db.update(anyString(), any(Object[].class))).thenReturn(0, 1, 1);
-    new OutboxPublisher(db, rabbit, new ObjectMapper(), 300000L, 1L).publishPending();
+    when(db.update(anyString(), any(Object[].class))).thenReturn(0, 1);
+
+    new OutboxPublisher(db, rabbit, new ObjectMapper(), 12000L, 1000L).publishPending();
 
     var sql = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(db, times(3)).update(sql.capture(), any(Object[].class));
-    assertTrue(sql.getAllValues().get(2).contains("power(2"));
-    assertTrue(sql.getAllValues().get(2).contains("claimed_at=null"));
-    assertTrue(sql.getAllValues().get(2).contains("claim_token=?"));
+    verify(db, times(2)).update(sql.capture(), any(Object[].class));
+    assertTrue(sql.getAllValues().get(1).contains("status='PUBLISHING'"));
+    assertTrue(sql.getAllValues().get(1).contains("claim_token=?"));
+    verify(rabbit).convertAndSend(eq(RabbitConfig.EXCHANGE), eq("student.created"),
+        any(Object.class), any(CorrelationData.class));
+  }
+
+  @Test
+  void rejectsClaimLeaseWithoutConfirmTimeoutSafetyMargin() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    RabbitTemplate rabbit = mock(RabbitTemplate.class);
+
+    assertThrows(IllegalArgumentException.class,
+        () -> new OutboxPublisher(db, rabbit, new ObjectMapper(), 11000L, 10000L));
   }
 }
