@@ -3652,3 +3652,41 @@ This is a concrete **integration-coverage and linkage gap**, not proof that a pa
 
 ### Status
 **IN PROGRESS — not verified.** No application code or schema was changed in this checkpoint because the queue linkage and payment/receipt lock ordering must be implemented and tested together. Existing invoice reminder tests do not close this gap. Finance DUE/OVERDUE queueing remains fail-closed; WhatsApp worker remains default-disabled.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 17:08 IST
+
+### Repository state
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,113 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open and draft. Its latest indexed description still states that the branch must remain unmerged. The compare endpoint does not expose the branch head SHA, so this checkpoint does not claim exact-current-head CI.
+- Re-fetched the audit branch's current source and audit document. The current Finance payment-confirmation linkage finding remains present.
+
+### Focused source re-verification
+- `AutomationExecutionService` still consumes tenant-scoped events, reserves idempotent automation runs, snapshots action configuration, checks rule activation/claim ownership, and invokes the WhatsApp queue action. Its generic event/action plumbing does not itself persist payment-specific queue metadata.
+- `WhatsAppMessageQueueService.EnqueueRequest` currently persists invoice linkage through the reminder-specific `invoiceId/reminderKind/reminderDate/daysOverdue` fields. Its validator requires the complete DUE/OVERDUE reminder tuple; a payment-confirmation event must not be forced into that reminder contract.
+- `FinanceInvoiceReminderFinalSendService.sendAny` is the shared worker boundary. It locks/revalidates the invoice only when the claimed message has a non-null invoice ID. General policy checks still apply to messages without invoice linkage, but no invoice/payment serialization is then established.
+- `WhatsAppDispatchWorkerFinanceTest` tests the common final-send boundary, invoice-lock timeout deferral and a paid-invoice reminder denial. It does not exercise payment-confirmation event → automation action → durable queue → claim metadata → final-send behavior.
+- `FinancePaymentVerificationPostgresTest` is a real PostgreSQL payment verification/concurrency test (same-payment idempotency and concurrent partial-payment balance behavior). It does not cover the WhatsApp automation queue or final-send linkage. This distinction is now explicit: payment verification database coverage exists; payment-confirmation WhatsApp integration coverage remains missing.
+- The queue/final-send linkage gap is confirmed at source level. No configured active payment-confirmation rule or live incorrect delivery is asserted.
+
+### Safe implementation decision
+- Do not overload DUE/OVERDUE reminder metadata with payment confirmation.
+- Implement a distinct payment-confirmation metadata contract (payment ID, invoice ID, verified payment state and receipt identity), with tenant-qualified constraints and a forward-only migration only if existing schema cannot represent it safely.
+- Claim/final-send must lock invoice and payment/receipt in a deterministic order, validate the current SUCCESS state and derive amount/paid/remaining values from locked live rows. A fully paid invoice may still send a legitimate receipt with zero balance; it must not be treated as a reminder.
+- Preserve independent final-send checks for active tenant/settings, approved template, recipient ownership, consent, current claim token and rate limits. Provider failure must not roll back committed Finance payment state.
+- Add a PostgreSQL integration test that exercises the entire payment-confirmation event-to-queue path with provider calls mocked. Cover partial and full payment, duplicate event delivery, changed/reversed payment state where domain-supported, cross-tenant recipient, opt-out after enqueue, disabled/missing rule, queue failure and provider ambiguity.
+- No application source/schema/test change was made in this checkpoint: queue metadata, SQL claim mapping, final-send lock ordering and migration semantics must be changed as one reviewed unit, and this remote-only environment cannot execute the guarded PostgreSQL suite.
+
+### Other module status
+- Attendance remains structurally tenant-scoped and transactional in source, but independent PostgreSQL close-versus-check-in/bulk and outbox rollback proof is still outstanding. Existing Mockito controller tests are not treated as database proof.
+- Outbox timeout/lease regression remains previously verified at its recorded application checkpoint. Do not imply a fresh run against the current branch head.
+- M7b-20 template quality/category and M7b-21a phone throughput routing are recorded as verified by their historical full-CI evidence. M7b-21b account restriction/reinstatement remains blocked on authoritative Meta-owned contracts and signed fixtures. V61 throughput signals are not account restriction status.
+- No live Meta callback, production migration, approved production template, delivery or worker activation is claimed. Dispatch remains default-disabled per the latest PR roadmap description.
+
+### Verification and limitations
+- Performed remote GitHub source fetches and branch comparison only. No local Maven, PostgreSQL, frontend or Playwright execution was performed. No workflow result was retrieved for the exact current branch head.
+- The Finance payment-confirmation integration is **IN PROGRESS / NOT VERIFIED**. Attendance PostgreSQL transaction proof is **PENDING**. Meta account lifecycle is **BLOCKED** pending authoritative event contracts.
+- Next milestone: implement the distinct payment-confirmation queue metadata and final-send transaction as one change, add PostgreSQL integration coverage, then run exact-head push and PR CI. Do not begin UI expansion or Phase 2 inbox work before outbound correctness is verified.
+
+### Safety
+- Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or uncommitted changes.
