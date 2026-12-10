@@ -3912,3 +3912,67 @@ Attendance close remains transactional and publishes outbox events; bulk marking
 
 ### Safety
 Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 01:08 IST
+
+### Exact repository and CI verification
+
+- PR #10 head re-fetched as `b93a0e05d3eebc316dbc111b36a348e10d33caf7`; base is `feat/phase-1-auth-access`, PR remains open, draft and unmerged.
+- Live compare: **1,120 ahead / 0 behind**. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Exact-head push workflow #2016 (run 48618774596) completed successfully.
+- Exact-head pull-request workflow #2017 (run 48618788033) completed successfully.
+- These runs are tied to the exact current PR head, unlike older historical checkpoints. Individual job results should be retained with this checkpoint when retrieved.
+
+### Finance payment-confirmation queue contract — reverified
+
+Re-fetched current source from the audit branch:
+- `services/api/src/main/java/com/projexa/coaching/finance/controller/FinanceController.java`
+- `services/api/src/main/java/com/projexa/coaching/automation/service/AutomationExecutionService.java`
+- `services/api/src/main/java/com/projexa/coaching/whatsapp/WhatsAppMessageQueueService.java`
+- `services/api/src/main/java/com/projexa/coaching/whatsapp/WhatsAppMessageClaimService.java`
+- `services/api/src/main/java/com/projexa/coaching/whatsapp/FinanceInvoiceReminderFinalSendService.java`
+- `services/api/src/main/java/com/projexa/coaching/whatsapp/FinanceInvoiceReminderPreflightService.java`
+- `services/api/src/test/java/com/projexa/coaching/whatsapp/WhatsAppMessageQueueServiceTest.java`
+
+Confirmed source behavior:
+1. Finance `verifyPayment` publishes `finance.payment.confirmed` with payment ID, invoice ID, student ID, receipt number, payment amount, paid amount, remaining balance and invoice status.
+2. Automation action currently extracts `ReminderMetadata` and `AssignmentMetadata`; its queue request forwards reminder and homework linkage only.
+3. `WhatsAppMessageQueueService.EnqueueRequest`, INSERT/LOOKUP SQL and idempotency `matches` compare reminder, recipient ownership and homework linkage, but do not persist or compare payment ID/receipt identity.
+4. The reminder validator requires the complete DUE/OVERDUE tuple whenever invoice ID is present. A payment receipt is a distinct business message and cannot be safely represented as an invoice reminder.
+5. Existing Finance final-send/preflight code is specific to invoice reminders. Its passing tests do not establish the complete payment-confirmation event → automation → durable queue → claim → final-send path.
+
+This is a confirmed queue-contract integration gap, not evidence of a message sent incorrectly or a production incident.
+
+### Implementation boundary and next coherent application change
+
+No partial application patch was made. This correction must be implemented as one unit across:
+- Explicit payment-confirmation metadata separate from reminder metadata.
+- Additive, forward-only migration with tenant-safe FK/index constraints after inspecting current schema.
+- Queue insert, lookup, claim projection, idempotency matching and claim-token-fenced transitions.
+- Final-send revalidation of payment SUCCESS, invoice linkage, receipt identity and current balance under a documented lock order.
+- Existing recipient ownership, tenant, consent, approved-template, settings and dispatch-disable checks.
+- No Meta network I/O while holding finance row locks; provider failure must not roll back the committed payment.
+
+Required PostgreSQL regression cases: partial payment/live balance; full-payment receipt with zero balance; duplicate event/idempotency conflict; cross-tenant payment/invoice linkage; consent revoked after enqueue; queue/provider failure isolation. Run targeted Maven/PostgreSQL tests and exact-head push + PR CI before marking verified.
+
+### Attendance gate
+
+Attendance remains a separate outstanding test milestone: independent PostgreSQL transaction ordering for close-vs-check-in, close-vs-bulk and rollback after a later outbox insertion failure. Do not treat Mockito/direct-controller tests as proof of database concurrency.
+
+### WhatsApp roadmap status
+
+- Outbound foundation, settings, consent, template lifecycle, shared callback V56–V60 and phone throughput V61 remain at the previously recorded implementation/CI status.
+- M7b-21b account restriction/reinstatement and partner-app lifecycle remains contract-dependent. Do not infer expiry or partner-offboarding semantics from `waba_ban_date`; require authoritative Meta-owned signed fixtures before V62 schema/parser/final-send changes.
+- Worker remains default-disabled; no live Meta credential, production approval, callback, approved production template or delivery is claimed.
+
+### Verification and limitations
+
+- Exact PR head, base, ahead/behind and merge base verified.
+- Exact-head push and PR workflow runs both report completed/success.
+- Source review performed through GitHub fetch. No local Maven, PostgreSQL or frontend execution was available in this run; CI is the execution evidence.
+- No application source/test/schema was changed in this checkpoint.
+
+### Safety
+
+Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
