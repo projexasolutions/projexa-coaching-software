@@ -3543,3 +3543,34 @@ Only the Outbox test fixture and this audit document were updated on the dedicat
 
 ### Safety
 - Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-10 14:08 IST
+
+### Branch and exact-head CI
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,109 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft and unmerged; head is `7e54f3bdbbeb250d751d0b0913d37098d16c42f9`, base SHA unchanged.
+- Retrieved workflow runs for that exact head: push #1992 (run `48497488430`) and pull-request #1993 (run `48497495309`) both completed successfully. Each passed all four jobs: API/Maven, static checks, web unit/Playwright/build, and backend-authenticated browser tenant isolation (8/8 job results).
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48497488430 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48497495309.
+
+### Attendance complete-unit recheck
+- Re-fetched `AttendanceController.java`, `AttendanceControllerTest.java` and `JdbcDomainEventPublisher.java` at the audit ref.
+- Controller source uses transactional session creation/closure, tenant-scoped session reads/updates, `FOR UPDATE` for check-in/bulk status checks, and publishes closure plus absent/late events. The current controller test remains a Mockito/JdbcTemplate test; its close test verifies emitted event types but does not execute a real PostgreSQL transaction.
+- The JDBC event publisher inserts into `outbox_events` and throws unless exactly one row is inserted. Its `@Transactional` method participates in the caller transaction under normal Spring REQUIRED propagation when invoked through the Spring proxy.
+- No reproducible production defect was established. The unresolved proof is independent PostgreSQL concurrency for close versus check-in/bulk marking and rollback of session closure plus earlier outbox inserts when a later event insert fails. No timing-only test or unguarded database fixture was added.
+
+### Finance → WhatsApp integration boundary
+- Re-fetched `FinanceController.java`: `verifyPayment` is transactional and publishes `finance.payment.confirmed` after the payment/invoice update and receipt work (source line 116).
+- Re-fetched `AutomationExecutionService.java`: it consumes domain events and executes tenant-scoped matching automation rules. The existence of the source event and generic engine does not by itself prove a configured payment-confirmation rule reaches the WhatsApp queue.
+- Re-fetched `FinanceInvoiceReminderFinalSendPostgresTest.java`: its PostgreSQL scenarios cover finance reminder final-send/payment-lock ordering and recipient/preflight cases. They do not establish the separate `finance.payment.confirmed → Automation Engine → WhatsApp message queue` linkage.
+- Therefore the payment-confirmation integration remains **pending**, not verified. Required tests: duplicate outbox/event delivery, partial/full payment payload/balance correctness, recipient ownership, consent revocation before dispatch, disabled/missing rule, durable queue failure/recovery, and provider failure isolation. Keep provider mocked and do not make a live Meta request.
+
+### Verification limits and safety
+- Exact-head push and PR CI passed as recorded above. No local Maven, PostgreSQL, frontend or Playwright execution was performed in this remote-only checkpoint.
+- This checkpoint updates audit documentation only. No application source, tests, dependencies, schema/migrations, credentials, provider settings, production data or worker state changed.
+- No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or overwrite the user's local checkout or uncommitted changes.
+
+### Next milestone
+1. Add deterministic Attendance PostgreSQL tests for close-versus-check-in/bulk and transactional outbox rollback using only the guarded disposable integration database.
+2. Add a distinct Finance payment-confirmation → Automation Engine → WhatsApp queue integration test; keep provider calls mocked and assert consent/recipient/balance checks at final dispatch.
+3. Run exact-head push and PR CI for each application change; inspect test reports for failures rather than treating workflow status alone as diagnosis.
