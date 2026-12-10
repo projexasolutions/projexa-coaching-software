@@ -3976,3 +3976,43 @@ Attendance remains a separate outstanding test milestone: independent PostgreSQL
 ### Safety
 
 Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-11 02:08 IST
+
+### Repository and CI re-verification
+- Live comparison against `feat/phase-1-auth-access`: **1,121 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open and draft. Its tracked base/head branches remain `feat/phase-1-auth-access` and `audit/continuous-bugfix-loop-2026-11`; no merge or base update.
+- Re-fetched the audit document, PR #10 description, Finance controller, AutomationExecutionService, WhatsApp queue and claim services, and WhatsApp roadmap from the audit branch.
+- Exact recorded application head `b93a0e05d3eebc316dbc111b36a348e10d33caf7`: push run #2016 (48618774596) and PR run #2017 (48618788033) both completed successfully. Inspected push jobs: static, API/Maven/PostgreSQL, web (unit + Playwright + build), and backend-authenticated browser tenant isolation all passed. These are exact-head results for b93a0e05, not for this subsequent documentation commit.
+
+### Finance payment-confirmation queue contract — source re-verification
+- `FinanceController.verifyPayment` publishes `finance.payment.confirmed` with payment ID, invoice ID, student ID, amount, receipt number, updated paid amount, remaining balance, invoice status and verification time.
+- `AutomationExecutionService` currently derives reminder and homework assignment metadata for `SEND_WHATSAPP_TEMPLATE`; its queue request forwards those two linkage types.
+- `WhatsAppMessageQueueService.EnqueueRequest` has invoice/reminder fields, recipient ownership and homework assignment fields, but no payment ID or receipt identity. Its INSERT and LOOKUP SQL likewise persist/read only reminder, ownership and homework linkage. Its idempotency comparison checks those same fields and cannot compare payment/receipt identity.
+- `validateReminderMetadata` interprets a non-null invoice ID as invoice-reminder metadata and requires the complete DUE/OVERDUE tuple. A payment receipt is a separate message type and cannot safely be represented by overloading reminder metadata.
+- `WhatsAppMessageClaimService` and existing invoice-reminder final-send path must be extended together with persistence; adding fields only to the enqueue record would lose identity at claim/final-send. Existing invoice reminder preflight tests do not prove payment-confirmation event-to-queue-to-claim-to-final-send behavior.
+- This is a confirmed typed-contract/integration gap, not evidence of an incorrectly delivered message or production incident.
+
+### Required coherent implementation unit
+1. Add an explicit payment-confirmation linkage type (payment ID + invoice ID + receipt identity), mutually exclusive with reminder and homework linkage.
+2. Inspect current Flyway schema and existing payments/receipts tenant/FK constraints; then add only an additive, forward-only migration with tenant-safe constraints and indexes. Do not apply it to production.
+3. Carry payment linkage through enqueue validation, INSERT/LOOKUP SQL, claim projection, idempotency matching and claim-token-fenced transitions.
+4. Add payment-aware final-send preflight. Revalidate payment SUCCESS, tenant/invoice/receipt linkage, current invoice balance and existing recipient/consent/template/settings gates. Use one documented lock order; do not hold finance locks across Meta network I/O.
+5. Add PostgreSQL integration tests for partial payment/live balance, fully paid receipt (zero balance is valid), duplicate event, conflicting idempotency key, cross-tenant linkage, opt-out after enqueue, disabled rule/dispatch, queue failure and provider failure isolation.
+6. Run targeted Maven/PostgreSQL tests and exact-head push + PR CI before marking the milestone verified.
+
+### Attendance and WhatsApp roadmap gates
+- Attendance independent-transaction tests remain open for close-vs-check-in, close-vs-bulk marking and rollback after a later outbox insert failure. Existing Mockito/controller tests are not PostgreSQL concurrency proof.
+- M7b-21b account restriction/reinstatement remains blocked on authoritative Meta-owned signed fixtures for event identity, account scope and ordering. V61 throughput signals are not account restrictions; do not infer expiry from `waba_ban_date`.
+- WhatsApp worker and dispatch remain default-disabled. No live Meta credential, production approval, production migration, approved production template, webhook registration or delivery is claimed.
+
+### Verification and limitations
+- Branch compare and merge-base verified; source files fetched and reviewed.
+- Exact-head push/PR workflows for `b93a0e05` passed all four job groups. No CI result is attributed to this new documentation commit.
+- Remote GitHub inspection only; no local Maven/PostgreSQL/frontend execution.
+- No application source, tests, schema or migrations changed in this checkpoint. The queue/claim/schema/final-send change remains one coordinated implementation unit rather than a partial patch.
+
+### Safety
+Documentation-only checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
