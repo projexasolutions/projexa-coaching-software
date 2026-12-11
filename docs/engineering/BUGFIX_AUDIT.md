@@ -4538,3 +4538,30 @@ No merge, force-push, base mutation, destructive migration, production database 
 ### Safety
 
 Remote GitHub source operations only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The remote connector does not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 17:08 IST
+
+### Repository reconciliation
+- GitHub compare against `feat/phase-1-auth-access`: **1,134 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The dedicated audit branch exists. No base update or merge was performed.
+- Re-fetched the audit document and seven current source/test files from the audit branch. Relevant blob identities: queue `7efeb1aad3352981f999a2dc08b4750da2e00985`; claim `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`; automation `5c71c314844febd17ba83576ca43460e0026a255`; FinanceController `865ef78506ce28f3b9d8130d8002d04815718f82`; final-send `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`; Finance PostgreSQL test `68ee5f9e60f14166c99f49fbc41ef0c756056b84`; StreamServiceTest `9b4f963edb846e5bd4874d68a8a5014e116a1ea8`.
+
+### Finance → WhatsApp: complete boundary re-check
+- Queue INSERT/LOOKUP and idempotency comparison persist invoice-reminder, recipient-owner and homework assignment linkage only. No payment ID, receipt ID/number or distinct payment-confirmation purpose is represented in `EnqueueRequest` or the SQL projection.
+- Claim CTE and `ClaimedMessage` return those same linkage families; payment/receipt identity cannot reach the worker from this contract.
+- `AutomationExecutionService` currently derives reminder and assignment metadata before enqueue. Its inspected mapping does not extract a typed Finance payment-confirmation linkage.
+- `FinanceInvoiceReminderFinalSendService.send(...)` explicitly requires an invoice-linked claim. The separate `sendAny(...)` path enters the generic final-send boundary, whose current locks cover tenant, settings, template, recipient consent, optional invoice, homework, claim and recipient-owner state. It does not validate a payment row or receipt row. Do not route a receipt through the invoice-reminder method or assume the generic method is payment-safe.
+- Critical concurrency design constraint: Finance verification locks **Payment → Invoice → Receipt**. The current final-send obtains the optional invoice lock without a payment lock. A receipt-aware implementation must establish one compatible lock protocol and prove it with PostgreSQL tests; never add invoice→payment acquisition while payment verification holds payment→invoice. Keep network I/O bounded as currently designed and do not hold finance verification locks during queue/provider work.
+- Existing `FinancePaymentVerificationPostgresTest` is a real PostgreSQL test for competing partial payments and verifies one accepted/one rejected payment, persisted invoice balance/status, one receipt and one confirmation outbox event. This accounting concurrency coverage already exists; the outstanding work is receipt notification linkage and its dispatch race tests, not rebuilding payment verification.
+
+### Attendance status
+- `StreamServiceTest` remains Mockito coverage for tenant-scoped pessimistic lock method invocation. It does not itself prove independent PostgreSQL transactions serialize stream deactivation and session creation. Retain the narrow deterministic PostgreSQL lock-order tests as pending; no reproducible Attendance production defect was established in this pass.
+
+### Work performed and verification limits
+- Completed fresh remote source review and recorded source blob identities. Confirmed the Finance reminder final-send is not a payment-receipt final-send implementation.
+- No application code, tests, dependency or migration was changed. No CI run for a new application commit is claimed; no local Maven/PostgreSQL/frontend command was executed in this run.
+- Next application milestone remains a coordinated additive schema + typed automation linkage + queue INSERT/LOOKUP/idempotency + claim projection/fencing + payment/receipt-aware final-send + PostgreSQL regression suite. Cases: partial and fully paid receipts, duplicate/conflicting events, wrong-tenant linkage, opt-out after enqueue, disabled rule, provider failure isolation, and verifier-versus-dispatch concurrency.
+
+### WhatsApp roadmap and safety
+- Existing tenant settings, provider/queue foundation, consent/template safeguards, webhook foundation and `SEND_WHATSAPP_TEMPLATE` automation remain in place; this source pass does not establish live Meta approval or delivery. V62 remains blocked pending authoritative Meta event fixtures establishing identity, scope and ordering. Worker remains default-disabled.
+- Remote GitHub source operations only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote operations do not access or modify the user's local checkout or uncommitted local changes.
