@@ -4458,3 +4458,44 @@ This checkpoint used remote GitHub source inspection and workflow results. No lo
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 15:08 IST
+
+### Live repository reconciliation
+- GitHub compare against `feat/phase-1-auth-access`: **1,132 ahead / 0 behind**. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Dedicated audit branch exists. No base-branch update or merge was performed.
+- Re-fetched the current queue, claim, automation, Finance controller, Attendance tests and WhatsApp queue tests directly from the audit branch. Key source blob identities:
+  - `WhatsAppMessageQueueService.java`: `7efeb1aad3352981f999a2dc08b4750da2e00985`
+  - `WhatsAppMessageClaimService.java`: `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`
+  - `AutomationExecutionService.java`: `5c71c314844febd17ba83576ca43460e0026a255`
+  - `StreamServiceTest.java`: `9b4f963edb846e5bd4874d68a8a5014e116a1ea8`
+  - `AttendanceControllerTest.java`: `4363f167a58ba2ea259469b11fcc12a6eafd8270`
+  - `WhatsAppMessageQueueServiceTest.java`: `17ac88b9071d55bdac6e0cfac070f442086b5361`
+
+### WhatsApp queue/claim/automation source audit
+- The current queue INSERT and LOOKUP contracts persist invoice/reminder metadata, recipient-owner linkage and homework assignment linkage. They do not persist a payment ID, receipt ID/number, or distinct payment-confirmation purpose.
+- The claim CTE returns the same linkage families and therefore cannot reconstruct payment/receipt identity for a worker.
+- The queue regression tests cover encrypted recipient/parameter storage, tenant-scoped idempotency and reminder metadata; no payment/receipt linkage test exists in the inspected file.
+- This independently reconfirms the Finance payment-receipt gap across enqueue, persistence, claim and test contracts. It is not evidence that existing DUE/OVERDUE reminder safeguards are absent; those remain implemented separately.
+- Do not implement a queue-only field patch. The milestone must coordinate additive schema, INSERT/LOOKUP/idempotency comparison, AutomationExecutionService action mapping, claim projection/fencing, payment-aware final-send and PostgreSQL tests. Validate payment/invoice/receipt tenant linkage and current payment success; use current invoice balance only as receipt context, not as a reason to suppress a valid partial-payment receipt. No provider network call while Finance row locks are held.
+
+### Attendance verification status
+- Re-fetched the existing Mockito-based stream locking and Attendance controller tests. The service tests assert use of tenant-scoped pessimistic-lock repository methods; the controller tests exercise tenant-guarded session/check-in/bulk and close behavior.
+- These tests do not establish independent PostgreSQL transaction serialization for stream deactivation versus session creation. The two deterministic lock-order scenarios and close/outbox rollback atomicity remain explicit integration-test work. No new production defect was established in this source pass.
+
+### CI evidence
+- For current recorded audit checkpoint `9b11ab850c3ed96eb74b9ee51f264623bc4ea2c8`, GitHub returned push workflow run **48738130125** (#2040), completed successfully (4 jobs per workflow pattern to be verified from job details before asserting individual job coverage): https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48738130125.
+- No PR-event workflow run was returned for this exact commit SHA. Therefore PR CI is **not verified for this checkpoint**. Earlier successful PR runs apply only to their respective earlier commits.
+- No local Maven, PostgreSQL or frontend commands were executed in this run.
+
+### Next milestone and limitations
+1. Implement payment receipt identity end-to-end, with a forward-only migration and regression coverage for partial/full receipts, duplicate/conflicting event payloads, cross-tenant linkage, opt-out after enqueue, disabled rules, provider failure isolation and verifier/dispatch concurrency.
+2. Add deterministic Attendance PostgreSQL concurrency and outbox atomicity tests after reviewing the transaction-proxy/lock order and existing PostgreSQL fixture.
+3. Keep Meta V62 blocked until authoritative Meta-owned event fixtures establish event identity, scope and ordering. V61 throughput signals must not be treated as restriction events.
+4. Keep the dispatch worker default-disabled until provider credentials, account approval, approved templates and real delivery are independently verified.
+
+This checkpoint performed remote source inspection and GitHub compare/workflow lookup only. No application source, test, dependency or migration was changed. No live provider call or local test execution is claimed.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
