@@ -4616,3 +4616,33 @@ Remote GitHub source operations only. No merge, force-push, base mutation, destr
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 21:08 IST
+
+### Repository state
+- Fresh comparison against `feat/phase-1-auth-access`: **1,137 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`. No branch movement or merge performed.
+- The audit document's preceding checkpoint already records the Finance/WhatsApp queue gap. This run re-fetched that record and independently revalidated the current implementation before deciding whether a patch was safe.
+
+### Finance → WhatsApp re-verification
+- Current `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`) INSERT/LOOKUP and `EnqueueRequest` carry invoice reminder, recipient ownership and homework assignment metadata; no payment ID, receipt ID or distinct payment-confirmation purpose is present.
+- Current `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`) claim CTE/record likewise return no payment or receipt identity.
+- Current `FinanceController.java` (blob `865ef78506ce28f3b9d8130d8002d04815718f82`) verifies payment under a payment row lock, updates invoice balance, ensures a receipt, and publishes `finance.payment.confirmed` with paymentId, invoiceId, studentId, amount, receiptNumber and paidAmount. This confirms the event has the source identifiers needed; the gap is downstream propagation and dispatch validation, not event creation.
+- Current WhatsApp roadmap (blob `ac514b5de5cbb63cdf55b4914101c7bef12df648`) explicitly records payment-confirmation message linkage/live receipt-balance preflight as pending. Existing due/overdue reminder support must not be mistaken for payment receipt support.
+
+### Safe implementation decision
+- No partial application patch was made. Queue, claim, automation mapping, final-send validation, migration/schema and tests form one coupled contract; sequential single-file Contents API commits would expose an intermediate inconsistent branch state and cannot run local Maven/PostgreSQL tests here.
+- Next application milestone remains payment-specific purpose + tenant-scoped payment/receipt identity through durable queue and claim, idempotency over the same semantic payload, final-send ownership/status validation, and deterministic PostgreSQL tests for partial/full receipts, duplicate event, cross-tenant IDs, consent revocation and verifier/dispatch contention.
+- Preserve Payment → Invoice → Receipt lock ordering. A valid partial-payment receipt is not suppressed merely because the invoice retains an outstanding balance. Provider failure must not roll back committed payment verification.
+
+### Attendance and wider module coverage
+- The roadmap continues to identify Attendance's independent PostgreSQL stream/session lock-order tests as open. Existing Mockito lock-invocation tests are not concurrency proof. No reproducible Attendance defect was established in this read-only checkpoint.
+- This run did not complete a full controller-to-UI pass of every remaining module; no blanket module-completion claim is made. Continue using the module checklist and avoid duplicating existing webhook, Finance payment-verification, outbox and homework/results PostgreSQL coverage.
+
+### Verification and limitations
+- Re-fetched the audit document, WhatsApp roadmap, queue service, claim service and Finance controller from the requested branch.
+- No application code, tests, dependencies or migrations changed; no local Maven, PostgreSQL or frontend command was executed. No CI pass is claimed for this documentation checkpoint until exact-head workflow results are inspected.
+- Live Meta account approval, approved live templates and provider delivery remain unverified; worker stays default-disabled.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
