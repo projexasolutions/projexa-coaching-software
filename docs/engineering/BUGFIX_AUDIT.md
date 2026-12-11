@@ -4499,3 +4499,42 @@ This checkpoint performed remote source inspection and GitHub compare/workflow l
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 16:08 IST
+
+### Repository reconciliation
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,133 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains the existing draft review vehicle; no merge or base update was performed.
+- Re-fetched the current audit-branch source and blob identities for `WhatsAppMessageQueueService.java`, `WhatsAppMessageClaimService.java`, `AutomationExecutionService.java`, `FinanceController.java`, `FinancePaymentVerificationPostgresTest.java`, and `StreamServiceTest.java`.
+
+### Finance / WhatsApp boundary — verified current state
+
+- `FinancePaymentVerificationPostgresTest` already contains real PostgreSQL coverage for concurrent partial payments that would oversubscribe an invoice. It asserts one successful verification, one rejected verification, the persisted invoice paid amount/status, one successful payment, one pending payment, one receipt and one `finance.payment.confirmed` outbox event. This corrects earlier broad wording: Finance payment transaction concurrency is not wholly untested.
+- The separate WhatsApp queue contract still has only invoice-reminder linkage, recipient ownership and homework assignment linkage. `WhatsAppMessageQueueService.matches(...)` compares those fields for idempotency; `WhatsAppMessageClaimService.CLAIM_SQL` returns those same fields and its `ClaimedMessage` projection has no payment ID or receipt identity.
+- `FinanceController.ensureReceipt` creates/returns a receipt keyed by payment, but the inspected WhatsApp queue/claim contract does not carry that identity. The remaining gap is therefore payment-confirmation automation/dispatch, not receipt creation or basic payment concurrency.
+- `AutomationExecutionService` contains the shared WhatsApp template action and domain-specific mapping paths. Payment-confirmation support must be added as a distinct, explicit message-purpose/linkage contract; do not infer payment identity from arbitrary payload strings or reuse invoice-reminder semantics.
+- Safe implementation sequence: inspect exact Finance event payload and existing final-send lock acquisition; add a forward-only tenant-safe schema change; extend enqueue validation/idempotency and claim projection; add payment/receipt-aware final-send revalidation; then add PostgreSQL tests for partial and fully-paid receipts, duplicate events, wrong-tenant linkage, opt-out after enqueue and provider failure. Preserve Finance's payment → invoice → receipt lock order and avoid introducing the reverse order in final-send.
+
+### Attendance coverage correction
+
+- Current `StreamServiceTest` still has two Mockito tests verifying tenant-qualified `findByIdAndTenantIdForUpdate` calls for update and deactivation. They do not exercise independent PostgreSQL transactions.
+- The current audit compare also shows `AttendanceControllerTest` as a substantial controller test file; do not characterize the whole Attendance module as untested. The remaining narrow gap is deterministic PostgreSQL contention/order coverage for stream deactivation versus session creation and transactional outbox behavior.
+- No reproducible Attendance production defect was established in this source pass.
+
+### WhatsApp roadmap status
+
+- Tenant-scoped settings/credential handling, provider/queue foundation, consent/template controls, shared webhook foundation and SEND_WHATSAPP_TEMPLATE engine integration remain present in the branch; this checkpoint does not re-certify live Meta account approval or message delivery.
+- Payment-confirmation receipt dispatch remains **in progress**. Meta account restriction lifecycle V62 remains **blocked pending authoritative Meta-owned event fixtures and verified event identity/scope/order semantics**. Do not interpret `waba_ban_date` as an expiry timestamp without authoritative contract evidence.
+- Worker remains default-disabled. No live Meta request, production template approval or delivery is claimed.
+
+### Work performed / verification limits
+
+- Completed a fresh source-level reconciliation of the queue, claim projection, automation service, Finance controller, Finance PostgreSQL payment test and Attendance service test.
+- No application code, tests, dependencies or migrations were changed in this checkpoint. No CI result is claimed for this documentation update; exact-head push and PR runs must be inspected separately.
+- Next: implement the payment-confirmation linkage across enqueue → idempotency → claim → final-send as one coherent milestone, with dedicated PostgreSQL tests; then add Attendance's narrow independent-transaction lock-order tests.
+
+### Safety
+
+Remote GitHub source operations only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The remote connector does not access the user's local checkout or uncommitted local changes.
