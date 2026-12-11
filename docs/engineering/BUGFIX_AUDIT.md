@@ -4267,3 +4267,42 @@ The PR description records verified Finance reminder/final-send/consent synchron
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. GitHub operations are remote and do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 09:08 IST
+
+### Live repository reconciliation
+- Re-ran GitHub compare for `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,127 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched `docs/engineering/BUGFIX_AUDIT.md` and `docs/engineering/FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md`; re-fetched the current `FinanceController.java`. PR search confirms PR #10 is open and draft.
+- Compare response did not expose the current head SHA. Therefore no exact-head CI claim is made and no run was attributed to this checkpoint.
+
+### Finance payment confirmation — current source confirmation
+The current `FinanceController.verifyPayment` source confirms a tenant-scoped payment `FOR UPDATE` before the tenant-scoped invoice `FOR UPDATE`; it then updates payment/invoice, calls `ensureReceipt`, and publishes `finance.payment.confirmed` with payment ID, invoice ID, student ID, amount, receipt number, paid amount, remaining balance and invoice status. Existing-payment SUCCESS handling ensures a receipt but returns idempotently without publishing a second event.
+
+The already re-fetched queue/claim source identities recorded immediately above remain the basis for the downstream gap: the queue and claim contract do not persist payment/receipt identity, and the existing final-send boundary is not a payment-receipt implementation. This remains a source-contract gap, not evidence of a production accounting incident or mis-send.
+
+### Locking and design boundary
+The current dispatch-boundary document describes a shared final-send lock order for tenant lifecycle, settings, approved template, recipient-consent advisory lock, optional invoice, then claim. Finance verification uses payment then invoice then receipt. A receipt implementation must reconcile these orders explicitly rather than blindly append a payment lock after the existing invoice lock. Do not hold finance locks over provider I/O without a bounded, measured transaction and PostgreSQL concurrency proof. Preserve current fail-closed/default-disabled controls.
+
+### Scope and status correction
+- Finance DUE/OVERDUE reminder final-send synchronization and shared final-send protections are existing work; do not relabel them as missing.
+- Payment-confirmation receipt identity and end-to-end queue/claim/final-send support remain unimplemented in the current inspected contract.
+- The PR description records M7b-20 and M7b-21a as verified in its milestone history, but M7b-19 authenticated browser verification is described there as in progress. Treat PR-description history as a claim to reconcile against exact-head workflow evidence, not as current CI proof.
+- Meta account restriction lifecycle remains blocked pending authoritative Meta contracts and signed fixtures. No inference from phone throughput events.
+- Attendance concurrency/rollback gaps must be checked against current test files before calling them missing; no new Attendance defect was established in this checkpoint.
+
+### Next implementation gate
+1. Fetch the exact current queue, claim, automation, final-send, migration and PostgreSQL test files from the audit ref; identify the current Flyway version and tenant FK conventions.
+2. Design a mutually exclusive payment-confirmation purpose/linkage with payment ID, invoice ID and receipt identity; preserve reminder/homework validation unchanged.
+3. Carry linkage through enqueue validation, persistence, lookup, idempotency, claim projection and claim-token fencing.
+4. Implement payment-aware final-send with a documented global lock order compatible with payment verification, consent/settings/template/tenant/recipient ownership gates; never hold payment/invoice locks across an unbounded provider call.
+5. Add PostgreSQL tests for partial/full payment, duplicate/conflicting events, cross-tenant linkage, opt-out after enqueue, disabled automation, provider failure isolation and verifier/dispatch concurrency.
+6. Run targeted Maven/PostgreSQL tests and verify exact-head push and PR workflows before marking the milestone verified.
+
+### Verification and limitations
+- Fresh compare, PR search, audit document, dispatch-boundary document and FinanceController were fetched from GitHub.
+- No source migration or application change was made: the queue/claim source path could not be independently resolved by the available fetch operation in this run, so changing the persistence contract would be unsafe.
+- No local Maven, PostgreSQL, frontend or Playwright execution; no exact-head CI result.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. GitHub operations are remote and do not access or modify the user's local checkout or uncommitted local changes.
