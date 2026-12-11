@@ -4829,3 +4829,32 @@ Confirmed implementation facts:
 
 ### Safety
 Remote source inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 03:08 IST
+
+### Repository comparison
+- Fresh compare against `feat/phase-1-auth-access`: **1,143 ahead / 0 behind**, status `ahead`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Requested audit branch exists. No merge, base update or force update.
+- This run updates this audit document only; no application source, tests or migrations were changed.
+
+### Exact previous checkpoint CI reconciliation
+For commit `c4533acb440fdde1e67698c7b29da0d543101e33`:
+- Push workflow run **48871080989** completed successfully: all four jobs passed (`static`, `api`, authenticated browser tenant isolation, and `web`). API `mvn -B test`, frontend unit tests, Playwright E2E and production build all passed in this push run.
+- Pull-request workflow run **48871095361** completed with one failed job: authenticated browser tenant isolation. The `api`, `static` and `web` jobs passed.
+- Inspected the failed job log (job **150287482435**). The step that starts the real API failed during Maven plugin/dependency resolution because Maven Central returned HTTP **429 Too Many Requests** for Spring Boot plugin dependencies and metadata. The log reports failure to resolve `spring-boot-maven-plugin:3.5.6`, including `spring-boot-buildpack-platform`, `spring-boot-loader-tools`, `micrometer-observation` and `maven-shade-plugin`. This is an external dependency-rate-limit failure before the authenticated browser assertions ran; it is not evidence of a tenant-isolation assertion failure. The successful push workflow did execute the authenticated browser tenant-isolation job.
+- Treat PR CI as **environment-blocked / inconclusive for that job**, not fully green and not a confirmed product regression. Retry only after Maven Central rate limiting has cleared; do not change dependencies or CI behavior merely to mask the 429.
+
+### Finance → WhatsApp and Attendance
+- Existing Finance payment event, queue/claim gap, receipt semantics and lock-order requirements remain as recorded in the prior 02:08 checkpoint. No new payment-receipt implementation was attempted in this remote-only run.
+- Attendance PostgreSQL independent-transaction lock-order and close/outbox rollback tests remain pending. No production defect was established in this pass.
+- Existing WhatsApp settings, official Cloud API abstraction, outbound foundation, consent/template checks, webhook foundation and Automation Engine work are not reimplemented. Payment receipts remain IN PROGRESS; Attendance concurrency proof remains PENDING; Meta V62 account restriction lifecycle remains contract-dependent.
+
+### Work performed, limitations and next milestone
+- Recomputed branch divergence; inspected exact push/PR workflow runs and all four job conclusions; fetched failed authenticated browser job logs and isolated the failure to Maven Central HTTP 429 during API startup.
+- Updated this audit record only. No local checkout, Maven/PostgreSQL runtime or source patch environment was available. No application tests were executed locally.
+- Next: once Maven Central rate limiting clears, rerun the PR workflow (or its failed authenticated-isolation job) and require that API startup and the real authenticated browser assertions complete. Separately implement the Finance payment-receipt queue/claim/final-send contract as a coordinated, testable multi-file change; then complete Attendance PostgreSQL lock-order and outbox atomicity tests.
+- Do not mark the PR tenant-isolation workflow green based solely on the successful push run; preserve the distinction between the two event runs.
+
+### Safety
+Remote GitHub inspection and this audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
