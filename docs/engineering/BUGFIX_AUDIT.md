@@ -4587,3 +4587,32 @@ Remote GitHub source operations only. No merge, force-push, base mutation, destr
 ### WhatsApp status and safety
 - Existing settings, encryption, Meta Cloud API abstraction, outbound queue, consent/template safeguards, webhook foundation and SEND_WHATSAPP_TEMPLATE engine integration remain in branch scope. This run does not establish live Meta approval or delivery. V62 remains blocked on authoritative Meta event fixtures; worker remains default-disabled.
 - No merge, force-push, destructive migration, production database operation, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 20:08 IST
+
+### Repository reconciliation
+- Recomputed GitHub compare against `feat/phase-1-auth-access`: **1,136 ahead / 0 behind**. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The dedicated audit branch exists; no merge or base update was performed.
+- Re-fetched the current audit document and confirmed its prior checkpoint ends at 18:08 IST. The latest compare shows no application changes beyond that recorded audit head; this run adds only this documentation checkpoint.
+
+### Finance → WhatsApp source re-verification
+- Re-fetched current `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`), `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`), and `FinanceInvoiceReminderFinalSendService.java` (blob `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`). The queue request/INSERT/LOOKUP and claim CTE/record continue to carry invoice reminder, recipient-owner and homework assignment linkage, with no payment ID, receipt ID or distinct payment-confirmation purpose.
+- Re-fetched `FinancePaymentVerificationPostgresTest.java` and `FinanceInvoiceReminderFinalSendPostgresTest.java`. Existing tests establish payment-verification concurrency and finance invoice-reminder final-send serialization. They do not establish payment-receipt notification dispatch, payment/receipt linkage, or verifier-versus-receipt-dispatch behavior.
+- Re-read `FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md`: the shared final-send boundary documents tenant lifecycle/settings/template locks, recipient-consent synchronization, optional invoice lock and fenced message claim. Its stated finance reminder scope must not be generalized into payment-receipt validation. The queue guard and worker operational gates remain fail-closed/default-disabled per the design record.
+
+### Audit conclusion and safe next step
+- The remaining issue is still a distinct payment-confirmation contract across event mapping → durable queue/idempotency → claim projection/fencing → payment/receipt-aware final-send → PostgreSQL tests. No queue-only patch is safe.
+- Before coding, define the receipt notification's exact business semantics: a receipt is tied to a successfully verified payment (including partial payments); invoice outstanding balance is contextual data, not a suppression condition for a valid partial-payment receipt. Validate payment, invoice, receipt and tenant ownership under a compatible lock order. Do not call the provider while holding the Finance verification transaction; use the existing bounded dispatch boundary and prove race ordering separately.
+- Preserve the existing Payment → Invoice → Receipt lock order. The existing invoice-reminder final-send's invoice lock is not by itself proof that payment and receipt rows are validated. Add explicit dispatch-versus-verification tests before enabling this purpose.
+
+### Attendance and module audit status
+- Current compare confirms Attendance controller/service/test changes are already part of the branch. Existing Mockito lock-invocation coverage and controller tests are not substitutes for independent PostgreSQL lock-order tests. The narrow outstanding matrix remains session-create-first versus stream-deactivate-first and close/outbox rollback atomicity. No reproducible Attendance defect was established in this run.
+- This run did not inspect every frontend, validation, authorization and schema file in a single module pass; broader module completion is not claimed. Continue from the remaining Finance/Attendance checklist rather than marking either module fully audited.
+
+### Work performed and verification limits
+- Completed fresh remote GitHub compare and re-fetch of the audit record, queue, claim, shared final-send, Finance payment PostgreSQL test, Finance final-send PostgreSQL test and Finance boundary design.
+- No application code, test, dependency or migration changed. No CI pass is attributed to this documentation checkpoint; exact-head workflow runs were not established in this run. No local Maven, PostgreSQL or frontend command was executed.
+- Next milestone: implement the payment-confirmation purpose end-to-end with an additive migration only if required by the verified schema contract, followed by PostgreSQL tests for partial/full payment receipts, duplicate events, cross-tenant linkage, opt-out, provider failure isolation and payment-verification/dispatch concurrency. Keep the worker disabled until those tests and operational gates pass.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
