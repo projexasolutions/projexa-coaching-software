@@ -4565,3 +4565,25 @@ Remote GitHub source operations only. No merge, force-push, base mutation, destr
 ### WhatsApp roadmap and safety
 - Existing tenant settings, provider/queue foundation, consent/template safeguards, webhook foundation and `SEND_WHATSAPP_TEMPLATE` automation remain in place; this source pass does not establish live Meta approval or delivery. V62 remains blocked pending authoritative Meta event fixtures establishing identity, scope and ordering. Worker remains default-disabled.
 - Remote GitHub source operations only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 18:08 IST
+
+### Repository and CI reconciliation
+- Rechecked the dedicated branch against `feat/phase-1-auth-access`: **1,135 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. No merge or base mutation.
+- Exact-head CI for prior audit checkpoint `9e75fba00a9bdab3a0b4abb705be32243ea80540`: push run **#2046** (`48775117259`) completed successfully; pull-request run **#2047** (`48775125314`) completed successfully. These results do not apply to this new documentation checkpoint.
+
+### Finance → WhatsApp source re-verification
+- Corrected the source-root assumption for this repository: backend sources are under `services/api/`, not `apps/api/`. No code was written to the incorrect path.
+- Re-fetched `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`) and `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`). Queue request/INSERT/LOOKUP and claim projection still contain invoice-reminder, recipient-owner and homework assignment linkage; no typed payment ID, receipt ID or payment-confirmation purpose.
+- Re-fetched `WhatsAppDispatchWorkerFinanceTest.java` (blob `4be76b1b39686cd92266f35bf25473b341538ba9`). It verifies finance reminder dispatch through `sendAny`, invoice-lock contention deferral and paid-invoice reminder cancellation. It does not verify payment-receipt dispatch. This is positive reminder-path coverage, not evidence that payment receipt messaging exists.
+- Re-fetched queue and claim unit tests (blobs `17ac88b9071d55bdac6e0cfac070f442086b5361` and `0456d96fdad83cd5f3c2e3e1d2ac2a3d81b10ea5`). Existing tests cover encrypted payload persistence, idempotency, recipient ownership, invoice reminder metadata and claim propagation. No payment/receipt linkage assertions are present in the inspected tests.
+
+### Decision and next implementation boundary
+- Do not patch only the queue DTO. Payment confirmation requires one coordinated change across typed automation mapping, additive schema, queue INSERT/LOOKUP/idempotency, claim projection/fencing, payment-and-receipt-aware final-send, and PostgreSQL regression coverage.
+- Preserve Finance's Payment → Invoice → Receipt lock order. Do not acquire payment after invoice in final-send. The existing finance reminder test is not a substitute for a verifier-versus-receipt-dispatch race test.
+- No reproducible production defect was established in the files inspected this run. No application code, test, dependency or migration was changed. No local Maven/PostgreSQL/frontend command was run.
+
+### WhatsApp status and safety
+- Existing settings, encryption, Meta Cloud API abstraction, outbound queue, consent/template safeguards, webhook foundation and SEND_WHATSAPP_TEMPLATE engine integration remain in branch scope. This run does not establish live Meta approval or delivery. V62 remains blocked on authoritative Meta event fixtures; worker remains default-disabled.
+- No merge, force-push, destructive migration, production database operation, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the local checkout or local uncommitted changes.
