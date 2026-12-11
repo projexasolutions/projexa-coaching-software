@@ -4707,3 +4707,50 @@ No merge, force-push, base mutation, destructive migration, production database 
 
 ### Safety
 Remote GitHub inspection and this audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 00:08 IST
+
+### Repository state
+- Fresh compare against `feat/phase-1-auth-access`: **1,140 ahead / 0 behind**, status `ahead`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open and draft. No merge or base mutation.
+- Prior checkpoint notes contained stale head/count references; this fresh compare is authoritative for ahead/behind. The Contents API response used in this pass did not expose the branch head SHA, so no exact-head CI claim is made for this documentation update.
+
+### Finance → WhatsApp source re-verification
+Re-fetched current branch source and recorded blob identities:
+- `WhatsAppMessageQueueService.java`: `7efeb1aad3352981f999a2dc08b4750da2e00985` (243-line service).
+- `WhatsAppMessageClaimService.java`: `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757` (205-line service).
+- `FinanceController.java`: `865ef78506ce28f3b9d8130d8002d04815718f82`.
+- `WhatsAppDispatchWorkerFinanceTest.java`: `4be76b1b39686cd92266f35bf25473b341538ba9`.
+
+Confirmed again:
+- Finance payment verification is the existing source of `finance.payment.confirmed`; it performs payment/invoice validation, updates the invoice, ensures the receipt and publishes the event in the transaction.
+- The event already carries payment, invoice, student, amount, receipt number, paid amount, remaining balance and invoice status fields.
+- Queue INSERT/lookup and claim projection still model invoice reminders, recipient ownership and homework linkage; they do not yet represent a payment-confirmation purpose with payment/receipt identity.
+- The Finance worker test covers invoice-reminder eligibility and cancellation (including a paid invoice); it is not payment-receipt dispatch coverage. Do not conflate reminder cancellation with receipt sending.
+- A partial payment receipt must be eligible independently of the remaining invoice balance. Final-send must validate successful payment and payment/invoice/receipt/tenant relationships, recipient ownership, approved template and current consent. Provider failure must not roll back Finance.
+- Existing claim fencing, tenant-scoped idempotency, encryption and reminder behavior must remain unchanged.
+
+### Attendance source re-verification
+- `StreamService.java` blob: `fb87881d391c12dcc7b8c41d2778a0e9fa9c887c`.
+- `StreamServiceTest.java` blob: `9b4f963edb846e5bd4874d68a8a5014e116a1ea8`.
+- Update/deactivation use tenant-qualified pessimistic lookup. Current tests assert the lookup is used, but do not establish independent PostgreSQL transaction ordering. The session-create-first, deactivate-first and close/outbox rollback integration scenarios remain open; no production defect was reproduced in this source-only check.
+
+### WhatsApp roadmap status reconciliation
+- Existing roadmap and PR history already contain the tenant settings/credential controls, official Cloud API abstraction, outbound queue/dispatch, consent/template safeguards, webhook foundations, automation action and previously CI-verified Meta template quality/category and phone-throughput milestones (V60/V61).
+- Do not repeat or relabel these as new work. V62 account-restriction lifecycle remains contract-dependent; require authoritative signed fixtures and deterministic identity/order semantics before implementation.
+- Finance payment-confirmation linkage remains **IN PROGRESS**. Attendance PostgreSQL lock-order proof remains **PENDING**. Live Meta approval, production template approval, delivery and production callback registration remain unverified; dispatch stays default-disabled.
+
+### Work performed and limitations
+- Completed a fresh branch comparison and re-fetched the six connected Finance/WhatsApp/Attendance source and test files.
+- Updated this audit record only. No application patch or regression test was added: the payment receipt feature is a coupled contract across event mapping, schema (only if inspection proves additive columns are needed), queue insert/lookup/idempotency, claim CTE/record/fencing, payment-aware final-send and PostgreSQL tests. The available remote Contents API commits a single file at a time, and this run has no local checkout/Maven/PostgreSQL runtime to validate the coordinated change. A partial multi-file application change would be unsafe.
+- No local Maven, PostgreSQL, frontend or Playwright command was executed in this run. No CI result is claimed for this new documentation commit.
+
+### Next milestone
+1. In a local/testable workspace, implement the payment-confirmation lifecycle as one coordinated change; inspect current schema first and use additive forward-only migration only if required.
+2. Add tests for partial/full receipt, duplicate event, cross-tenant linkage, consent revoked before dispatch, provider failure isolation and verifier/dispatch race; preserve Payment → Invoice → Receipt lock ordering.
+3. Complete Attendance independent-transaction lock-order and close/outbox rollback PostgreSQL tests.
+4. Re-run API/PostgreSQL, frontend unit/build, Playwright and tenant-isolation CI on the exact resulting code head before marking either milestone VERIFIED.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
