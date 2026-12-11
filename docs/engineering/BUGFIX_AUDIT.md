@@ -4754,3 +4754,30 @@ Confirmed again:
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 01:08 IST
+
+### Repository and exact-head CI re-verification
+- Fresh comparison against `feat/phase-1-auth-access`: **1,141 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Audit branch remains ahead; no base mutation.
+- Re-fetched commit `f569f51fba40804a07440ced78afd8ce2f24544e` and verified its diff contains only this audit document.
+- Exact commit CI: push run **48849647972** (run 2058) and pull-request run **48849658860** (run 2059) both completed with conclusion **success**. This verifies the previous checkpoint, not the documentation commit created by this entry.
+- Earlier checkpoint notes that said CI was queued/pending are superseded for `f569f51fba40804a07440ced78afd8ce2f24544e`: both event workflows are now green.
+
+### Work performed
+- Reconciled the audit's prior CI status against the Actions API rather than relying on an earlier queued snapshot.
+- Recomputed branch divergence and retained the established merge base.
+- Rechecked the current audit document before appending this record. No application source or migration was changed.
+
+### Finance / WhatsApp and Attendance status
+- Finance payment-confirmation remains **IN PROGRESS**: the existing Finance event is present, but payment/receipt identity is still absent from the WhatsApp queue and claim contract. No payment-receipt dispatch or final-send validation is claimed.
+- Attendance PostgreSQL lock-order and close/outbox rollback proofs remain **PENDING**; existing unit lock-lookup assertions are not a substitute for independent-transaction tests.
+- Existing WhatsApp settings, Cloud API abstraction, outbound queue, consent/template controls, webhook foundation and automation action remain previously implemented/verified as recorded. V62 account restriction lifecycle remains contract-dependent. No live Meta approval, production template approval or delivery is claimed.
+
+### Verification limitations and next step
+- This run used remote GitHub inspection only. No local checkout, Maven, PostgreSQL, frontend or Playwright runtime was available, so no local tests were run and no application defect/fix is asserted.
+- The payment-receipt feature remains a coupled multi-file change (event mapping, additive schema only if proven necessary, queue insert/lookup/idempotency, claim projection/fencing, final-send and PostgreSQL tests). Do not introduce a partial Contents-API edit. Implement in a checked-out/testable workspace and verify the complete contract before marking VERIFIED.
+- Next: complete the Finance payment-confirmation lifecycle and its partial/full receipt, duplicate, tenant-isolation, opt-out, provider-failure and verifier/dispatch race tests; then finish Attendance's two lock-order scenarios and outbox rollback test.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify local uncommitted changes.
