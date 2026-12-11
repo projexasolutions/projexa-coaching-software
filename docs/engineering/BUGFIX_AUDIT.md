@@ -4781,3 +4781,51 @@ No merge, force-push, base mutation, destructive migration, production database 
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 02:08 IST
+
+### Repository state
+- Fresh compare against `feat/phase-1-auth-access`: **1,142 ahead / 0 behind**; status `ahead`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Audit branch exists. The previous checkpoint's 1,141 count is superseded by this compare.
+- This Contents API read does not expose the branch head commit SHA; exact-head CI is not asserted for this documentation update.
+
+### Finance → WhatsApp implementation-boundary audit
+Re-fetched current branch files and recorded blob identities:
+- `FinanceController.java`: `865ef78506ce28f3b9d8130d8002d04815718f82`.
+- `WhatsAppMessageQueueService.java`: `7efeb1aad3352981f999a2dc08b4750da2e00985`.
+- `WhatsAppMessageClaimService.java`: `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`.
+- `WhatsAppDispatchWorker.java`: `1766dda530ae9bbfa8f85ae4ace4549c5d89bf00`.
+- `WhatsAppDispatchWorkerFinanceTest.java`: `4be76b1b39686cd92266f35bf25473b341538ba9`.
+- `V42__whatsapp_message_queue.sql`: `377b1290958a3267d1ce5c795d8820c19017e460`.
+- `V52__whatsapp_invoice_reminder_metadata.sql`: `091f99809d97994bdd095ab7e44f4d2db7aacdc3`.
+
+Confirmed implementation facts:
+- Finance `verifyPayment` locks payment then invoice, updates successful payment and invoice balance, ensures a receipt, and publishes `finance.payment.confirmed` in the same transaction. Its payload includes paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance, invoiceStatus and verifiedAt.
+- Queue `EnqueueRequest` and SQL INSERT/LOOKUP currently model invoice reminder fields, recipient ownership and homework assignment linkage; no typed payment-purpose/paymentId/receipt identity is present.
+- Claim SQL and `ClaimedMessage` projection return invoice/reminder, recipient-owner and homework fields; payment identity is absent.
+- Worker routes production messages through `FinanceInvoiceReminderFinalSendService.sendAny(claim)`. Its current test class verifies invoice reminder boundary behavior and cancellation when an invoice is no longer reminder-eligible; it does not prove receipt dispatch.
+- V42 creates the base queue; V52 adds nullable invoice reminder metadata and a composite tenant/invoice FK. No payment-specific migration was found in the inspected migration pair. A full later-migration/schema scan is still required before deciding whether a new additive migration is needed.
+- Queue idempotency is tenant-scoped and rejects reuse of a key for a different payload. Claim transitions are fenced by claim token. These contracts must remain intact.
+- Critical semantic separation: a partial payment receipt is about the successful payment amount, not whether the invoice balance is zero. Do not apply reminder eligibility rules to receipts.
+
+### Concrete next implementation contract
+1. Add an explicit message purpose discriminator (e.g. invoice reminder, homework reminder, payment receipt) with database constraints compatible with existing rows; do not infer purpose from nullable invoice metadata.
+2. Add payment and receipt linkage with tenant-safe FK constraints after inspecting actual payments/receipts schema and migration ordering. Prefer composite tenant references where the schema supports them.
+3. Extend queue request, INSERT, idempotency comparison/lookup and claim projection together; preserve encrypted parameters, recipient protection and claim fencing.
+4. Add a dedicated payment-receipt final-send preflight that verifies SUCCESS payment, receipt/payment/invoice/student/tenant relationships, recipient ownership, current opt-in, approved template and current claim. It must not require invoice balance to be zero.
+5. Preserve Finance transaction lock order (Payment → Invoice → Receipt). Do not call the provider or perform network I/O inside Finance verification transaction; enqueue through the committed outbox/automation path.
+6. Add PostgreSQL integration coverage for partial and full payments, duplicate event, cross-tenant linkage, consent revoked before dispatch, provider failure isolation, and verifier/dispatch race. Verify reminder cancellation remains unchanged.
+
+### Attendance
+- Re-fetched `StreamServiceTest.java` blob `9b4f963edb846e5bd4874d68a8a5014e116a1ea8`. It has two Mockito tests asserting tenant-qualified pessimistic lookup use for update/deactivation.
+- Those unit tests do not prove transaction ordering. PostgreSQL session-create-first, deactivate-first, and close/outbox rollback scenarios remain PENDING. No reproducible production defect was established by this source review.
+
+### Work performed, limitations and next milestone
+- Performed fresh branch comparison and re-read the Finance controller, queue, claim, worker, worker finance tests, two queue migrations and Attendance unit tests.
+- Updated this audit record only. No application source, test or migration was changed. Remote GitHub file operations are available, but no checked-out working tree or Maven/PostgreSQL runtime is available in this run; a coordinated multi-file payment change cannot be compiled or integration-tested here. Avoid a partial remote contents-API patch.
+- Next milestone: implement payment-purpose queue/claim/final-send end-to-end in a checked-out testable workspace, with additive migration only after full schema inspection; then run focused PostgreSQL tests and exact-head CI. Complete Attendance PostgreSQL race tests next.
+- Do not mark payment receipts or Attendance concurrency VERIFIED until their integration tests pass.
+
+### Safety
+Remote source inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
