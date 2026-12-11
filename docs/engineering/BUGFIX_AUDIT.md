@@ -4217,3 +4217,53 @@ Before coding, define and test one compatible order:
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 08:08 IST
+
+### Live repository and PR reconciliation
+- Confirmed the dedicated branch `audit/continuous-bugfix-loop-2026-11` exists.
+- Live compare against `feat/phase-1-auth-access`: **1,126 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open and targets the intended base. Its PR description contains a broader milestone history than the last timestamped checkpoint in this audit file; this entry records only freshly re-fetched evidence and does not treat PR-description claims as current CI results.
+- The connector did not expose a reliable current branch-head SHA in the compare response. No exact-head CI claim is made in this checkpoint.
+
+### Finance → WhatsApp payment-confirmation contract — reverified against current branch source
+Fetched current branch versions and blob identities:
+- `WhatsAppMessageQueueService.java`: `7efeb1aad3352981f999a2dc08b4750da2e00985`
+- `WhatsAppMessageClaimService.java`: `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`
+- `AutomationExecutionService.java`: `5c71c314844febd17ba83576ca43460e0026a255`
+- `FinanceController.java`: `865ef78506ce28f3b9d8130d8002d04815718f82`
+- `FinanceInvoiceReminderFinalSendService.java`: `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`
+
+Confirmed from source:
+1. Finance payment verification locks the tenant-scoped payment row before the invoice row, checks PENDING/SUCCESS state and balance, updates payment and invoice, creates/reads a receipt, and publishes `finance.payment.confirmed` with payment ID, invoice ID, student ID, amount, receipt number, paid amount, remaining balance and invoice status.
+2. The current queue request/schema/idempotency contract still has no payment ID or receipt identity. The queue's typed linkage remains invoice-reminder, recipient-owner and homework-assignment; no payment linkage was found in the current queue service.
+3. Claim projection still has no payment/receipt identity. The automation execution source has no distinct payment-confirmation queue linkage.
+4. The existing `FinanceInvoiceReminderFinalSendService` is a reminder-specific boundary, not proof of payment receipt support. The payment-confirmation event therefore still cannot be traced end-to-end to a durable WhatsApp receipt message from these current files.
+5. The source finding is a contract/integration gap, not evidence of a production mis-send or accounting incident.
+
+### Important scope correction
+The PR description records verified Finance reminder/final-send/consent synchronization and other extensive completed milestones. That does not contradict the narrower payment-receipt gap above: DUE/OVERDUE reminder safeguards and a distinct payment receipt message have different message identity and final-send requirements. Future reports must keep those statuses separate and avoid restating already-verified milestones as unfinished.
+
+### Next application milestone (not implemented in this checkpoint)
+- Define a payment-confirmation purpose and typed linkage (payment ID, invoice ID, receipt identity), mutually exclusive with reminder/homework linkage.
+- Inspect the complete current payments/receipts schema and Flyway version/FK conventions before selecting an additive migration.
+- Carry the linkage through validation, INSERT/LOOKUP, idempotency, claim projection and claim-token-fenced state transitions.
+- Add a payment-aware final-send preflight that verifies tenant/payment/invoice/receipt linkage, SUCCESS state, current invoice balance, current recipient ownership/consent, approved template, active tenant/settings and dispatch-disable gates.
+- Preserve Finance's payment → invoice → receipt lock order; define and test a global order that does not conflict with the existing shared final-send policy locks. Never hold finance row locks across provider network I/O.
+- PostgreSQL tests: partial payment/live balance; full-payment receipt with zero balance; duplicate event/idempotency conflict; cross-tenant linkage; consent revoked after enqueue; disabled rule/dispatch; provider/queue failure isolation; verifier-vs-dispatch concurrency/deadlock behavior.
+
+### Adjacent workstream status
+- Attendance independent PostgreSQL coverage remains to be reconciled against the latest test tree for close-vs-check-in, close-vs-bulk marking and rollback after a later outbox insertion failure. Do not call these missing until the current tests are inspected.
+- WhatsApp M7b-19 real Spring-authenticated browser fixture is described in the PR history as in progress; do not mark verified without the dedicated backend-browser workflow passing at an identified commit.
+- Meta account restriction/reinstatement lifecycle remains blocked pending authoritative Meta-owned event contracts and signed fixtures. Do not infer account restriction from phone throughput signals.
+- Worker remains default-disabled; no live Meta credentials, production approval, production migration, production webhook registration, approved production template or delivery is claimed.
+
+### Verification and limitations
+- Branch existence, compare counts, merge base, PR search result, audit document and five interconnected source files were fetched remotely.
+- No Maven/PostgreSQL/frontend test was executed locally in this run.
+- No current exact-head CI run was established; earlier CI runs remain historical evidence only.
+- This checkpoint is documentation-only. No application code or migration was changed because the payment receipt correction must be coherent across persistence, claim and final-send.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. GitHub operations are remote and do not access or modify the user's local checkout or uncommitted local changes.
