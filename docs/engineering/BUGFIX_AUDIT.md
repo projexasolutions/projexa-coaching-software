@@ -4390,3 +4390,31 @@ This is a concrete, reproducible end-to-end contract gap in source—not evidenc
 - This run performed remote GitHub source and migration inspection plus exact-head CI verification. No local Maven/PostgreSQL/frontend command was executed.
 - No application code or migration was changed because the payment receipt feature spans persistence, automation, claim and final-send and must be implemented/tested as one coherent unit. This checkpoint updates the audit record only.
 - No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify a local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 12:08 IST
+
+### Live repository and workflow reconciliation
+- GitHub compare: audit branch is **1,130 ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. PR #10 remains open/draft; no merge or base update.
+- Re-fetched the current audit document and reviewed the exact workflow runs associated with the recorded checkpoint `942a05ef5fc30126bed34b86828fb29ebbf8581a`.
+- Push run **48722309067** completed successfully: API/Maven/PostgreSQL, static checks, frontend unit/Playwright/build, and backend-authenticated browser tenant-isolation job all passed.
+- PR run **48722313729**: API, static, and web jobs passed; backend-authenticated browser tenant-isolation job failed during the step that starts the API and seeds disposable tenants. Downloaded job log identifies a Maven Spring Boot plugin dependency-resolution failure: Maven Central returned HTTP **429 Too Many Requests** for metadata/artifact descriptors (including Spring Boot buildpack/loader tools and related dependencies). The API test job itself passed. This is an external dependency-rate-limit/environment failure, not evidence of an application assertion failure. PR workflow is therefore not fully green and must be rerun after the transient repository rate limit clears.
+- Workflow links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48722309067 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48722313729.
+
+### Finance → WhatsApp payment-confirmation milestone
+- Reconciled the previously recorded source contract: queue INSERT/LOOKUP, idempotency, claim projection and automation metadata currently carry reminder, recipient-owner and homework linkage; they do not carry payment ID/receipt identity. Finance emits `finance.payment.confirmed` with payment/invoice/student and receipt/balance details.
+- Existing DUE/OVERDUE reminder safeguards are implemented; they are not reclassified as missing. Payment-confirmation receipts remain a distinct end-to-end gap.
+- No application patch was made: safe implementation still requires a coordinated forward-only migration, queue/idempotency/claim propagation, payment-aware final-send, and PostgreSQL lock/concurrency tests. Preserve Finance payment → invoice → receipt ordering; do not introduce invoice→payment inversion or hold finance locks across unbounded provider I/O.
+- Required regression matrix remains partial/full receipts, duplicate/conflicting events, cross-tenant linkage, consent revoked after enqueue, disabled rule/dispatch, provider failure isolation and verifier/dispatch concurrency.
+
+### Attendance and WhatsApp account lifecycle
+- No new Attendance defect was established in this run. The next focused pass must inspect current close/check-in, bulk-marking and outbox-rollback tests before labeling any case uncovered.
+- V61 phone-throughput signals are not account restrictions. V62 remains blocked on authoritative Meta-owned event identity/scope/order fixtures; do not infer expiry from `waba_ban_date`. Worker remains default-disabled.
+
+### Verification and limitations
+- Remote GitHub compare, audit document, workflow job summaries and the failing job log were inspected.
+- No local Maven/PostgreSQL/frontend tests were run. No source, migration, dependency or test code changed. This checkpoint records a real CI discrepancy and its external 429 cause; it does not claim PR CI green.
+- Next: retry the failed PR authenticated-browser job/workflow after Maven Central rate limiting subsides; then resume the coordinated Finance receipt implementation and targeted PostgreSQL tests.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
