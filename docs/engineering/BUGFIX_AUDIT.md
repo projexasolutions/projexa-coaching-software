@@ -4159,3 +4159,61 @@ Confirmed:
 - GitHub source, branch comparison, PR state and exact-head workflow results were inspected remotely. No local Maven/PostgreSQL/frontend execution was performed in this run.
 - This checkpoint changes documentation only; no application source, test or schema change was made because the payment linkage must be implemented coherently across persistence, claiming and final-send.
 - No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 06:08 IST
+
+### Live repository state
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,125 commits ahead / 0 behind**.
+- Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 is still open, draft and unmerged; its recorded base/head branch names remain unchanged.
+- The compare endpoint did not expose the current branch head SHA. No unobserved SHA is asserted for this checkpoint.
+
+### Finance payment-confirmation path — fresh cross-layer inspection
+Re-fetched the audit-branch versions of:
+- `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`)
+- `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`)
+- `FinanceController.java`
+- `FinanceInvoiceReminderFinalSendService.java`
+- `FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md`
+
+Confirmed findings:
+1. `FinanceController.verifyPayment` locks the tenant-scoped payment row first (`payments ... FOR UPDATE`), then locks the tenant-scoped invoice row, updates invoice paid amount/status, ensures a receipt, and publishes `finance.payment.confirmed` with payment ID, invoice ID, amount, receipt number and updated balance.
+2. `WhatsAppMessageQueueService.EnqueueRequest`, INSERT/LOOKUP SQL, idempotency comparison and validation currently model reminder, recipient-owner and homework-assignment linkage; they do not persist payment ID or receipt identity.
+3. `WhatsAppMessageClaimService` claim projection likewise has no payment/receipt linkage.
+4. `FinanceInvoiceReminderFinalSendService.send` is explicitly invoice-reminder-only; the shared `sendAny` boundary supports existing linkage types. Its current lock sequence takes tenant/settings/template/recipient-consent locks, then optional invoice, homework and claim/recipient locks. It does not lock or validate a payment or receipt identity.
+5. The dispatch-boundary design document explicitly records that payment-confirmation messages are not covered by the DUE/OVERDUE invoice linkage/preflight. Thus the general final-send boundary and invoice reminder payment synchronization must not be misrepresented as payment-receipt support.
+
+This is a confirmed source-contract gap, not evidence of a production mis-send or financial data incident.
+
+### Critical lock-order requirement for the next implementation
+The existing payment verifier establishes **payment row → invoice row → receipt row/write** ordering. A payment-aware final-send must not first lock the invoice and then attempt the payment row: that reverses the verifier's order and can deadlock under concurrent verification/dispatch.
+
+Before coding, define and test one compatible order:
+- Preserve the shared tenant/settings/template/recipient-consent policy gates.
+- For a payment receipt, acquire the exact tenant-scoped payment row before the invoice row, verify SUCCESS and exact payment↔invoice linkage, then validate the receipt identity/row consistently with the receipt writer.
+- Only then lock/validate the queue claim and current recipient ownership, using a documented global ordering that does not conflict with existing FinanceController and homework writer locks.
+- Re-read the current invoice balance after acquiring the invoice lock. Partial payment uses the live balance; a legitimate fully-paid receipt may contain zero outstanding balance and must not be rejected solely for zero balance.
+- Keep the existing bounded provider timeout and ambiguous-outcome no-blind-retry behavior. No finance locks may be held longer than the existing bounded final-send boundary.
+- Add PostgreSQL deadlock/concurrency tests for payment-verifier-first and receipt-dispatch-first interleavings before enabling any queue guard.
+
+### Required coherent implementation unit (not implemented in this checkpoint)
+- Introduce a payment-confirmation linkage/purpose distinct from invoice reminder and homework linkage.
+- Inspect the existing payments/receipts schema, tenant FK conventions and latest Flyway version before designing an additive forward-only migration.
+- Carry payment ID, invoice ID and receipt identity through enqueue validation, INSERT/LOOKUP, idempotency comparison, claim projection, claim-token fencing and final-send.
+- Revalidate successful payment, tenant and invoice identity, receipt identity, current invoice balance, current recipient ownership, opt-in, approved template, tenant lifecycle/settings and dispatch-disable state immediately before the provider side effect.
+- PostgreSQL tests: partial payment/live balance; fully-paid receipt with zero balance; duplicate/conflicting idempotency; cross-tenant payment/invoice/receipt; opt-out after enqueue; disabled settings/rule; provider/queue failure isolation; verifier-vs-dispatch lock ordering and bounded lock timeout.
+- Run targeted Maven/PostgreSQL tests and exact-head push + PR CI. Do not mark verified based on earlier reminder CI.
+
+### Adjacent gates
+- Attendance independent-transaction coverage remains open for close-vs-check-in, close-vs-bulk marking and rollback after a later outbox insert failure.
+- M7b-21b Meta account restriction/reinstatement remains blocked on authoritative Meta-owned event contracts and signed fixtures; phone throughput is not an account restriction signal.
+- WhatsApp worker and reminder gates remain default-disabled/fail-closed. No production migration, live Meta credential, production callback registration, approved production template or delivery is claimed.
+
+### CI evidence and limitations
+- Exact-head push run #2022 (48653787706) and PR run #2023 (48653801458) previously passed for the explicitly identified code head `e5c864604b4e961df0c68b8025ab0088594a100a`. These results are historical checkpoint evidence only and are not attributed to the current branch head.
+- Current compare and source files were inspected through GitHub. No local Maven, PostgreSQL, frontend or Playwright execution was performed.
+- This checkpoint changes documentation only; no application source, test or migration was changed because the payment path requires a coordinated lock-order-safe implementation across queue persistence, claiming and final-send.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
