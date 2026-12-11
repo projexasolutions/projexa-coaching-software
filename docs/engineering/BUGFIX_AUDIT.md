@@ -4646,3 +4646,34 @@ No merge, force-push, base mutation, destructive migration, production database 
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 22:08 IST
+
+### Repository reconciliation
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,138 ahead / 0 behind**. Merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Current audit branch head is `bd3f80c48a681c38cca3588bb15d96fde6784c03`; PR #10 remains open and unmerged.
+- The previous checkpoint recorded 1,137 ahead. The fresh GitHub compare is authoritative and corrects that count; no unexplained branch rewrite or base movement was observed.
+
+### Exact-head CI re-verification
+- Queried workflow runs for head `bd3f80c48a681c38cca3588bb15d96fde6784c03`.
+- Push event: run **48816011521**, completed successfully.
+- Pull-request event: run **48816024260**, completed successfully.
+- Both are green for this exact head. The workflow result summaries establish successful runs; no local Maven/PostgreSQL/frontend execution was performed in this scheduled pass.
+
+### Finance → WhatsApp contract re-verification
+- Re-fetched `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`) and `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`). Enqueue INSERT/LOOKUP and claim RETURNING/record still include invoice reminder, recipient ownership and homework assignment linkage, but no payment ID, receipt ID or typed payment-confirmation purpose.
+- Re-fetched `FinanceController.java` (blob `865ef78506ce28f3b9d8130d8002d04815718f82`). Payment verification locks the payment then invoice, validates PENDING state and balance, marks payment SUCCESS, updates invoice paid amount/status, ensures the receipt, and publishes `finance.payment.confirmed` in the transaction with paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance and invoiceStatus. Thus the event source exists; downstream queue/claim/final-send propagation remains missing.
+- Re-fetched `WhatsAppDispatchWorkerFinanceTest.java` (blob `4be76b1b39686cd92266f35bf25473b341538ba9`). It verifies invoice reminder locked-boundary behavior, lock-timeout deferral, non-finance shared boundary, and cancellation when an invoice is no longer reminder-eligible. It does not test payment-receipt delivery. Do not interpret the reminder test as payment receipt coverage.
+- Re-fetched `StreamService.java` and `StreamServiceTest.java`. Update and deactivation use tenant-qualified pessimistic lookup; the two unit tests verify that lookup is invoked. They do not prove independent PostgreSQL transaction ordering.
+
+### Safe implementation decision and next milestone
+- No application patch was made. The payment purpose remains a coupled change across automation payload mapping, queue schema/INSERT/LOOKUP/idempotency, claim CTE/record/fencing, payment/receipt-aware final-send, and regression tests. A one-file patch would leave the contract inconsistent. The available GitHub Contents API commits one file at a time and this run did not have a local checkout/test runtime to validate a coordinated application change safely.
+- Next milestone: implement the complete payment-confirmation lifecycle with additive migration only if the verified schema requires it. Preserve Payment → Invoice → Receipt lock ordering; validate tenant/payment/invoice/receipt ownership and successful payment status at final-send; partial payment receipts must not be suppressed by a non-zero remaining invoice balance; duplicate event, cross-tenant linkage, consent revocation, provider failure isolation and verifier/dispatch race tests are required. Keep worker default-disabled until verified.
+
+### Attendance and scope limitations
+- Attendance lock-order coverage remains incomplete at the PostgreSQL level: session-create-first and deactivation-first independent transaction scenarios, plus close/outbox rollback atomicity. No reproducible defect was established by this source review.
+- This pass did not complete a full controller-to-UI/schema audit of all remaining modules. No blanket module completion is claimed. Existing webhook, outbox, Finance payment-verification, invoice-reminder and homework/result tests must be reused rather than duplicated.
+- Meta V62 remains contract-limited; official account restriction event fixtures and operational semantics are not sufficiently established. No live Meta account approval, approved production template, delivery or webhook registration is claimed.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the local checkout or local uncommitted changes.
