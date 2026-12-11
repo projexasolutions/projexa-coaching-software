@@ -4858,3 +4858,30 @@ For commit `c4533acb440fdde1e67698c7b29da0d543101e33`:
 
 ### Safety
 Remote GitHub inspection and this audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 04:08 IST
+
+### Repository comparison
+- Fresh GitHub compare: `audit/continuous-bugfix-loop-2026-11` is **1,144 ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- No merge, force-push, base mutation or destructive operation.
+
+### Exact-head CI reconciliation
+For commit `405f8493791dbc1e10033db78b0fcd3b7425f1c7`:
+- Push run **48881354081** completed successfully: all four jobs passed — API/Maven tests, static source/migration checks, web unit + Playwright E2E + production build, and backend-authenticated browser tenant isolation.
+- Pull-request run **48881363728** also completed successfully: all four corresponding jobs passed, including the previously blocked authenticated browser tenant-isolation job. The real API startup and authenticated browser checks completed successfully on this retry.
+- This resolves the prior Maven Central HTTP 429 CI blocker for this checkpoint. It does not establish CI status for any later commit.
+
+### Finance → WhatsApp and Attendance
+- The previous source findings remain unchanged: Finance publishes the transactional payment-confirmed event and creates receipts; the WhatsApp queue/claim path still lacks typed payment-purpose and payment/receipt identity; payment-aware final-send and receipt-specific PostgreSQL regression coverage remain pending.
+- Keep payment receipts separate from invoice reminders. A valid partial-payment receipt must not be suppressed by a non-zero invoice balance. Preserve payment → invoice → receipt lock order, claim fencing, tenant-safe references, final-send consent checks and provider-failure isolation.
+- Attendance PostgreSQL independent-transaction lock-order tests and session-close/outbox rollback atomicity remain pending. Existing Mockito lock invocation tests are not proof of PostgreSQL transaction ordering.
+- No new reproducible application defect was established in this run; no application source, tests or migrations were changed.
+
+### Work performed, limitations and next milestone
+- Recomputed branch divergence; fetched both exact-head workflow runs and inspected every job and key step. Both push and PR workflows are now fully green for commit `405f8493791dbc1e10033db78b0fcd3b7425f1c7`.
+- Re-read the audit document's current Finance and Attendance implementation contract. This remote-only environment does not provide a checked-out working tree or local Maven/PostgreSQL runtime. Do not attempt a partial multi-file payment implementation via isolated contents API writes; complete it in a checked-out testable workspace and require focused PostgreSQL tests plus exact-head CI.
+- Next milestone: implement payment-purpose queue/claim/final-send end-to-end with additive migration only after full schema/FK inspection; then finish Attendance concurrency tests. Keep Meta V62 contract-dependent and do not claim live Meta approval or delivery.
+
+### Safety
+Remote GitHub inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
