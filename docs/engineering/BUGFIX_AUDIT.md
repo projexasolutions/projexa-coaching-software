@@ -4677,3 +4677,33 @@ No merge, force-push, base mutation, destructive migration, production database 
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 23:09 IST
+
+### Repository and exact-head CI
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,139 ahead / 0 behind**, status `ahead`; merge base `458fa5628e0cca60500046887c17be3011e731d4`. The requested audit branch exists. No base update or merge.
+- Verified current audit head `d4cd757b9919d2a4ae35ad64416ceb9bb4931dbc` by fetching the commit.
+- Re-fetched exact-head push run **48816011521** and PR run **48816024260**. Both completed successfully; each has four successful jobs: `api`, `static`, `web`, and `Backend-authenticated browser tenant isolation`. These are exact-head CI results, not local test execution.
+
+### Finance → WhatsApp contract re-verification
+- Re-fetched `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`), `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`), `FinanceController.java` (blob `865ef78506ce28f3b9d8130d8002d04815718f82`), and the queue/claim/Finance worker tests.
+- Confirmed the Finance `finance.payment.confirmed` transaction event carries paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance, invoiceStatus and verifiedAt. Payment verification locks payment then invoice, validates PENDING state and available balance, marks SUCCESS, updates the invoice, ensures the receipt and publishes the event transactionally.
+- Queue INSERT/LOOKUP and claim CTE/record still carry invoice reminder, recipient ownership and homework assignment linkage, but no payment ID, receipt ID or typed payment-confirmation purpose. The Finance worker tests exercise invoice reminder behavior, not payment receipt delivery.
+- Existing queue validation, encryption, tenant-scoped idempotency and claim fencing must be retained. A valid partial-payment receipt must not be suppressed because the invoice still has a balance. Final-send must verify successful payment, receipt/payment/invoice tenant linkage, recipient ownership and current consent; provider failure must not roll back Finance.
+
+### WhatsApp scope reconciliation
+- Re-read the roadmap current snapshot (2026-12-09): M1–M5 foundations and shared callback/webhook milestones are already implemented/CI-verified as documented; due/overdue remains fail-closed; payment-confirmation linkage/live receipt-balance preflight remains pending; V62 account restriction lifecycle remains contract-refinement only pending Meta-owned signed fixtures and deterministic identity/order tests. V61 throughput signals are not account restrictions.
+- Do not repeat webhook discovery or claim live Meta account approval/delivery. Worker and production dispatch gates remain default-disabled.
+
+### Attendance and remaining coverage
+- Re-fetched Attendance stream lifecycle source and tests: update/deactivation use tenant-qualified pessimistic locking; current unit tests prove lock lookup invocation, not independent PostgreSQL transaction ordering. The two lock-order PostgreSQL scenarios and session-close/outbox rollback proof remain open.
+- This pass did not complete a full controller-to-UI/schema audit of all remaining modules. No blanket module-completion claim is made.
+
+### Decision, verification and next steps
+- No application patch was made: payment-purpose propagation spans Automation payload mapping, migration/schema, queue INSERT/LOOKUP/idempotency, claim projection/fencing, final-send and PostgreSQL tests. This environment has remote GitHub file operations but no checked-out working tree or Maven/PostgreSQL execution environment; an unvalidated multi-file partial change would be unsafe.
+- Next: implement that complete payment-confirmation contract in a local/testable workspace with additive migration only if schema inspection confirms it is required; add partial/full receipt, duplicate event, cross-tenant linkage, opt-out and verifier/dispatch contention tests. Then finish Attendance's deterministic PostgreSQL lock-order/outbox tests.
+- Exact-head push/PR CI is green as recorded above. No local Maven, PostgreSQL or frontend commands were executed in this run.
+
+### Safety
+Remote GitHub inspection and this audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access the user's local checkout or local uncommitted changes.
