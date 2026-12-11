@@ -4418,3 +4418,43 @@ This is a concrete, reproducible end-to-end contract gap in source—not evidenc
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-11 13:08 IST
+
+### Repository and CI retry reconciliation
+- Recomputed GitHub compare against `feat/phase-1-auth-access`: **1,131 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 remains open, draft, mergeable and unmerged; head is `audit/continuous-bugfix-loop-2026-11`. No base update or merge.
+- The previously reported Maven Central HTTP 429 on PR workflow #2037 was transient. Exact-head push workflow #2038 (run 48730032994) and PR workflow #2039 (run 48730039278) are now both completed successfully. All four jobs passed in each workflow: static, API/PostgreSQL, web unit/Playwright/build, and backend-authenticated browser tenant isolation. The PR backend-browser retry passed; this closes the prior CI environment blocker for that checkpoint.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48730032994 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48730039278.
+
+### Attendance — focused service/repository/controller test review
+Re-fetched current audit-branch source and recorded blob identities:
+- `StreamService.java`: `fb87881d391c12dcc7b8c41d2778a0e9fa9c887c`
+- `StreamRepository.java`: `2a3692b27570244d1d4399f855c4182e75878d98`
+- `StreamServiceTest.java`: `9b4f963edb846e5bd4874d68a8a5014e116a1ea8`
+- `AttendanceControllerTest.java`: `4363f167a58ba2ea259469b11fcc12a6eafd8270`
+- CI workflow: `.github/workflows/ci.yml`, blob `c3f5835ab1734c71cb6b2e53daf5f9ff6c29edf3`.
+
+Findings:
+1. Stream update/deactivation use tenant-qualified `findByIdAndTenantIdForUpdate`; repository query uses `PESSIMISTIC_WRITE`. Existing `StreamServiceTest` contains only two Mockito tests verifying lock-method invocation; it does not prove independent PostgreSQL transactions serialize.
+2. Attendance controller tests cover session creation's batch/class/academic-year and stream lock queries, tenant-guarded check-in/bulk upserts, active enrollment/student filtering, close-event publication and rejection when the OPEN→CLOSED transition fails.
+3. The current test file is Mockito/JdbcTemplate based. No independent-transaction PostgreSQL test was found in these inspected Attendance tests for (a) stream deactivation winning before session creation, or (b) session creation locking the stream first and forcing deactivation to wait/re-evaluate.
+4. No reproducible production defect was established in this focused pass. Record the two database-concurrency scenarios as a verification gap, not as a confirmed runtime bug. Before adding tests, inspect the exact controller transaction proxy/lock order and existing PostgreSQL test fixture; use deterministic database lock observation (e.g. `pg_blocking_pids`) rather than sleep-only assertions.
+
+### Finance and WhatsApp boundary retained
+- The Finance → WhatsApp payment-confirmation source gap remains distinct from the already-implemented DUE/OVERDUE reminder final-send protections. Payment ID and receipt identity are still absent from the queue/claim linkage contract.
+- Do not patch only the enqueue layer. A complete receipt milestone must add tenant-safe payment/receipt linkage through migration, queue insert/lookup/idempotency, claim projection/fencing and final-send; revalidate SUCCESS payment, invoice/receipt linkage, live balance, consent, approved template, tenant/settings and recipient ownership.
+- Preserve Finance's payment → invoice → receipt lock order. The shared final-send boundary already has a defined tenant/settings/template/consent/optional-invoice/claim/recipient/rate ordering for existing messages; design and PostgreSQL-test the combined ordering before coding.
+- V61 remains phone-throughput metadata, not account restriction state. V62 remains blocked on authoritative Meta-owned event identity/scope/order fixtures; do not infer expiry from `waba_ban_date`. Worker and homework/finance queue gates remain default-disabled/fail-closed as documented.
+
+### Next actions and verification limits
+1. Add deterministic Attendance PostgreSQL concurrency tests only after confirming controller/service transaction boundaries and fixture isolation.
+2. Implement Finance payment receipts as one coordinated persistence/automation/claim/final-send milestone with PostgreSQL accounting and concurrency tests.
+3. Continue V62 contract work only when authoritative signed Meta fixtures establish supported event identity, scope and ordering.
+4. For every application change, run exact-head push and PR workflows and record job-level results; do not attribute these documentation checkpoint runs to later commits.
+
+This checkpoint used remote GitHub source inspection and workflow results. No local Maven/PostgreSQL/frontend commands were executed. No application source, test, dependency or migration changed in this run; no new Attendance defect was asserted.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
