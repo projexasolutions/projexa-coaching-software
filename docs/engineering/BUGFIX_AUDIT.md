@@ -5526,3 +5526,26 @@ No merge, force-push, base mutation, destructive migration, production database 
 - The dialog prevents accidental dismissal only while the component remains mounted. A browser reload or tab close can still discard its in-memory idempotency key; do not claim cross-reload recovery until a reviewed durable reconciliation design and tests exist.
 - The edit has not yet passed frontend tests, TypeScript build, Playwright, Maven or PostgreSQL verification. CI for the new commit is pending/not yet checked.
 - No schema or migration was changed. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The base branch and local checkout/uncommitted changes were not accessed.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 03:08 IST
+
+### PaymentDialog fix verification
+- Recomputed branch comparison against `feat/phase-1-auth-access`: **1,166 ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched `apps/web/src/features/Phase1Pages.tsx` at the current branch. The PaymentDialog fix from application commit `74ff9107db94474675f4756269beb9cdd6826b5a` is present: it retains the first idempotency key, disables amount edits while the outcome is unresolved, retries with the same amount/key, and blocks dialog dismissal while unresolved. Backend idempotency remains the reconciliation authority.
+- Exact application-commit GitHub Actions verification: push run **49023538119** and pull-request run **49023543446** both completed successfully. Each run has four successful jobs: static, API, web, and backend-authenticated browser tenant isolation (**8/8 jobs total**). This verifies the commit through repository CI; it does not establish durable recovery across browser reload/tab closure, which remains explicitly out of scope.
+- Current PaymentDialog response handling sets a generic pending state after a successful POST and does not surface the returned payment ID/status in this dialog. Consider a follow-up UI improvement only after confirming the API response contract and adding focused component/E2E coverage; do not change idempotency behavior.
+
+### Remaining milestones
+- [x] Reverify the PaymentDialog source fix at the current branch head.
+- [x] Verify push and PR CI for the exact application commit (8/8 jobs passed).
+- [ ] Add focused UI regression tests for amount freeze, same-key/same-payload retry, unresolved dismissal prevention, and pending acknowledgement.
+- [ ] Add an explicit UI state for the returned payment ID/status if the API contract supports it, with tests for PENDING and already-existing idempotent responses.
+- [ ] Implement typed `PAYMENT_RECEIPT` end-to-end: additive tenant-safe schema linkage, queue idempotency, claim projection/fencing, successful-payment/receipt ownership/amount validation in the existing shared final-send boundary, and PostgreSQL coverage.
+- [ ] Complete independent-transaction Attendance lock-order and session-close/outbox atomicity tests.
+- [ ] Keep Meta account-restriction V62 blocked until authoritative Meta-owned fixtures establish event identity, WABA scope and ordering.
+
+### Verification limits and safety
+- GitHub CI results above are remote workflow evidence; no separate local Maven, PostgreSQL, frontend, or Playwright command was run in this environment.
+- This checkpoint changes this audit document only. No application source, tests, dependencies, schema or migrations changed in this run.
+- No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or alter the user's local checkout or uncommitted changes.
