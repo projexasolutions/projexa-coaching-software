@@ -5214,3 +5214,46 @@ No merge, force-push, base mutation, destructive migration, production database 
 
 ### Safety
 Remote GitHub inspection and this audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access or alter the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 17:08 IST
+
+### Repository integrity and scope
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,155 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Dedicated audit branch exists. No base ref change or merge.
+- Re-fetched the audit document and the Finance/WhatsApp boundary design, queue, claim, final-send, Finance final-send PostgreSQL test, Attendance stream unit test and V61 migration from the audit branch.
+- This checkpoint is a remote source/documentation audit. No Maven, PostgreSQL or frontend execution is claimed.
+
+### Corrected Finance/WhatsApp scope distinction
+- `FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md` documents an already-implemented, shared final-send transaction for invoice DUE/OVERDUE reminders: tenant lifecycle/settings/template share locks, recipient consent advisory lock, optional invoice lock, fenced queue-message lock, recipient ownership checks, rate reservation and bounded provider request. It also documents PostgreSQL concurrency tests for payment-first suppression, dispatch-first serialization, stale claims and lock timeout.
+- The same design explicitly limits that boundary: it does **not** implement payment-confirmation/receipt messages. The existing Finance controller's successful-payment event/receipt lifecycle is a separate source event and must not be conflated with invoice reminder dispatch.
+- Current queue INSERT/LOOKUP and claim RETURNING/record projection still contain invoice-reminder and homework-assignment linkage only. No explicit payment message purpose, payment ID or receipt ID is present. Therefore the remaining gap is the **payment-confirmation receipt consumer and its typed queue/claim/final-send validation**, not the existing DUE/OVERDUE reminder synchronization.
+- Do not regress or duplicate the invoice reminder lock boundary. Payment-receipt work needs its own verified payment/receipt ownership checks, durable-event idempotency and a lock-order design compatible with Finance verification. Partial receipt amount is the successful payment amount and must not be suppressed because the invoice retains an outstanding balance.
+- The current Finance final-send PostgreSQL test fixture requires `PHASE1_TEST_DATABASE_URL`, uses Flyway with `cleanDisabled(true)`, and is suitable existing infrastructure to extend once payment/receipt fixtures and locking rules are specified. Its inspected source does not yet establish payment-receipt coverage.
+
+### Attendance re-verification
+- `StreamServiceTest` still contains two Mockito tests verifying tenant-scoped pessimistic lock repository invocation before update/deactivation. These are not independent-transaction PostgreSQL contention tests.
+- No new Attendance production defect was reproduced. Required coverage remains deterministic session-create-first and deactivation-first PostgreSQL scenarios plus proof that session closure and outbox publication share the intended transaction. Avoid timing-only sleeps; use bounded database-observable synchronization.
+
+### V61 and Meta account-lifecycle boundary
+- V61 is an additive, tenant-bound phone-throughput signal ledger with normalized WABA/verified-phone uniqueness, event deduplication, timestamp and payload digest. It stores phone fingerprints rather than raw display numbers/callback bodies.
+- Its SQL comments explicitly state throughput tiers are operational metadata, not account restrictions. Do not reuse this table as an account-ban state ledger or infer account expiry from `waba_ban_date`.
+- V62 remains contract-gated on Meta-owned signed fixtures establishing event identity, WABA scope, ordering and restriction semantics. No parser/schema/final-send account restriction change was made.
+
+### Module checklist and next milestone
+- [x] Reconfirm branch divergence and merge base.
+- [x] Re-read existing Finance invoice-reminder final-send design and PostgreSQL test fixture.
+- [x] Re-read WhatsApp queue/claim and verify payment/receipt linkage is absent.
+- [x] Re-read Attendance locking unit tests and V61 semantics.
+- [ ] Implement payment-confirmation receipt as a separate typed durable-event path: message purpose; tenant-safe payment/receipt FKs; queue validation and idempotency; claim projection/fencing; payment SUCCESS, invoice ownership and receipt ownership checks at final send.
+- [ ] Add PostgreSQL tests for partial/full payment, duplicate event, wrong tenant, void/reversed payment, opt-out race, verifier/dispatch serialization and provider failure isolation.
+- [ ] Add deterministic Attendance PostgreSQL lock-order and close/outbox atomicity tests.
+- [ ] Keep V62 blocked until authoritative Meta event fixtures establish the contract.
+- Keep the worker default-disabled and finance queue guards fail-closed until exact-head tests and operational review pass.
+
+### Work performed, verification and limitations
+- Fresh compare and source re-fetch completed; this update reconciles an important scope distinction between already-implemented invoice reminder synchronization and the still-missing payment-confirmation receipt path.
+- Only this audit document was changed. No application source, test, dependency or migration was changed; no build/test/CI result is claimed for this checkpoint. The connected GitHub interface does not provide a checked-out Maven/PostgreSQL workspace for coordinated implementation and execution.
+- Next implementation should be performed as one coordinated, testable application change rather than a queue-only partial change.
+
+### Safety
+Remote GitHub source inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
