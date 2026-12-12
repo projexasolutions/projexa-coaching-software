@@ -4954,3 +4954,35 @@ Remote source inspection and this audit-document update only. No merge, force-pu
 
 ### Safety
 Remote source inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-12 08:08 IST
+
+### Repository comparison
+- Fresh compare against `feat/phase-1-auth-access`: **1,147 ahead / 0 behind**; status `ahead`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Audit branch is the only target for this documentation update. No merge, force update, base mutation or destructive operation.
+- Exact branch-head SHA and exact-head CI run IDs were not exposed by the compare response in this inspection; therefore no CI status is claimed for the current head.
+
+### Fresh Finance source verification
+- Re-fetched `services/api/src/main/java/com/projexa/coaching/finance/controller/FinanceController.java`, blob `865ef78506ce28f3b9d8130d8002d04815718f82`.
+- `verifyPayment` is `@Transactional`; it locks the payment row, then the tenant-qualified invoice row, updates payment and invoice, calls `ensureReceipt`, and publishes `finance.payment.confirmed` through the domain event publisher in the same transaction. Event payload includes paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance, invoiceStatus and verifiedAt.
+- SUCCESS replay calls `ensureReceipt` and returns idempotently without republishing the event. This confirms that downstream receipt dispatch must consume the committed domain event/outbox and rely on durable idempotency; it must not call Meta or perform network I/O in payment verification.
+- Existing lock sequence visible in this method is Payment → Invoice → Receipt creation. Any dispatch-side revalidation must avoid introducing an inverse lock order.
+
+### Attendance source verification
+- Re-fetched `StreamServiceTest.java`, blob `9b4f963edb846e5bd4874d68a8a5014e116a1ea8`. It contains two Mockito tests that verify tenant-scoped pessimistic lookup is used for update and deactivation. These tests do not prove real PostgreSQL blocking/order, commit visibility, or outbox rollback atomicity.
+- PostgreSQL independent-transaction tests for create-first, deactivate-first, and session-close/outbox rollback remain PENDING. No reproducible production defect was established from this unit-test file.
+
+### Retrieval limitation and implementation decision
+- The attempted WhatsApp source paths under `.../whatsapp/service/` returned GitHub 404, indicating those guessed paths are not valid. No claim is made that queue/claim/worker source was freshly re-fetched in this run. Prior documented queue/claim findings remain historical until the correct current paths are located and revalidated.
+- Do not perform a remote multi-file contents-API patch based on guessed paths. First locate the current queue, claim, worker, entity and migration paths from the repository tree/code search; inspect all callers and schema constraints together. Then implement the typed purpose and payment/receipt linkage as one coordinated change with tests.
+- Finance payment receipt milestone remains IN PROGRESS; Attendance PostgreSQL concurrency proof remains PENDING. Meta live approval/delivery and V62 account restriction semantics remain externally/contract blocked. No worker activation.
+
+### Work performed, limitations and next milestone
+- Recomputed branch divergence; re-fetched FinanceController and StreamServiceTest; appended this evidence and corrected path-discovery limitation to the audit record.
+- No application source, test or migration was changed. Remote GitHub connector access is available, but there is no checked-out working tree or local Maven/PostgreSQL runtime in this run. Do not claim local tests or builds.
+- Next: locate the exact WhatsApp implementation paths using repository code search/tree; re-fetch queue, claim, worker, migrations, final-send service and related tests; implement purpose-aware payment receipt flow only when the full contract can be reviewed and tested. In parallel, add real PostgreSQL Attendance concurrency tests in a checked-out testable workspace.
+
+### Safety
+Remote source inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
