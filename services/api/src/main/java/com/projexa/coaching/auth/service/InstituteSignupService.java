@@ -54,7 +54,7 @@ public class InstituteSignupService {
         String institute = request.instituteName().trim();
         String slug = request.instituteSlug().trim().toLowerCase(Locale.ROOT);
         String email = request.email().trim().toLowerCase(Locale.ROOT);
-        if (!SLUG.matcher(slug).matches()) {
+        if (slug.length() < 3 || slug.length() > 60 || !SLUG.matcher(slug).matches()) {
             throw new IllegalArgumentException("Institute slug must be 3–60 characters and contain only lowercase letters, numbers and hyphens.");
         }
         if (request.password().length() < 12 || request.password().length() > 72) {
@@ -127,8 +127,9 @@ public class InstituteSignupService {
                 rs.getObject("tenant_id", UUID.class), rs.getObject("user_id", UUID.class)), hash(rawToken));
         if (rows.isEmpty()) throw new IllegalArgumentException("Verification link is invalid or expired.");
         Verification verification = rows.get(0);
-        db.update("update users set status='ACTIVE',updated_at=now() where id=? and tenant_id=? and status='PENDING_VERIFICATION'",
+        int ownerActivated = db.update("update users set status='ACTIVE',updated_at=now() where id=? and tenant_id=? and status='PENDING_VERIFICATION'",
             verification.userId(), verification.tenantId());
+        if (ownerActivated != 1) throw new IllegalArgumentException("Institute owner account could not be activated.");
         int activated = db.update("update tenants set status='ACTIVE',updated_at=now() where id=? and status='PENDING_VERIFICATION'",
             verification.tenantId());
         if (activated != 1) throw new IllegalArgumentException("Institute account could not be activated.");

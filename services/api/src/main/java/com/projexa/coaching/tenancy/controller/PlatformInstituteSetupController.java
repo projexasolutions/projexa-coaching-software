@@ -5,6 +5,7 @@ import com.projexa.coaching.common.responses.ApiResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -29,17 +30,19 @@ public class PlatformInstituteSetupController {
     public ApiResponse<Map<String, Object>> overview(@PathVariable UUID tenantId, Authentication auth) {
         ensurePlatformAdmin(auth);
         ensureTenant(tenantId);
-        ensureProfile(tenantId);
 
+        // A GET must not create onboarding state. Tenants created after the V19
+        // backfill may not have a setup profile yet, so return tenant data with
+        // nullable profile fields and let an explicit write create the profile.
         Map<String, Object> profile = db.queryForMap("""
             select p.id,p.institute_type,p.setup_status,p.current_step,p.completed_steps,p.notes,
                    p.go_live_at,p.created_at,p.updated_at,
                    t.id tenant_id,t.name institute_name,t.slug,t.status tenant_status,
                    t.logo_url,t.primary_color,t.secondary_color,t.timezone,
                    t.contact_email,t.contact_phone,t.address
-            from institute_setup_profiles p
-            join tenants t on t.id=p.tenant_id
-            where p.tenant_id=?
+            from tenants t
+            left join institute_setup_profiles p on p.tenant_id=t.id
+            where t.id=?
         """, tenantId);
 
         Map<String, Object> counts = new LinkedHashMap<>();
@@ -57,6 +60,7 @@ public class PlatformInstituteSetupController {
     }
 
     @PutMapping("/profile")
+    @Transactional
     @PreAuthorize("hasAuthority('platform.institutes.manage')")
     public ApiResponse<Void> updateProfile(
             @PathVariable UUID tenantId,
@@ -64,7 +68,6 @@ public class PlatformInstituteSetupController {
             Authentication auth) {
         ensurePlatformAdmin(auth);
         ensureTenant(tenantId);
-        ensureProfile(tenantId);
 
         String name = text(payload.get("instituteName"));
         String slug = text(payload.get("slug"));
@@ -79,6 +82,8 @@ public class PlatformInstituteSetupController {
         if (duplicate != null && duplicate > 0)
             throw new ApiException("VALIDATION_ERROR", "This institute slug is already in use.");
 
+        ensureProfile(tenantId);
+        lockSetupStatus(tenantId);
         db.update("""
             update tenants
             set name=?,slug=?,logo_url=?,primary_color=?,secondary_color=?,
@@ -101,6 +106,7 @@ public class PlatformInstituteSetupController {
     }
 
     @PutMapping("/progress")
+    @Transactional
     @PreAuthorize("hasAuthority('platform.institutes.manage')")
     public ApiResponse<Void> progress(
             @PathVariable UUID tenantId,
@@ -108,7 +114,6 @@ public class PlatformInstituteSetupController {
             Authentication auth) {
         ensurePlatformAdmin(auth);
         ensureTenant(tenantId);
-        ensureProfile(tenantId);
 
         String step = nullable(payload.get("currentStep"));
         String status = nullable(payload.get("status"));
@@ -124,12 +129,32 @@ public class PlatformInstituteSetupController {
             try {
                 com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(completed);
                 if (!node.isArray()) throw new IllegalArgumentException();
-            } catch (Exception e) {
-                throw new ApiException("VALIDATION_ERROR", "completedSteps must be a JSON array.");
+                Set<String> seen = new HashSet<>();
+                for (com.fasterxml.jackson.databind.JsonNode value : node) {
+                    if (!value.isTextual() || !STEPS.contains(value.asText()) || !seen.add(value.asText()))
+                        throw new IllegalArgumentException();
+                }
+            } catch (Exception invalid) {
+                throw new ApiException("VALIDATION_ERROR", "completedSteps must contain unique valid setup step names.");
+            }
+        }
+
+        ensureProfile(tenantId);
+        String currentStatus = lockSetupStatus(tenantId);
+
+        if ("GO_LIVE".equals(currentStatus)) {
+            if (status != null && !"GO_LIVE".equals(status)) {
+                throw new ApiException("INVALID_SETUP_TRANSITION", "A live institute cannot leave GO_LIVE through setup progress.");
+            }
+            if ("GO_LIVE".equals(status)) {
+                return ApiResponse.ok(null);
             }
         }
 
         if ("GO_LIVE".equals(status)) {
+            if (!"READY_FOR_REVIEW".equals(currentStatus)) {
+                throw new ApiException("SETUP_REVIEW_REQUIRED", "Institute setup must be marked READY_FOR_REVIEW before go-live.");
+            }
             Map<String,Object> tenant = db.queryForMap(
                 "select name,slug from tenants where id=?", tenantId);
             Map<String,Object> checks = new LinkedHashMap<>();
@@ -183,6 +208,12 @@ public class PlatformInstituteSetupController {
             "select count(*) from tenants where id=?", Integer.class, tenantId);
         if (count == null || count == 0)
             throw new ApiException("NOT_FOUND", "Institute not found.");
+    }
+
+    private String lockSetupStatus(UUID tenantId) {
+        return db.queryForObject(
+            "select setup_status from institute_setup_profiles where tenant_id=? for update",
+            String.class, tenantId);
     }
 
     private void ensureProfile(UUID tenantId) {

@@ -28,6 +28,10 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 server:
   port: ${SERVER_PORT:8080}
@@ -42,6 +46,18 @@ app:
   demo-accounts:
     enabled: ${DEMO_ACCOUNTS_ENABLED:false}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  whatsapp:
+    encryption-key: ${WHATSAPP_ENCRYPTION_KEY:}
+    shared-webhook-verify-token: ${WHATSAPP_META_SHARED_WEBHOOK_VERIFY_TOKEN:}
+    graph-base-url: ${WHATSAPP_GRAPH_BASE_URL:https://graph.facebook.com}
+    dispatch:
+      enabled: ${WHATSAPP_DISPATCH_ENABLED:false}
+      poll-ms: ${WHATSAPP_DISPATCH_POLL_MS:5000}
+  homework:
+    reminders:
+      enabled: ${HOMEWORK_REMINDERS_ENABLED:false}
+      poll-ms: ${HOMEWORK_REMINDERS_POLL_MS:300000}
+      lead-time-minutes: ${HOMEWORK_REMINDERS_LEAD_TIME_MINUTES:1440}
   signup:
     verification-url: ${SIGNUP_VERIFICATION_URL:http://localhost:5173/verify-institute}
     verification-minutes: ${SIGNUP_VERIFICATION_MINUTES:30}
