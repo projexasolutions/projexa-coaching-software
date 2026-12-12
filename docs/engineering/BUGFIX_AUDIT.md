@@ -5027,3 +5027,33 @@ Re-fetched current branch files and blob identities:
 
 ### Safety
 Remote source inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 10:08 IST
+
+### Repository and branch integrity
+- Fresh compare against `feat/phase-1-auth-access`: **1,149 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Target branch exists: `audit/continuous-bugfix-loop-2026-11`. This run made no changes to the base branch and did not merge or force-update any ref.
+- The compare endpoint did not expose the exact head SHA in its compact response. No exact-head CI result is claimed for the current branch head in this checkpoint.
+
+### Correct-path WhatsApp source re-verification
+- Re-fetched `WhatsAppMessageQueueService.java`, blob `7efeb1aad3352981f999a2dc08b4750da2e00985`: enqueue request/SQL/lookup still carry invoice reminder and homework assignment metadata, with no explicit message-purpose discriminator or payment/receipt IDs. Existing validation and idempotency therefore cannot represent a payment receipt as a distinct first-class purpose.
+- Re-fetched `WhatsAppMessageClaimService.java`, blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`: claim SQL and projection still omit payment/receipt identity.
+- Re-fetched `WhatsAppDispatchWorker.java`, blob `1766dda530ae9bbfa8f85ae4ace4549c5d89bf00`: production constructor uses the shared final-send service; worker remains default-disabled. Keep one worker and extend its existing final-send boundary rather than creating a parallel dispatcher.
+- Re-fetched Finance controller at `services/api/src/main/java/com/projexa/coaching/finance/controller/FinanceController.java`, blob `865ef78506ce28f3b9d8130d8002d04815718f82`. Existing transactional payment/receipt event behavior remains the upstream integration point. Do not call provider APIs inside Finance verification.
+- A guessed path for the shared final-send service returned 404 in this run; its current path must be resolved before editing. Likewise the guessed Attendance test path returned 404; no claim of fresh Attendance test inspection is made.
+
+### Implementation gate
+- Finance payment receipt remains **IN PROGRESS / NOT IMPLEMENTED**. Required coordinated change: explicit purpose discriminator in queue request/validation/INSERT/lookup/idempotency; payment and receipt tenant-safe linkage; claim SQL/projection; existing shared final-send validation and lock ordering; PostgreSQL regression tests.
+- Preserve Payment → Invoice → Receipt lock order. A partial payment receipt must be eligible independently of the invoice's remaining balance. Revalidate SUCCESS status, receipt/payment/invoice/student tenant relationships, recipient ownership, current consent, approved template and claim fencing before dispatch.
+- Tests still required: partial/full receipts, duplicate event/idempotency, wrong tenant, opt-out immediately before send, verifier/dispatch race, provider failure isolation, and unchanged paid-invoice reminder cancellation.
+- Attendance PostgreSQL lock-order and session-close/outbox rollback tests remain pending; the actual test path and fixtures must be located before implementation.
+- No schema migration was selected or applied. Inspect complete payments/receipts DDL and existing FK/index constraints before any additive migration.
+
+### Work performed, verification and limitations
+- Recomputed branch divergence and re-fetched the current queue, claim, worker and Finance controller from the audit branch.
+- No application source, tests, dependencies or migrations changed. No local Maven/PostgreSQL execution or CI run is claimed. The remote GitHub connector does not provide a checked-out working tree, so a cross-file application change cannot be compiled and integration-tested in this environment.
+- Next: locate the exact final-send service, payment/receipt schema and Attendance integration-test paths; then implement the complete typed receipt flow in a testable checkout and run focused PostgreSQL tests plus exact-head push/PR CI.
+
+### Safety
+Remote repository inspection and this audit-document append only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
