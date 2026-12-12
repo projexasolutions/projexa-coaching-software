@@ -538,12 +538,14 @@ function InvoiceDialog({open,students,studentsLoading,studentsError,onRetryStude
 }
 function PaymentDialog({invoice,onClose,onSaved}:{invoice:any;onClose:()=>void;onSaved:()=>void}){
  const [amount,setAmount]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false),[busy,setBusy]=useState(false),[idempotencyKey,setIdempotencyKey]=useState('');
+ const outcomeUnresolved=Boolean(idempotencyKey)&&!pending;
  useEffect(()=>{if(invoice){setAmount(String(Number(invoice.amount)-Number(invoice.paid_amount||0)));setPending(false);setBusy(false);setIdempotencyKey('');setError('')}},[invoice]);
  const save=async()=>{if(busy||pending||!Number(amount)||Number(amount)<=0)return;const requestKey=idempotencyKey||crypto.randomUUID();if(!idempotencyKey)setIdempotencyKey(requestKey);setBusy(true);setError('');try{await api.post('/finance/payments',{invoiceId:invoice.id,amount:Number(amount),gateway:'MANUAL',idempotencyKey:requestKey});setPending(true)}catch(e){setError(err(e))}finally{setBusy(false)}};
- return <Dialog open={!!invoice} onClose={()=>!busy&&onClose()}><DialogTitle>Record payment</DialogTitle><DialogContent><Stack spacing={2} mt={1}>
-  {error&&<Alert severity="error">{error}</Alert>}
+ const close=()=>{if(busy||outcomeUnresolved)return;onClose()};
+ return <Dialog open={!!invoice} onClose={close}><DialogTitle>Record payment</DialogTitle><DialogContent><Stack spacing={2} mt={1}>
+  {error&&<Alert severity="error">{error}{outcomeUnresolved?' Retry sends the exact same amount with the original idempotency key. Do not change or start another payment until this attempt is resolved.':''}</Alert>}
   {pending&&<Alert severity="info">Payment recorded as pending. An authorized institute user must verify it before the invoice balance is updated.</Alert>}
   <Typography>Balance: <b>{money(Number(invoice?.amount||0)-Number(invoice?.paid_amount||0))}</b></Typography>
-  <TextField label="Payment amount" type="number" inputProps={{min:0.01,step:0.01}} value={amount} onChange={e=>setAmount(e.target.value)} disabled={pending||busy}/>
- </Stack></DialogContent><DialogActions><Button onClick={onClose} disabled={busy}>{pending?'Close':'Cancel'}</Button>{!pending&&<Button variant="contained" onClick={save} disabled={busy||!Number(amount)||Number(amount)<=0}>{busy?'Submitting…':'Submit payment'}</Button>}</DialogActions></Dialog>
+  <TextField label="Payment amount" type="number" inputProps={{min:0.01,step:0.01}} value={amount} onChange={e=>setAmount(e.target.value)} disabled={pending||busy||outcomeUnresolved}/>
+ </Stack></DialogContent><DialogActions><Button onClick={close} disabled={busy||outcomeUnresolved}>{pending?'Close':outcomeUnresolved?'Resolve payment first':'Cancel'}</Button>{!pending&&<Button variant="contained" onClick={save} disabled={busy||!Number(amount)||Number(amount)<=0}>{busy?'Submitting…':outcomeUnresolved?'Retry same payment':'Submit payment'}</Button>}</DialogActions></Dialog>
 }
