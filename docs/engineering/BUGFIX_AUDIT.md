@@ -5340,3 +5340,32 @@ Documentation-only update on the dedicated audit branch. No merge, force-push, b
 
 - This checkpoint was remote source/CI inspection and audit documentation only. No application code, test, dependency or migration was changed. No local checkout is exposed by the GitHub connector, so local uncommitted work cannot be inspected or altered.
 - No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 20:08 IST
+
+### Repository integrity
+- Fresh compare against `feat/phase-1-auth-access`: **1,158 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`. The dedicated audit branch exists. No branch ref update or merge.
+- Re-fetched the branch's WhatsApp roadmap, queue service, claim service, shared final-send service and Attendance `StreamServiceTest`. This is remote source inspection; no local checkout or uncommitted local state is exposed by the GitHub connector.
+
+### Source findings
+- Queue request/INSERT/LOOKUP and idempotency currently carry invoice-reminder and homework-assignment fields; no explicit `PAYMENT_RECEIPT` purpose, payment ID or receipt ID is present.
+- Claim projection carries the same existing invoice/homework identity only. The single dispatch worker delegates to the shared final-send path; do not introduce a second worker.
+- Shared final-send's invoice/payment checks are part of invoice-reminder preflight and paid-balance suppression. They do not constitute a payment-confirmation receipt lifecycle: there is no payment-specific queue identity, receipt ownership validation or settled-payment amount validation. Preserve the existing DUE/OVERDUE reminder synchronization; implement receipt confirmation as a distinct durable-event consumer path.
+- The roadmap's top snapshot still carries a 2026-12-09 date and says finance payment-confirmation linkage/live receipt-balance preflight remain pending. This agrees with the queue/claim source inspection. Its statement that shared final-send revalidates invoice/payment state must not be interpreted as proof that receipt delivery is implemented.
+- Attendance `StreamServiceTest` still provides Mockito lock-invocation coverage, not deterministic independent-transaction PostgreSQL lock-order coverage. No new production defect was reproduced from this test alone.
+
+### Module checklist / next milestone
+- [x] Reconfirm branch divergence and merge base.
+- [x] Re-fetch queue, claim, final-send, roadmap and Attendance test source.
+- [ ] Implement `PAYMENT_RECEIPT` purpose, tenant-safe payment/receipt linkage, queue validation/idempotency, claim projection/fencing and final-send SUCCESS/ownership/amount validation as one coordinated change.
+- [ ] Add PostgreSQL tests for partial/full payment, duplicate durable event, wrong tenant, reversed/void payment, receipt mismatch, consent revocation race, concurrent verification/dispatch and provider failure isolation.
+- [ ] Add deterministic PostgreSQL Attendance tests for both stream lock orders and session-close/outbox transaction atomicity.
+- [ ] Keep V62 account-lifecycle work blocked until Meta-owned signed fixtures establish event identity, scope and ordering. V61 throughput metadata is not an account-restriction ledger; do not infer expiry from `waba_ban_date`.
+
+### Verification and limitations
+- This run performed source re-fetch and documentation review only. No Maven, PostgreSQL, frontend test/build or CI execution occurred; no exact-head CI result is claimed.
+- No application source, tests, dependencies or migrations were changed. The remote GitHub connector does not provide a checked-out build workspace, so the coordinated payment/receipt change was not attempted as an untestable partial patch.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Local uncommitted changes were neither visible nor modified.
