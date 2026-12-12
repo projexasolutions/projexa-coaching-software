@@ -5549,3 +5549,39 @@ No merge, force-push, base mutation, destructive migration, production database 
 - GitHub CI results above are remote workflow evidence; no separate local Maven, PostgreSQL, frontend, or Playwright command was run in this environment.
 - This checkpoint changes this audit document only. No application source, tests, dependencies, schema or migrations changed in this run.
 - No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or alter the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 05:08 IST
+
+### Repository state and exact source re-verification
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,167 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Both branch names resolve in GitHub. No branch update, merge, or base mutation was performed.
+- Re-fetched the current branch versions of `apps/web/src/features/Phase1Pages.tsx`, `apps/web/package.json`, and `.github/workflows/ci.yml`.
+- PaymentDialog still retains an idempotency key after an ambiguous request and disables amount editing while the outcome is unresolved. The dialog's unresolved guard also prevents dismissal, which avoids silently discarding the key during the current component lifetime. The key and amount are React component state only; a page reload/tab teardown loses them. This remains a concrete recovery limitation, not a reason to rotate the key or submit a new payment. Do not add browser persistence without a reviewed privacy/retention and server reconciliation design.
+- Current frontend CI uses Node 22, React/React DOM 18.3.1, TypeScript 5.9.3, Vite 7.1.9 and Playwright 1.65.1. `test:unit` uses Node's built-in test runner and enumerates pure helper tests; it does not mount PaymentDialog. The workflow runs unit tests, Playwright and a TypeScript/Vite production build. No new mounted PaymentDialog regression test was added in this checkpoint.
+
+### CI retry resolution
+
+- The previously reported push workflow #2109 / run **49029592562** had an initial backend-browser job failure during Maven Central dependency resolution (HTTP 429). The targeted retry completed successfully.
+- Re-fetched latest-attempt job records: push run 49029592562 now has all four jobs successful — `static`, `api`, `web`, and `Backend-authenticated browser tenant isolation`. The browser job completed API startup, seeded disposable test tenants and ran authenticated browser checks.
+- PR workflow #2110 / run **49029596927** also has all four jobs successful: `static`, `api`, `web`, and backend-authenticated browser tenant isolation.
+- Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/49029592562 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/49029596927.
+- This verifies the workflow commit associated with those runs, not a new application change in this checkpoint. The Maven 429 was transient and the retry passed; no CI configuration change is justified by this evidence.
+
+### WhatsApp and remaining module gates
+
+- Existing outbound WhatsApp worker/queue and shared final-send architecture remain the integration point. Finance payment-confirmation receipts are still not verified end-to-end: typed payment purpose, payment/receipt identity in queue and claim, successful-payment/receipt ownership preflight, and PostgreSQL regression coverage remain outstanding.
+- Attendance remains a coverage gap rather than a newly reproduced production defect: the existing stream lock tests use Mockito; deterministic independent-transaction PostgreSQL tests for both lock orders and session-close/outbox atomicity remain outstanding.
+- V62 WABA account-restriction enforcement remains blocked on authoritative Meta-owned event fixtures establishing event identity, scope, ordering and timestamp semantics. Do not infer expiry from `waba_ban_date`; preserve tenant/operator disablement and all consent/template/recipient/finance gates. Worker remains default-disabled; no live Meta request or delivery is claimed.
+
+### Next actions
+
+1. Design durable recovery for ambiguous manual-payment submissions without rotating the idempotency key or exposing payment details in inappropriate browser storage; add a mounted UI regression harness only after selecting a compatible, reproducible Node 22 setup.
+2. Implement the typed `PAYMENT_RECEIPT` queue/claim/final-send extension as one bounded milestone, with tenant-safe payment/receipt linkage and PostgreSQL tests for partial/full/duplicate/reversed/wrong-tenant/consent-revocation/provider-failure cases.
+3. Add deterministic PostgreSQL Attendance lock-order and outbox atomicity tests using the existing CI PostgreSQL service; avoid sleep-only synchronization.
+4. Continue V62 only after Meta-owned fixtures establish the contract; no speculative schema or parser changes.
+5. Run exact-head push and PR CI after each application change and record all job outcomes.
+
+### Scope and safety
+
+This checkpoint performed remote source/CI verification and updated this audit document only. No application source, test, dependency, schema or migration changed. Remote GitHub operations do not access the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
