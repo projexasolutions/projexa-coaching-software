@@ -5108,3 +5108,33 @@ Remote repository inspection and this audit-document append only. No merge, forc
 
 ### Safety
 Remote GitHub inspection and audit-document append only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 14:08 IST
+
+### Repository state and source re-verification
+- Confirmed the dedicated branch `audit/continuous-bugfix-loop-2026-11` exists. Fresh compare against `feat/phase-1-auth-access`: **1,152 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. No base mutation or merge.
+- Re-fetched the current branch versions of `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`), `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`), `WhatsAppDispatchWorker.java` (blob `1766dda530ae9bbfa8f85ae4ace4549c5d89bf00`) and `FinanceInvoiceReminderFinalSendService.java` (blob `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`).
+- Re-fetched the complete audit document. The preceding exact-head checkpoint recorded push/PR CI 4/4 each; those results are not represented as tests of this new documentation update.
+
+### WhatsApp/Finance implementation boundary — confirmed from current code
+- Queue INSERT/LOOKUP and idempotency comparison include invoice/reminder and homework assignment metadata, but no explicit message-purpose discriminator or payment/receipt IDs. Queue validation explicitly rejects simultaneous invoice and assignment linkage.
+- Claim SQL RETURNING and `ClaimedMessage` project invoice/reminder and homework fields only; no payment/receipt identity is available to the worker/final-send layer.
+- The worker has one production dispatch path and calls the shared final-send service. Its deployment gate defaults to false. Preserve this single-worker design.
+- Shared final-send locks tenant/settings/template, obtains the tenant+recipient consent advisory lock, optionally locks the invoice, validates homework state and claim ownership, re-prepares policy inputs, validates recipient ownership, reserves rate capacity and then calls the provider. Its invoice lock currently yields the student identity; it does not validate a payment record or receipt. This is a verified implementation gap for payment receipts, not a reason to bypass the shared boundary.
+- A safe receipt milestone therefore needs a coordinated additive schema + queue + idempotency + claim projection + final-send change. Do not add payment behavior by stuffing unvalidated IDs into template variables. Verify payment belongs to the tenant and invoice, is in the successful/settled state, and receipt belongs to that payment before dispatch; preserve the Finance payment→invoice ordering and design/verify a compatible lock order to avoid deadlocks. Partial-payment receipt amount is the successful payment amount, independent of remaining invoice balance.
+
+### Module checklist / current status
+- Finance controller/event/outbox and receipt lifecycle: source rechecked; durable event/replay semantics previously verified; payment-specific WhatsApp consumer linkage **IN PROGRESS / NOT IMPLEMENTED**.
+- WhatsApp queue validation, persistence, idempotency, claim projection, worker and final-send: source rechecked; payment/receipt linkage **NOT IMPLEMENTED**.
+- Tenant boundary, consent, approved-template and provider boundary: shared final-send checks re-fetched; payment-specific checks absent.
+- Attendance controller/service/repository/migration and frontend end-to-end: not re-audited in this run; PostgreSQL two-transaction lock-order and close/outbox rollback tests remain pending. Do not mark verified from Mockito-only tests.
+- UI/API loading/error/empty/retry, webhook replay/signature, provider throttling and status transition matrix: previously documented coverage remains subject to exact-head verification; no new claims of live Meta behavior.
+
+### Work performed, verification and limitations
+- Completed remote GitHub branch comparison and re-fetched the four interconnected WhatsApp source files plus the complete audit record. This is source inspection only; no Java compilation, Maven tests, PostgreSQL/Testcontainers tests, frontend build or CI was run in this turn.
+- No application source or migration was modified. The connected GitHub interface provides remote file operations but not a checked-out Maven/PostgreSQL workspace. A multi-file transactional feature change without compile/integration validation would be unsafe; no partial queue-only change was made.
+- Next milestone remains a single coordinated additive payment-receipt implementation: purpose enum; payment/receipt tenant-safe references and constraints; queue validation and idempotency; claim projection/fencing; shared final-send payment+receipt revalidation and verified lock ordering; regression tests for partial/full payments, duplicate event, wrong tenant, invalid/void payment, opt-out race, concurrent verification/dispatch and provider failure isolation. Then run fresh PostgreSQL tests and exact-head push/PR CI. Attendance concurrency/outbox tests follow.
+
+### Safety
+Remote GitHub inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
