@@ -5369,3 +5369,31 @@ Documentation-only update on the dedicated audit branch. No merge, force-push, b
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Local uncommitted changes were neither visible nor modified.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 21:08 IST
+
+### Repository and exact-head CI
+- Recomputed compare against `feat/phase-1-auth-access`: **1,160 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The dedicated audit branch exists; no branch ref update or merge.
+- Resolved the current branch head to `57c80263826495f9444ef6b6a9950c4426a3c207`.
+- Exact-head push workflow #48986666341 and pull-request workflow #48986671728 both completed successfully. Each has four successful jobs: `api`, `static`, `web`, and `Backend-authenticated browser tenant isolation` (8/8 job results across both runs). These runs verify this documentation head and the branch's existing CI state; they do not close the payment-receipt or Attendance integration-test gaps.
+
+### Fresh source inspection
+- Re-fetched `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`) and `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`). Queue INSERT/LOOKUP and idempotency carry invoice-reminder and homework-assignment identity only; no payment purpose, payment ID or receipt ID is represented.
+- Claim SQL/record projection carries the same invoice/homework fields. The existing claim token fences transitions; the single worker remains the correct dispatch path. No second worker is warranted.
+- Re-fetched `FinanceInvoiceReminderFinalSendService.java`; its current invoice/payment-state preflight is for invoice reminders and paid-balance suppression, not proof of payment-confirmation receipt delivery. Receipt ownership and successful-payment amount validation remain absent from the typed queue/claim lifecycle.
+- The roadmap's 2026-12-12 snapshot correctly distinguishes existing due/overdue reminder synchronization from the missing payment-confirmation receipt path. V61 remains throughput metadata; V62 account restrictions remain contract-blocked pending Meta-owned signed fixtures for identity, scope and ordering.
+
+### Coverage checklist / next milestone
+- [x] Branch divergence and merge-base rechecked.
+- [x] Queue and claim implementation re-fetched at exact branch head.
+- [x] Push and PR CI fetched by exact branch-head SHA; all eight jobs succeeded.
+- [ ] Implement a typed `PAYMENT_RECEIPT` path as one coordinated change: forward-only tenant-safe schema linkage, queue validation/idempotency, claim projection/fencing, and payment SUCCESS + receipt ownership/amount validation in the existing shared final-send boundary.
+- [ ] Add PostgreSQL tests for partial/full payment, duplicate durable event, wrong tenant, reversed/void payment, receipt mismatch, consent revocation race, concurrent verification/dispatch and provider failure isolation.
+- [ ] Add deterministic independent-transaction Attendance PostgreSQL tests for both stream lock orders and session-close/outbox atomicity.
+- [ ] Keep V62 blocked until Meta-owned fixtures establish event identity, WABA scope and ordering; do not infer expiry from `waba_ban_date`.
+
+### Verification limits and safety
+- This run re-fetched source, verified exact-head GitHub CI, and updated this audit document only. No Maven or PostgreSQL command was run in a local workspace; CI results above are GitHub-hosted workflow evidence, not a locally reproduced test run.
+- No application source, tests, dependencies, schema or migration changed. The GitHub connector exposes remote repository operations but not the user's local checkout or uncommitted changes.
+- No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
