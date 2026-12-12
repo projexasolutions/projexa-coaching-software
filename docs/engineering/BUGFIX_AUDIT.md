@@ -5497,3 +5497,32 @@ No merge, force-push, base mutation, destructive migration, production database 
 ### Verification limits and safety
 - This checkpoint performed remote source and workflow metadata inspection only. No frontend/API tests, build, Playwright, Maven or PostgreSQL test was run. No application source, test, schema, dependency or migration was changed.
 - No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 02:08 IST
+
+### Finance PaymentDialog ambiguous-retry correction
+- Repository comparison against `feat/phase-1-auth-access`: 1,164 ahead / 0 behind; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Dedicated audit branch lookup succeeded.
+- Re-fetched `apps/web/src/features/Phase1Pages.tsx` and confirmed PaymentDialog retained the idempotency key after an API error while leaving the amount editable and permitting dismissal. That could replay a changed payload with the original key (correctly rejected by the API) or lose the in-memory key if the dialog was dismissed.
+- Updated PaymentDialog in commit `74ff9107db94474675f4756269beb9cdd6826b5a`:
+  - Once an attempt key exists and the outcome is unresolved, freeze the amount.
+  - Keep the original idempotency key and exact amount for retry.
+  - Label the action `Retry same payment` and explain the retry semantics.
+  - Prevent dialog dismissal while the attempt is unresolved, so the component cannot silently discard its in-memory key.
+  - Preserve the existing pending-payment response behavior and allow closing after the server acknowledges creation.
+- This is a conservative in-dialog safeguard, not durable recovery across a browser reload, tab close, route teardown, or process crash. No browser storage was introduced because persisting payment request identifiers/payload state requires a separate privacy/security review. The backend's existing tenant-scoped idempotency lookup remains the source of truth; no new reconciliation endpoint was added.
+
+### Coverage and verification
+- [x] Re-fetched branch and confirmed comparison/base.
+- [x] Re-fetched PaymentDialog source before editing and used the current blob SHA for the update.
+- [x] Applied one targeted application-file change on the dedicated audit branch.
+- [ ] Add automated component/E2E tests for amount freeze, exact same-key retry, unresolved close prevention, and success/pending acknowledgement.
+- [ ] Run `npm run test:unit`, `npm run build`, Playwright and relevant API tests; no local checkout/runtime is exposed by the GitHub connector, so none were executed in this run.
+- [ ] Implement typed `PAYMENT_RECEIPT` queue identity, tenant-safe payment/receipt linkage, claim projection/fencing, final-send payment/receipt validation, and PostgreSQL regression coverage.
+- [ ] Complete Attendance PostgreSQL lock-order and session-close/outbox atomicity tests.
+- [ ] Keep Meta account-restriction V62 blocked pending authoritative signed fixtures establishing event identity, WABA scope and ordering.
+
+### Limitations and safety
+- The dialog prevents accidental dismissal only while the component remains mounted. A browser reload or tab close can still discard its in-memory idempotency key; do not claim cross-reload recovery until a reviewed durable reconciliation design and tests exist.
+- The edit has not yet passed frontend tests, TypeScript build, Playwright, Maven or PostgreSQL verification. CI for the new commit is pending/not yet checked.
+- No schema or migration was changed. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The base branch and local checkout/uncommitted changes were not accessed.
