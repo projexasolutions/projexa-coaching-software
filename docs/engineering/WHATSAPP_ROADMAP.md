@@ -1,6 +1,6 @@
 # Projexa Coaching OS — WhatsApp automation roadmap
 
-## Current implementation snapshot — 2026-12-09
+## Current implementation snapshot — 2026-12-12
 
 - **M1 settings/provider foundation:** tenant-scoped settings, encrypted credentials, restricted access, official Meta Cloud API abstraction and mocked connection checks are implemented and CI-verified. Live Meta account setup and provider delivery remain external blockers.
 - **M2 outbound dispatch:** persisted queue, claim fencing, idempotency, retry/backoff, rate limits, cancellation, dead-letter handling and shared final-send transaction are implemented. The worker remains default-disabled.
@@ -9,7 +9,7 @@
 - **M5 automation action:** SEND_WHATSAPP_TEMPLATE uses the existing Automation Engine and durable queue. Homework assignment and results publication events have been exercised through a mocked queue; no live provider send is claimed.
 - **M6 attendance/finance:** attendance and finance source events are mapped. Finance payment-confirmation WhatsApp message linkage and live receipt/balance preflight remain pending.
 - **M7 finance due/overdue:** tenant-local producer/outbox is implemented and verified, but the finance DUE/OVERDUE queue guard remains fail-closed.
-- **M7b shared final-send:** tenant, settings, template, consent, invoice/payment, claim, recipient owner, guardian relationship, homework assignment/batch, active enrollment and submission state are revalidated under bounded locks. V53–V55 and due-soon ledger/scheduler are CI-verified behind default-false gates.
+- **M7b shared final-send:** tenant, settings, template, consent, invoice-reminder payment/balance suppression, claim, recipient owner, guardian relationship, homework assignment/batch, active enrollment and submission state are revalidated under bounded locks. This is not payment-confirmation receipt dispatch; typed payment/receipt queue linkage and receipt ownership/amount preflight remain pending. V53–V55 and due-soon ledger/scheduler are CI-verified behind default-false gates.
 - **M7b-12 template status:** V58 webhook event ledger, provider timestamp watermark, stale callback rejection, dedupe and final-send-compatible template locking are verified by push/PR CI #1326/#1327.
 - **M7b-13 shared callback and tenant settings lifecycle:** verified in CI #1373/#1378; 436 API tests passed with no failures. New /api/v1/whatsapp/webhook/meta validates the original raw-body signature against candidate encrypted tenant Meta App Secrets, routes message events by WABA + phone ID, fans out WABA-level template events only to matching active tenants, and uses V59 to enforce unique phone ownership within a WABA.
 - **Operational state:** WhatsApp worker, HOMEWORK_REMINDERS_ENABLED and WHATSAPP_DISPATCH_ENABLED remain false by default. No production migration, live Meta registration, approved live template or delivery is claimed.
@@ -20,7 +20,7 @@
 - **Next:** resolve V62 event identity, scope and ordering from Meta-owned fixtures; then implement append-only account-state handling and final-send enforcement with PostgreSQL regression tests. Attendance PostgreSQL lock-order tests and Finance mounted-component race tests also remain open.
 
 **Branch:** audit/continuous-bugfix-loop-2026-11  
-**Status date:** 2026-12-09  
+**Status date:** 2026-12-12  
 **Provider:** official Meta WhatsApp Business Platform / Cloud API only
 
 
