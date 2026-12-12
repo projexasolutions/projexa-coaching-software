@@ -5174,3 +5174,43 @@ Remote GitHub inspection and audit-document update only. No merge, force-push, b
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 16:08 IST
+
+### Repository state
+- Fresh GitHub compare against `feat/phase-1-auth-access`: **1,154 ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`. This supersedes the prior 1,153 count in the preceding checkpoint.
+- Audit branch remains `audit/continuous-bugfix-loop-2026-11`. No base ref update, merge, or force update was performed.
+
+### Fresh source and schema re-verification
+- Re-fetched current branch blobs:
+  - `WhatsAppMessageQueueService.java`: `7efeb1aad3352981f999a2dc08b4750da2e00985`
+  - `WhatsAppMessageClaimService.java`: `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`
+  - `WhatsAppDispatchWorker.java`: `1766dda530ae9bbfa8f85ae4ace4549c5d89bf00`
+  - `FinanceInvoiceReminderFinalSendService.java`: `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`
+  - `V61__whatsapp_phone_throughput_signals.sql`: `37ccc058c4a8b757f6702fff41ff6246a7c95168`
+  - `StreamServiceTest.java`: `9b4f963edb846e5bd4874d68a8a5014e116a1ea8`
+  - `FinanceInvoiceReminderFinalSendPostgresTest.java`: `cca2f790e67e7e4d920f2955c3135bcca2f1f4ff`
+  - `WhatsAppMessageQueueServiceTest.java`: `17ac88b9071d55bdac6e0cfac070f442086b5361`
+- Queue request/SQL/lookup/idempotency still include invoice reminder and homework assignment linkage, but no message-purpose discriminator or payment/receipt IDs. The homework validation explicitly rejects simultaneous invoice and assignment linkage. Queue unit tests cover protected payload/idempotency, invoice metadata, owner metadata, homework linkage and disabled/unconnected settings; no payment-receipt cases exist.
+- Claim RETURNING and record projection carry invoice/reminder, owner and homework fields only. Claim-token fencing remains the single-worker claim boundary.
+- Worker remains one production dispatch path and delegates to shared `sendAny()`; deployment gate defaults disabled. No second worker should be introduced.
+- Shared final-send locks tenant, settings, approved template and recipient consent, then invoice/homework state, claim, recipient owner and rate reservation before provider call. It does not lock or validate a payment or receipt. Payment receipt support is therefore still an implementation gap.
+- V61 is additive: it validates duplicate/invalid verified phone mappings, creates a normalized WABA+phone unique index, and stores tenant-bound throughput webhook signals using fingerprints/digests rather than raw phone/callback payload. Its comment explicitly treats tiers as operational metadata, not account restrictions. No migration was applied in this run.
+- Attendance `StreamServiceTest` has two Mockito tests proving tenant-scoped `findByIdAndTenantIdForUpdate` is invoked before update/deactivation; this does not prove PostgreSQL lock ordering. The path is `academics/service/StreamServiceTest.java`, not an attendance-package test.
+- Existing Finance final-send PostgreSQL test harness requires `PHASE1_TEST_DATABASE_URL` and skips when absent; it uses Flyway with `cleanDisabled(true)`. Its currently fetched fixture covers invoice and generic/homework paths, not payment/receipt linkage.
+
+### Checklist and next milestone
+- WhatsApp queue, claim, worker, migration and shared final-send: source/schema inspected; payment-purpose and payment/receipt relationships **NOT IMPLEMENTED**.
+- Finance payment event/receipt: existing transactional path and SUCCESS replay semantics remain the source contract; receipt consumer must use durable event/outbox and independent idempotency.
+- Next implementation remains one coordinated additive change: explicit purpose; tenant-safe payment and receipt references/FKs/indexes; queue validation and idempotency comparison; claim projection and claim-fenced final-send; payment SUCCESS + invoice + receipt ownership validation; lock-order analysis compatible with Finance payment→invoice→receipt ordering; PostgreSQL tests for partial/full payments, duplicate event, wrong tenant, reversed/void payment, opt-out race, concurrent verification/dispatch and provider failure isolation.
+- Partial receipt amount must equal the settled payment amount and remain eligible even when invoice balance is non-zero. Existing invoice reminder cancellation semantics must remain unchanged.
+- Attendance follow-up: add deterministic two-transaction PostgreSQL tests for update/deactivation lock ordering and verify any stream/session outbox publication shares the intended transaction. Do not infer this from Mockito invocation tests.
+
+### Work performed, verification and limitations
+- Completed fresh compare and re-fetch of the queue, claim, worker, final-send, V61 migration and relevant unit/PostgreSQL test sources. This run did not execute Maven, PostgreSQL/Testcontainers, frontend checks or CI.
+- No application source, tests, dependencies or migrations were modified. The remote GitHub connector is not a checked-out build workspace; attempting a coordinated queue/claim/schema/final-send change without compile and database validation would be unsafe. No partial queue-only implementation was made.
+- No exact-head CI claim is made for this documentation checkpoint.
+
+### Safety
+Remote GitHub inspection and this audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access or alter the user's local checkout or uncommitted changes.
