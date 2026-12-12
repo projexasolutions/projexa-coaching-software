@@ -5305,3 +5305,38 @@ Re-fetched the following exact branch blobs:
 
 ### Safety
 Documentation-only update on the dedicated audit branch. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. GitHub remote operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 19:08 IST
+
+### Repository and exact-head CI re-verification
+
+- Confirmed PR #10 remains open, draft, unmerged, with base `feat/phase-1-auth-access` and head `audit/continuous-bugfix-loop-2026-11` at `61e9bac2a40a32395cf3dddedd7dddeb12466276`.
+- Recomputed comparison: **1,157 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Retrieved push workflow #2090 (run 48975242522) and PR workflow #2091 (run 48975247913) for that exact head. Both completed successfully with all four jobs: static source/migration checks, API Maven/PostgreSQL tests, web unit/Playwright/production build, and backend-authenticated browser tenant isolation. This is exact-head CI evidence, not a claim that unimplemented feature coverage exists.
+
+### WhatsApp / Finance source re-audit
+
+- Re-fetched `WhatsAppMessageQueueService.java`, `WhatsAppMessageClaimService.java`, `FinanceInvoiceReminderFinalSendService.java` and the current `WHATSAPP_ROADMAP.md` from the audit branch.
+- Queue idempotency currently compares recipient, template/language, parameter digest, invoice/reminder metadata, recipient ownership and homework assignment metadata. The persisted queue request has no explicit message-purpose discriminator and no payment/receipt IDs.
+- Claim projection returns invoice/reminder and homework linkage only; it does not return payment or receipt identity. The final-send claim fence likewise checks those existing fields only.
+- Shared final-send locks tenant, settings, approved template, recipient consent, optional invoice, homework state, queue claim, recipient ownership and rate-limit reservation before provider send. It does not yet lock/validate a successful payment and its tenant-owned receipt.
+- Existing due/overdue reminder synchronization and invoice paid-state suppression are already implemented; do not rebuild them. The remaining distinct gap is `finance.payment.confirmed` → durable idempotent receipt queue → claim → payment/receipt-aware final-send.
+- Preserve the transactional Finance event/outbox. A replayed successful payment returns its existing receipt without republishing the event, so the consumer must be idempotent independently. A partial payment receipt is for the successful payment amount and must not be suppressed merely because the invoice retains a balance.
+- V61 is explicitly phone-throughput operational metadata, not a WABA account-restriction ledger. V62 remains contract-blocked pending Meta-owned fixtures that establish account-event identity, scope and ordering; do not infer expiry from `waba_ban_date`.
+
+### Attendance verification gap
+
+- Existing `StreamServiceTest` remains Mockito-based for tenant-qualified pessimistic-lock invocation. It does not prove two-transaction PostgreSQL lock ordering. The deterministic create-first/deactivate-first tests and session-close/outbox rollback assertion remain open; no production defect is newly established by this inspection.
+
+### Module status and next milestone
+
+- WhatsApp M1–M5 foundations and webhook/template/consent/automation surfaces remain as documented in `WHATSAPP_ROADMAP.md`; worker and dispatch gates remain default-disabled. No live Meta setup or delivery is claimed.
+- Finance due/overdue reminders: existing shared final-send and paid-state synchronization; verified previously. Finance payment-confirmation receipts: **in progress / not implemented**.
+- Attendance lock-order integration coverage: **pending**.
+- Next application milestone: implement a typed `PAYMENT_RECEIPT` message path end-to-end (migration, queue validation/idempotency, claim projection/fencing, payment+receipt+tenant validation in shared final-send, consent synchronization, PostgreSQL tests). Then complete Attendance deterministic PostgreSQL concurrency and outbox atomicity tests.
+
+### Verification limits and safety
+
+- This checkpoint was remote source/CI inspection and audit documentation only. No application code, test, dependency or migration was changed. No local checkout is exposed by the GitHub connector, so local uncommitted work cannot be inspected or altered.
+- No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
