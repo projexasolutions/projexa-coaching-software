@@ -5471,3 +5471,29 @@ No merge, force-push, base mutation, destructive migration, production database 
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 01:08 IST
+
+### Finance idempotent retry: controller behavior refined
+- Re-fetched current branch source: `FinanceController.java` blob `865ef78506ce28f3b9d8130d8002d04815718f82`, `Phase1Pages.tsx` blob `c84e013dbb99708fd3aba664788b2d860762e8b2`, and `FinanceControllerTest.java` blob `f67d3c951651c05823cfeaf146a370673349c0e3`.
+- The earlier note called for a separate reconciliation endpoint. That is not necessarily required: `POST /finance/payments` already looks up the tenant-scoped idempotency key and returns the existing payment when invoice, amount and gateway match; it rejects a changed payload with `IDEMPOTENCY_CONFLICT`. Therefore an identical retry is itself the safe reconciliation request, and preserves the original payment ID/status.
+- Confirmed UI defect remains: after a failed request the key is retained but amount is editable. The dialog can also be dismissed after an ambiguous failure; reopening resets the in-memory key. This makes the current UI unable to guarantee same-key retry across dismissal/reload.
+- Safe implementation direction: freeze the submitted amount and retain the same key after first dispatch; make retry resend the exact original payload. Consume the idempotent response and show the returned payment ID/status, so a lost response can reconcile to the original PENDING or SUCCESS record. Do not rotate the key or permit a new payment attempt while the outcome is unresolved. A durable client recovery strategy is required before claiming protection across dialog dismissal or page reload; avoid persisting payment payloads or keys in browser storage without a deliberate security/privacy review.
+- Existing controller tests cover changed invoice and changed gateway conflicts, but the fetched test excerpt does not establish changed-amount conflict coverage or UI behavior coverage. Add a controller test for changed amount and component tests for same-key/same-amount retry, changed amount locked, ambiguous failure followed by reconciliation, and duplicate submission suppression.
+
+### Current repository checkpoint
+- Dedicated branch lookup returned `audit/continuous-bugfix-loop-2026-11`; compare against `feat/phase-1-auth-access` remains **1,163 ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched audit document blob: `4e5054ea44aa043bc295f7140adfbfb48f94bf6a` before this entry.
+- Push workflow for commit `7146e1b93813d4f0834e549f00f465872a90f4e7` completed successfully (run `49011273577`, conclusion success). This is not a run for the new audit documentation commit and does not verify application behavior.
+
+### Checklist and status
+- [x] Verify tenant-scoped idempotency lookup and exact-payload replay behavior in controller source.
+- [x] Refine the prior recommendation: reuse existing POST idempotency path rather than inventing a separate reconciliation endpoint.
+- [ ] Freeze amount and replay exact original payload/key in PaymentDialog; consume returned payment ID/status.
+- [ ] Define safe behavior for dismissal/reload during ambiguous outcomes and add UI/controller regression tests.
+- [ ] Continue typed `PAYMENT_RECEIPT` queue and Attendance PostgreSQL concurrency/outbox milestones as previously recorded.
+
+### Verification limits and safety
+- This checkpoint performed remote source and workflow metadata inspection only. No frontend/API tests, build, Playwright, Maven or PostgreSQL test was run. No application source, test, schema, dependency or migration was changed.
+- No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
