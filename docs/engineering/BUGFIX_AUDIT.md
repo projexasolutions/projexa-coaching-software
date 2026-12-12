@@ -5397,3 +5397,49 @@ No merge, force-push, base mutation, destructive migration, production database 
 - This run re-fetched source, verified exact-head GitHub CI, and updated this audit document only. No Maven or PostgreSQL command was run in a local workspace; CI results above are GitHub-hosted workflow evidence, not a locally reproduced test run.
 - No application source, tests, dependencies, schema or migration changed. The GitHub connector exposes remote repository operations but not the user's local checkout or uncommitted changes.
 - No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 23:08 IST
+
+### Repository and exact-head verification
+- Re-fetched PR #10: open, draft, unmerged; base `feat/phase-1-auth-access`, head `audit/continuous-bugfix-loop-2026-11`, exact head `f0c55dcc5bd9240eb0269771c98f6834c4472329`.
+- Compare remains **1,161 ahead / 0 behind** with merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched push workflow #2097 (run 48992760396) and PR workflow #2098 (run 48992766416) for the exact head. Both completed successfully; all four jobs passed in each: API, static, web, and backend-authenticated browser tenant isolation (8/8 total).
+
+### Fresh Finance source review
+Re-fetched:
+- `FinanceController.java` blob `865ef78506ce28f3b9d8130d8002d04815718f82`
+- `FinanceControllerTest.java` blob `f67d3c951651c05823cfeaf146a370673349c0e3`
+- `FinancePaymentVerificationPostgresTest.java` blob `68ee5f9e60f14166c99f49fbc41ef0c756056b84`
+- `Phase1Pages.tsx` and the payment dialog implementation.
+
+Confirmed:
+- `verifyPayment` locks the tenant-qualified payment and then the tenant-qualified invoice, validates the live balance, updates payment and invoice, creates the receipt, and publishes `finance.payment.confirmed` within the transaction. The SUCCESS replay returns the existing receipt without reapplying the balance or publishing another event.
+- Existing PostgreSQL tests cover concurrent verification of the same payment and competing partial payments; the prior audit's statement that payment verification itself had no PostgreSQL concurrency coverage is stale and is corrected by this checkpoint.
+- The UI generates and retains a request idempotency key across a failed `PaymentDialog.save()` attempt, which is correct for retrying an ambiguous network failure. However, the amount field remains editable after that failed attempt while the same key is retained. If the user changes the amount and retries, `FinanceController.existingPayment` correctly rejects the key with `IDEMPOTENCY_CONFLICT`. This is a reproducible UI state/validation gap, not a reason to rotate the key automatically: rotating after an ambiguous response could create a second pending payment. Next fix should preserve the original amount/key for retry and provide a safe reconciliation/new-attempt path only after the prior request outcome is known.
+- Current controller tests cover key reuse across different invoice/gateway, but do not cover changed amount with the same key or the PaymentDialog retry/edit sequence. Add service/controller and UI regression coverage before changing behavior.
+
+### Fresh WhatsApp / Automation source review
+- Re-fetched `AutomationExecutionService.java`, `WhatsAppMessageQueueService.java`, `WhatsAppMessageClaimService.java`, `WhatsAppDispatchWorker.java` and `FinanceInvoiceReminderFinalSendService.java`.
+- `SEND_WHATSAPP_TEMPLATE` is routed through the existing automation execution engine and `FinanceInvoiceReminderQueueGuard`; the legacy `SEND_WHATSAPP` action is intentionally rejected. Existing action snapshots, run idempotency, cooldown/depth checks, action ledger, disabled-rule cancellation, retry claims and claim fencing remain the shared execution mechanism.
+- Queue request/insert/lookup and claim projection still contain invoice-reminder and homework-assignment linkage only. There is no explicit `PAYMENT_RECEIPT` purpose, payment ID or receipt ID.
+- The production worker delegates all message types through `sendAny` and the shared final-send transaction. Final-send currently locks tenant/settings/template/consent, optional invoice, homework state, claim and recipient ownership before rate reservation/provider send. It has no payment-specific SUCCESS, receipt ownership or settled-amount check.
+- Therefore the exact remaining WhatsApp Finance gap is durable `finance.payment.confirmed` → idempotent typed receipt queue → claim projection/fencing → payment/receipt-aware shared final-send. Do not duplicate the existing invoice reminder path or create another worker.
+
+### Module checklist and next milestones
+- [x] Verify PR state, branch divergence and exact-head CI jobs.
+- [x] Reconcile Finance verification transaction and existing PostgreSQL concurrency tests.
+- [x] Identify PaymentDialog changed-amount/same-idempotency-key retry gap.
+- [x] Reconfirm Automation Engine action routing and existing WhatsApp worker/final-send boundary.
+- [ ] Add Finance UI/controller regression tests for ambiguous retry with unchanged amount and changed amount under the same key; implement a safe reconciliation state without rotating a key while outcome is ambiguous.
+- [ ] Implement typed `PAYMENT_RECEIPT` end-to-end: additive tenant-safe schema linkage, queue validation/idempotency, claim projection/fencing, payment SUCCESS + receipt ownership + amount checks, and PostgreSQL partial/full/duplicate/wrong-tenant/reversed/consent-race/provider-failure tests.
+- [ ] Complete independent-transaction Attendance PostgreSQL lock-order and session-close/outbox atomicity tests.
+- [ ] Keep V62 account-restriction work blocked pending authoritative Meta-owned signed fixtures for event identity, WABA scope and ordering.
+
+### Verification and limitations
+- Exact-head GitHub push and PR workflows both passed 4/4 jobs. No new code or test was changed in this checkpoint; this does not verify the newly identified PaymentDialog edge case or the missing payment-receipt path.
+- Source inspection and CI were remote. No separate local Maven/PostgreSQL/browser run was performed.
+- Only this audit document is updated. No application source, tests, dependencies, schema or migration changed. No new CI result is claimed for this documentation commit.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The GitHub connector does not expose or modify the user's local checkout or uncommitted local changes.
