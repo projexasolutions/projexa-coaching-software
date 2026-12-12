@@ -4924,3 +4924,33 @@ Re-fetched current branch source and tests:
 
 ### Safety
 Remote source inspection and this audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-12 06:08 IST
+
+### Repository and exact-head CI
+- Fresh GitHub compare: `audit/continuous-bugfix-loop-2026-11` is **1,146 ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Latest branch checkpoint inspected: `b2f6752b50eb0ef0a405910fad191994e77401c3`, documentation-only change.
+- Exact-head push run **48899630584** completed successfully; exact-head pull-request run **48899634454** completed successfully. Both runs report conclusion `success`. This verifies CI for the inspected checkpoint only.
+
+### Fresh source re-verification
+- Re-fetched `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`): request, INSERT, lookup and idempotency equality still carry invoice reminder and homework assignment linkage but no explicit purpose discriminator or payment/receipt IDs. Validation rejects simultaneous invoice and homework linkage, but cannot yet represent payment receipts as a first-class queue purpose.
+- Re-fetched `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`): claim SQL/projection still returns invoice/reminder, recipient ownership and homework fields only; payment/receipt identity is absent.
+- Re-fetched `FinanceController.java`: payment verification remains transactional and publishes `finance.payment.confirmed` after updating payment/invoice and ensuring receipt. No change to Finance verification is warranted; integration belongs downstream and must not call Meta inside the Finance transaction.
+- Re-fetched `WhatsAppDispatchWorker.java`: production worker uses the shared proxied final-send boundary. Extend that boundary by message purpose; do not introduce a parallel worker.
+- Re-fetched `apps/web/e2e/whatsapp-settings.spec.ts` (blob `af267cebc5cdb72424e073b79e294f99dce87f57`): browser coverage exercises unauthenticated redirect, owner/admin access, least-privilege template-only and message-history roles, secret fields remaining blank, and retryable settings/setup load failures. These are mocked UI/API tests; they do not prove live Meta connectivity or provider delivery.
+
+### Findings and gates
+- Payment-receipt queue/claim/final-send remains **IN PROGRESS**, not implemented. Preserve existing invoice/homework compatibility and idempotency; add an explicit purpose discriminator and tenant-safe payment/receipt linkage only after full migration/FK chain inspection.
+- Required PostgreSQL regression cases remain: partial receipt independent of outstanding invoice balance; full receipt; duplicate event; wrong-tenant payment/receipt; consent revoked before final-send; verifier/dispatch race; provider failure isolation; existing paid-invoice reminder cancellation unchanged.
+- Attendance independent-transaction PostgreSQL lock-order tests and session-close/outbox rollback atomicity remain **PENDING**. Unit-level repository-lock invocation is not equivalent evidence.
+- WhatsApp settings UI E2E is covered with mocks; provider approval, live credential validation, approved production templates and actual delivery remain externally unverified. No production worker activation.
+
+### Work performed, limitations and next milestone
+- Recomputed branch divergence; fetched latest audit document, branch comparison, latest commit, exact-head push/PR workflow runs, queue, claim, worker, Finance controller and WhatsApp settings Playwright suite.
+- Appended this evidence checkpoint to the audit document. No application source, test or migration was changed. Remote GitHub access is available, but this environment has no checked-out working tree or Maven/PostgreSQL runtime; avoid partial multi-file contents-API edits for the payment receipt contract.
+- Next: implement typed message purpose and payment/receipt linkage across queue, claim and shared final-send in a checked-out testable workspace; add only a forward-only migration after verifying all relevant schema constraints; run focused PostgreSQL tests and exact-head CI. Then finish Attendance transaction concurrency and outbox atomicity tests.
+
+### Safety
+Remote source inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
