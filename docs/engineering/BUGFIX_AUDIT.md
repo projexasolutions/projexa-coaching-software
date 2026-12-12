@@ -5084,3 +5084,27 @@ Remote repository inspection and this audit-document append only. No merge, forc
 ### Work performed, limitations and safety
 - This was a remote source/schema/test audit and documentation append only. No application code, tests, dependency or migration changed; no Maven/PostgreSQL execution is claimed. The connector does not provide a checked-out working tree.
 - No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 13:08 IST
+
+### Repository integrity and exact-head CI
+- Re-fetched the audit branch ref: head is `e8b92484bf64bedacda99bdee559088e9dec3982`.
+- Fresh compare against `feat/phase-1-auth-access`: **1,151 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- PR #10 is open, draft, mergeable and unmerged; base is `feat/phase-1-auth-access`. No merge or base update.
+- Exact-head push workflow run **48937364607** completed successfully: `api`, `static`, `web` (unit tests, Playwright E2E and production build), and `Backend-authenticated browser tenant isolation` all succeeded.
+- Exact-head pull-request workflow run **48937368253** completed successfully with the same four jobs. This resolves the previous PR authenticated-browser failure; all 8 jobs across the two workflows passed. The retry did not reveal an application auth defect.
+
+### Finance → WhatsApp and Attendance status
+- Reconciled the existing source audit: Finance payment confirmation is published transactionally with receipt creation; a SUCCESS replay returns the existing receipt without republishing. Downstream receipt dispatch must consume the durable event/outbox and enforce its own idempotency.
+- Queue and claim currently lack a first-class payment-receipt purpose and payment/receipt identity. The shared final-send boundary and single production worker remain the correct extension points. Do not add a parallel worker or call Meta from Finance verification.
+- Receipt implementation remains **IN PROGRESS / NOT IMPLEMENTED**. Required coordinated changes: typed purpose in enqueue validation/SQL/idempotency; tenant-safe payment and receipt references; claim projection/fencing; payment-aware shared final-send with Payment → Invoice → Receipt lock ordering; PostgreSQL tests for partial/full receipts, duplicate events, wrong tenant, opt-out race, verifier/dispatch serialization and provider failure isolation. Partial payment receipt must not be suppressed by outstanding balance.
+- Attendance uses tenant-qualified pessimistic locking, but current unit tests are Mockito invocation checks. Independent-transaction PostgreSQL tests for session-create-first, deactivation-first and session-close/outbox rollback remain pending. No new production defect was reproduced in this read-only audit.
+
+### Work performed, limitations and next milestone
+- Re-fetched current audit branch head, audit document and PR metadata; recomputed divergence; inspected exact-head workflow jobs and step outcomes for both push and PR runs.
+- Updated this audit record with exact CI run IDs and job-level evidence. No application source, tests, dependencies or migrations were changed in this run. No local Maven/PostgreSQL execution is claimed; the GitHub connector does not expose a checked-out working tree for coordinated local edits.
+- Next: implement the typed payment-receipt lifecycle as one coordinated application change in a testable checkout, add PostgreSQL regression tests and run exact-head push/PR CI. Then finish Attendance transaction-order and outbox atomicity tests. Keep Meta account restriction V62 contract-gated; no live credentials, approved templates or delivery are claimed.
+
+### Safety
+Remote GitHub inspection and audit-document append only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
