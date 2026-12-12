@@ -5057,3 +5057,30 @@ Remote source inspection and audit-document update only. No merge, force-push, b
 
 ### Safety
 Remote repository inspection and this audit-document append only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-12 11:08 IST
+
+### Repository integrity and source re-verification
+- Fresh compare against `feat/phase-1-auth-access`: **1,150 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. Target audit branch exists. No base mutation or merge.
+- Re-fetched `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`), `WhatsAppMessageClaimService.java` (`5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`), `WhatsAppDispatchWorker.java` (`1766dda530ae9bbfa8f85ae4ace4549c5d89bf00`) and located the exact shared final-send source `whatsapp/FinanceInvoiceReminderFinalSendService.java` (blob `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`).
+- Queue INSERT/LOOKUP, idempotency comparison and claim projection still carry invoice reminder and homework assignment metadata, but no explicit message purpose or payment/receipt IDs. The claim remains fenced by token; stale ambiguous claims go to manual review.
+- The exact production worker calls the shared proxied `sendAny(claim)` boundary when wired. The boundary serializes tenant status, settings, approved template, consent, optional invoice state, homework state, claim ownership, recipient ownership and rate reservation before the bounded provider request. Preserve this single worker/boundary; do not add a parallel dispatcher.
+- Re-fetched `WhatsAppMessageQueueServiceTest.java`: coverage includes protected payload idempotency, conflict rejection, invoice metadata, recipient ownership, malformed metadata and disabled/unconnected settings. It has no payment-purpose/receipt cases.
+- Re-fetched `FinanceInvoiceReminderFinalSendPostgresTest.java`: existing PostgreSQL fixture covers shared final-send locking and finance/homework paths; no payment receipt linkage/partial-payment final-send case is present in the visible fixture contract.
+- Re-fetched `FinanceController.verifyPayment()`: payment is locked before tenant-qualified invoice; successful payment updates invoice and creates/retrieves receipt; `finance.payment.confirmed` is published in the same transaction. Re-verification of SUCCESS returns the existing receipt idempotently and does not republish the event. Consume the durable event/outbox; do not rely on a repeated verify call.
+- Re-fetched `StreamServiceTest.java`: exactly two Mockito tests assert tenant-scoped pessimistic-lock repository invocation for update/deactivation. They do not prove PostgreSQL transaction ordering. Independent-transaction PostgreSQL lock-order tests and session-close/outbox rollback test remain open.
+- Re-fetched V61: it is a tenant-bound phone throughput signal ledger and normalized unique WABA/phone mapping, not an account restriction ledger. V62 account lifecycle remains contract-limited; no expiry inference from `waba_ban_date`.
+
+### Concrete implementation contract / next milestone
+- Finance payment receipts remain **IN PROGRESS / NOT IMPLEMENTED**. Implement a typed purpose (at minimum `INVOICE_REMINDER`, `HOMEWORK_REMINDER`, `PAYMENT_RECEIPT`) consistently across enqueue request validation, SQL INSERT/LOOKUP, idempotency comparison, claim SQL/record, migration constraints and shared final-send policy.
+- Add tenant-safe payment/receipt linkage only after inspecting complete payment/receipt DDL and existing foreign keys. Preserve Payment → Invoice → Receipt lock order. For partial payment, receipt amount is the successful payment amount and the receipt remains eligible regardless of outstanding invoice balance. Revalidate SUCCESS state, tenant/receipt/payment/invoice/student linkage, current recipient ownership, consent, approved template and claim fencing immediately before send.
+- Add PostgreSQL tests: partial/full receipt, duplicate event/idempotency, wrong tenant, opt-out race, verifier-vs-dispatch serialization, provider failure isolation, and unchanged paid-invoice reminder cancellation. Keep provider calls outside Finance verification transaction.
+- Attendance next: two deterministic independent-transaction PostgreSQL lock-order tests (session-create-first and deactivation-first), plus session-close/outbox rollback atomicity. Avoid sleep-based race assertions.
+- V62 remains blocked on Meta-owned signed fixtures for event identity, WABA scope, event time/order, restriction discriminator and expiry semantics. Do not infer partner lifecycle or allow REINSTATE to override tenant/operator disablement, consent, template approval, recipient ownership or Finance policy.
+- No exact-head CI status is asserted in this checkpoint: the compare response supplied divergence and merge base but not the audit branch head SHA. Resolve the exact head before querying push/PR runs; never reuse prior checkpoint CI.
+
+### Work performed, limitations and safety
+- This was a remote source/schema/test audit and documentation append only. No application code, tests, dependency or migration changed; no Maven/PostgreSQL execution is claimed. The connector does not provide a checked-out working tree.
+- No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted changes.
