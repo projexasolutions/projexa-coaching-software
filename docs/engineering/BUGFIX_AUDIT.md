@@ -5443,3 +5443,31 @@ Confirmed:
 
 ### Safety
 No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. The GitHub connector does not expose or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 00:08 IST
+
+### Repository state and source re-verification
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,162 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the current `PaymentDialog` implementation in `apps/web/src/features/Phase1Pages.tsx` (blob `c84e013dbb99708fd3aba664788b2d860762e8b2`) and the current audit document. The dialog creates an idempotency key before its first request, retains that key after any caught error, but leaves the amount input editable whenever `pending` and `busy` are false. A retry after editing therefore sends a different amount with the same key. This can produce the backend's expected idempotency conflict; rotating the key blindly is unsafe because the first request may have committed despite a lost response.
+- The safe UI direction is to bind the retry payload to the original amount/key while the request outcome is ambiguous, and provide a separate reconciliation path before allowing a genuinely new attempt. Do not infer that every HTTP/network error is safe to retry with a new key.
+- Re-fetched the existing `StreamServiceTest.java`: it still has two Mockito-only tests for tenant-qualified lock calls; independent-transaction PostgreSQL lock-order tests remain unverified.
+- Re-fetched WhatsApp queue/claim source in the current branch. Queue and claim identity still cover invoice-reminder and homework-assignment purposes, not payment ID/receipt ID. The single dispatch worker and shared final-send boundary remain the integration points; no second worker should be introduced.
+
+### Module checklist / next milestone
+- [x] Recompute branch divergence and merge base.
+- [x] Reconfirm PaymentDialog's retained-key/editable-amount mismatch from the exact current source.
+- [x] Reconfirm Attendance test scope and WhatsApp queue/claim identity.
+- [ ] Add a frontend regression test proving that after an ambiguous failed submission, retry preserves both the original amount and idempotency key; verify a new payment attempt is unavailable until the original outcome is reconciled.
+- [ ] Implement the minimal PaymentDialog state fix and run web unit tests, Playwright and production build.
+- [ ] Implement typed `PAYMENT_RECEIPT` end-to-end: additive tenant-safe schema linkage, queue validation/idempotency, claim projection/fencing, and successful-payment/receipt-owner/amount checks in the existing final-send boundary.
+- [ ] Add PostgreSQL coverage for partial/full payment, duplicate durable event, wrong tenant, reversed/void payment, receipt mismatch, consent revocation race and provider failure isolation.
+- [ ] Add deterministic independent-transaction Attendance PostgreSQL tests for both stream lock orders and session-close/outbox atomicity.
+- [ ] Keep V62 account-restriction enforcement blocked until Meta-owned signed fixtures establish event identity, WABA scope and ordering.
+
+### CI and verification limits
+- Re-fetched push workflow #2097 (run 48992760396) and PR workflow #2098 (run 48992766416) for commit `f0c55dcc5bd9240eb0269771c98f6834c4472329`; both completed successfully with four successful jobs each (API, static, web, backend-authenticated browser tenant isolation). These are prior-head results and do not verify this checkpoint or the newly documented UI defect.
+- This run performed remote source inspection only. No Maven, PostgreSQL, frontend unit, Playwright or build command was executed locally. No application source, tests, dependencies, schema or migrations were changed.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted changes.
