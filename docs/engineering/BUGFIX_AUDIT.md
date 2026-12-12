@@ -5138,3 +5138,39 @@ Remote GitHub inspection and audit-document append only. No merge, force-push, b
 
 ### Safety
 Remote GitHub inspection and audit-document update only. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-12 15:08 IST
+
+### Repository state and exact-head CI evidence
+- Fresh compare: audit branch is **1,153 commits ahead / 0 behind** feat/phase-1-auth-access; merge base remains 458fa5628e0cca60500046887c17be3011e731d4.
+- Exact current audit-branch commit SHA was not exposed by the compare response; CI results below are attributed only to the workflow runs returned by GitHub, not inferred to be current-head CI.
+- Push workflow run **48953400513** (run #2082) completed successfully. Jobs: api, static, web, Backend-authenticated browser tenant isolation — all success.
+- Pull-request workflow run **48953404500** (run #2083) completed successfully with the same four jobs — all success. Eight successful jobs across both runs.
+
+### WhatsApp queue/claim/worker/final-send re-verification
+- Re-fetched current branch blobs:
+  - WhatsAppMessageQueueService.java: 7efeb1aad3352981f999a2dc08b4750da2e00985
+  - WhatsAppMessageClaimService.java: 5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757
+  - WhatsAppDispatchWorker.java: 1766dda530ae9bbfa8f85ae4ace4549c5d89bf00
+  - FinanceInvoiceReminderFinalSendService.java: 6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e
+  - StreamServiceTest.java: 9b4f963edb846e5bd4874d68a8a5014e116a1ea8
+- Queue INSERT/LOOKUP carries invoice/reminder and homework-assignment fields but no explicit message-purpose discriminator or payment/receipt identity. Claim projection carries those domain linkages only.
+- Worker has one dispatch path and its deployment gate defaults to disabled. It delegates to the shared final-send boundary. Do not introduce a parallel worker or call the provider from Finance verification.
+- Payment/receipt state validation is absent from the re-fetched queue/claim linkage. The implementation gap remains unresolved.
+- StreamServiceTest contains Mockito lock-invocation tests only; these do not prove independent PostgreSQL transaction ordering or session-close/outbox rollback.
+
+### Module status and next milestone
+- Finance payment event/receipt creation: transactional source path exists; SUCCESS replay returns the existing receipt without republishing. Downstream receipt processing must consume the durable event/outbox and implement independent idempotency.
+- WhatsApp payment receipt: **IN PROGRESS / NOT IMPLEMENTED**. Coordinated changes remain required across message purpose, queue validation/SQL/idempotency, tenant-safe payment/receipt relationships, claim projection/fencing, final-send validation and PostgreSQL tests.
+- Partial-payment receipt amount must equal the successful payment amount and remain eligible regardless of invoice outstanding balance. Preserve Payment → Invoice → Receipt lock order and prove compatible dispatch locking to avoid deadlocks.
+- Required tests: partial/full payment, duplicate event, wrong tenant, invalid/reversed payment, consent revocation race, concurrent verify/dispatch, provider failure isolation and unchanged paid-invoice reminder cancellation.
+- Attendance remains **PENDING POSTGRESQL VERIFICATION**: deterministic independent-transaction lock-order cases plus session-close/outbox rollback.
+- Next: complete schema/FK inspection and implement the receipt lifecycle as one coordinated change in a checkout with Maven + PostgreSQL/Testcontainers verification. Then run exact-head push/PR CI.
+
+### Work performed, limitations and safety
+- Fresh branch comparison, workflow job inspection and re-fetch of five interconnected source files. No Maven build, PostgreSQL test, frontend build or live Meta request was executed in this remote inspection environment.
+- No application code, tests, dependencies or migrations were modified. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+### Safety
+No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
