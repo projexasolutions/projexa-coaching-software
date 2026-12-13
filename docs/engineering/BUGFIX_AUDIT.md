@@ -5883,3 +5883,42 @@ Payment-confirmation WhatsApp receipt dispatch remains outstanding: typed `PAYME
 - No Maven, Testcontainers/PostgreSQL, frontend, Playwright or CI execution occurred in this run. The new regression assertion and migration are **implemented but not yet executed**.
 - No production database operation, migration execution, data deletion, secret alteration, live Meta request, provider send, worker activation, merge, rebase or force update.
 - Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+## 2026-12-13 — V62 migration CI follow-up
+
+### Exact-head CI findings
+
+The push and pull-request workflows for the V62 checkpoint (runs #2140 and #2141) both completed with the same API test failure. Static checks, frontend unit tests, Playwright, production build, and authenticated browser tenant-isolation jobs passed in both workflows.
+
+The API suite ran 477 tests; two migration bootstrap tests failed only because they still asserted that the latest Flyway version was 61:
+- `PhaseOnePostgresMigrationTest.allMigrationsIncludingPhaseOneAuthMigrationsApplyToFreshPostgres`: expected 61, actual 62.
+- `PhaseOnePostgresMigrationIT.allMigrationsIncludingPhaseOneAuthMigrationsApplyToFreshPostgres`: expected 61, actual 62.
+
+The CI log confirms Flyway successfully validated all 62 migrations and applied V62 on PostgreSQL 17 before these stale assertions failed. AttendanceControllerTest passed (13 tests), but the dedicated migration bootstrap assertions must be updated to version 62.
+
+### Corrections committed
+
+- Updated the shared PostgreSQL migration bootstrap test to expect at least 62 applied migrations and current version 62.
+- Updated the Testcontainers PostgreSQL 17 migration integration test to expect at least 62 applied migrations and current version 62.
+- No production SQL, schema, or data changes were made by these test-only corrections.
+
+Commits:
+- `c43d1691a338ae096aec297230d0277167c25d0c` — shared migration test expectation.
+- `442b4d169cf2b1c9158c21b79c826af449dbd415` — Testcontainers migration test expectation.
+
+### Verification status and next steps
+
+- [x] Exact-head push/PR CI failure isolated to stale migration-version assertions.
+- [x] Both stale test expectations updated on the audit branch.
+- [ ] Re-run targeted Maven migration tests and full API suite.
+- [ ] Re-run exact-head push and PR CI for the corrected head.
+- [ ] Add explicit catalog assertion for the V62 unique index definition and PostgreSQL NULLS NOT DISTINCT behavior.
+- [ ] Add concurrent independent-transaction Attendance slot insertion test.
+- [ ] Add deterministic stream deactivation/session creation ordering and attendance-close/outbox rollback integration tests.
+
+The earlier CI output shows the migration itself applied successfully on a fresh PostgreSQL 17 service database, but the two corrected test files have not yet been executed. Do not mark V62 fully verified until the rerun passes.
+
+### Safety
+
+The test-only updates were made through the GitHub contents API on `audit/continuous-bugfix-loop-2026-11`. No local checkout, base branch, secrets, production database, migration execution, or user data were accessed or modified. No merge, force update, or WhatsApp provider send occurred.
