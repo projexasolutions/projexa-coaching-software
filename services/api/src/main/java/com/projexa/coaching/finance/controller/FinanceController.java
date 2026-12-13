@@ -69,7 +69,7 @@ public class FinanceController {
     if(idempotencyKey==null||idempotencyKey.isBlank())idempotencyKey=UUID.randomUUID().toString();
     if(idempotencyKey.length()>200)throw new ApiException("VALIDATION_ERROR","Idempotency key must not exceed 200 characters");
 
-    List<Map<String,Object>> existing=db.queryForList("select id,invoice_id,status,amount,gateway from payments where tenant_id=? and idempotency_key=?",t,idempotencyKey);
+    List<Map<String,Object>> existing=db.queryForList("select p.id,p.invoice_id,p.status,p.amount,p.gateway,r.receipt_number from payments p left join receipts r on r.payment_id=p.id and r.tenant_id=p.tenant_id where p.tenant_id=? and p.idempotency_key=?",t,idempotencyKey);
     if(!existing.isEmpty())return existingPayment(existing.get(0),req.invoiceId(),amount,gateway);
 
     BigDecimal due=decimal(inv.get("amount")).subtract(decimal(inv.get("paid_amount")));
@@ -144,7 +144,11 @@ public class FinanceController {
     BigDecimal priorAmount=decimal(prior.get("amount"));
     String priorGateway=String.valueOf(prior.get("gateway"));
     if(!invoiceId.equals(priorInvoice)||amount.compareTo(priorAmount)!=0||!gateway.equals(priorGateway))throw new ApiException("IDEMPOTENCY_CONFLICT","Idempotency key was already used for a different invoice, amount, or gateway.");
-    return Map.of("paymentId",prior.get("id"),"invoiceId",priorInvoice,"status",prior.get("status"),"verified","SUCCESS".equals(prior.get("status")),"idempotent",true);
+    Map<String,Object> result=new LinkedHashMap<>();
+    result.put("paymentId",prior.get("id"));result.put("invoiceId",priorInvoice);result.put("status",prior.get("status"));
+    result.put("verified","SUCCESS".equals(prior.get("status")));result.put("idempotent",true);
+    if(prior.get("receipt_number")!=null)result.put("receiptNumber",prior.get("receipt_number"));
+    return result;
   }
 
   private String ensureReceipt(UUID tenantId,UUID paymentId){
