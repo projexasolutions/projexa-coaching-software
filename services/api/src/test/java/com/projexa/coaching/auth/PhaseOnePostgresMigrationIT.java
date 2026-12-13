@@ -39,8 +39,8 @@ class PhaseOnePostgresMigrationIT {
             var result = flyway.migrate();
 
             assertTrue(result.success);
-            assertTrue(flyway.info().applied().length >= 61);
-            assertEquals("61", flyway.info().current().getVersion().getVersion());
+            assertTrue(flyway.info().applied().length >= 62);
+            assertEquals("62", flyway.info().current().getVersion().getVersion());
 
             try (Connection connection = DriverManager.getConnection(jdbcUrl, username, password);
                  Statement statement = connection.createStatement()) {
