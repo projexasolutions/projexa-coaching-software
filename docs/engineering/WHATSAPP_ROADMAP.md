@@ -1,6 +1,6 @@
 # Projexa Coaching OS — WhatsApp automation roadmap
 
-## Current implementation snapshot — 2026-12-12
+## Current implementation snapshot — 2026-12-13
 
 - **M1 settings/provider foundation:** tenant-scoped settings, encrypted credentials, restricted access, official Meta Cloud API abstraction and mocked connection checks are implemented and CI-verified. Live Meta account setup and provider delivery remain external blockers.
 - **M2 outbound dispatch:** persisted queue, claim fencing, idempotency, retry/backoff, rate limits, cancellation, dead-letter handling and shared final-send transaction are implemented. The worker remains default-disabled.
@@ -16,8 +16,9 @@
 - **Latest UI checkpoint:** M7b-14 tenant-safe settings/template/message lifecycle verified in CI #1396/#1397; later frontend/backend authenticated browser CI is tracked separately below.
 - **M7b-20 template quality/category:** verified in push/PR CI #1524/#1525; V60 remains unapplied to production.
 - **M7b-21a phone throughput:** V61 backend signal ledger verified in CI #1562/#1563. The Settings field-name correction for `providerMessagingLimitTier` was verified by push/PR CI #1579/#1580. These signals are operational metadata only and do not represent account restrictions.
-- **M7b-21b WABA account lifecycle:** contract refinement only; implementation is not verified. Meta documents `account_update` / `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, `REINSTATE` and `waba_ban_date`; no expiry semantics are inferred. V62 schema/parser/final-send enforcement remain pending Meta-owned signed fixtures and deterministic ordering tests.
-- **Next:** resolve V62 event identity, scope and ordering from Meta-owned fixtures; then implement append-only account-state handling and final-send enforcement with PostgreSQL regression tests. Attendance PostgreSQL lock-order tests and Finance mounted-component race tests also remain open.
+- **M7b-21b WABA account lifecycle:** contract refinement only; implementation is not verified. Meta documents `account_update` / `ban_info.waba_ban_state` values `FLAGGED`, `DISABLE`, `REINSTATE` and `waba_ban_date`; no expiry semantics are inferred. V62 has since been allocated to the forward-only Attendance nullable-subject uniqueness correction. WABA account-state schema/parser/final-send enforcement therefore move to the next unused migration version (currently planned as V63), still gated on Meta-owned signed fixtures and deterministic ordering tests.
+- **Attendance uniqueness correction:** V62 adds PostgreSQL 15+ `NULLS NOT DISTINCT` enforcement for nullable-subject attendance slots, with a duplicate preflight that aborts rather than deleting or rewriting historical rows. Controller duplicate detection now uses `IS NOT DISTINCT FROM`. Migration and controller regression assertion are committed; Maven/PostgreSQL execution and exact-head CI are pending.
+- **Next:** resolve WABA event identity, scope and ordering from Meta-owned fixtures before V63; execute V62 against a dedicated PostgreSQL 17 test database, add deterministic Attendance transaction-order/outbox rollback tests, and complete Finance mounted-component race coverage.
 
 **Branch:** audit/continuous-bugfix-loop-2026-11  
 **Status date:** 2026-12-12  
