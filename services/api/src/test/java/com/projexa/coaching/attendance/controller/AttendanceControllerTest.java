@@ -148,6 +148,15 @@ class AttendanceControllerTest {
         assertTrue(lockSql.getAllValues().get(2).contains("from streams"));
         assertTrue(lockSql.getAllValues().get(2).contains("active=true"));
         assertTrue(lockSql.getAllValues().get(2).contains("for update"));
+
+        var duplicateSql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(db, atLeastOnce()).queryForObject(duplicateSql.capture(), eq(Integer.class), any(Object[].class));
+        assertTrue(duplicateSql.getAllValues().stream()
+            .anyMatch(sql -> sql.contains("subject_id IS NOT DISTINCT FROM ?")),
+            "Duplicate detection must compare nullable subject IDs without a sentinel UUID.");
+        assertFalse(duplicateSql.getAllValues().stream()
+            .anyMatch(sql -> sql.contains("coalesce(subject_id")),
+            "A valid subject UUID must never alias the NULL subject slot.");
     }
     @Test
     void rejectsSubjectNotMappedToBatchClassAndAcademicYear() {
