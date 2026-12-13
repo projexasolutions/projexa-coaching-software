@@ -5804,3 +5804,39 @@ No new WhatsApp application implementation was made in this run. Existing tenant
 - No Maven test, frontend test, build or CI run was executed in this run.
 - No application source, test, dependency or migration was changed. Documentation only.
 - Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes. No merge, rebase, force-push, base mutation, destructive migration, production database operation, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 13:08 IST
+
+### Corrected Attendance ownership and concurrency evidence
+
+- Recomputed branch comparison against `feat/phase-1-auth-access`: **1,177 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched `AttendanceController.java` and `StreamService.java`. The actual session creation, stream/batch locking, duplicate-session precheck, closure and event publication path is in `services/api/src/main/java/com/projexa/coaching/attendance/controller/AttendanceController.java`; stream lifecycle mutation is in `academics/service/StreamService.java`. Earlier checkpoint wording that attributed session creation to StreamService was imprecise; this correction identifies the exact ownership.
+- `createSession` checks for a duplicate session before insert, while the method is transactional. This precheck alone does not prove concurrent duplicate prevention; that depends on the database unique constraint/index. The relevant migration/constraint was not established in this pass, so no race defect is asserted and no schema change is proposed.
+- `close` updates the session and publishes the closed event plus per-record absent/late events inside the annotated transaction. `JdbcDomainEventPublisher` inserts outbox rows using the same JDBC transaction; `OutboxPublisher` handles broker delivery separately. A forced outbox insert failure should therefore be tested against session status rollback.
+- Re-fetched existing PostgreSQL test examples. `HomeworkLifecycleConcurrencyPostgresTest` uses independent executor transactions and latches, but includes a 250ms sleep as a contention assertion; new Attendance tests should improve on this with deterministic barriers/observable lock state rather than copying the sleep-only assertion. Its cleanup deletes only rows for a generated tenant fixture. This run did not execute that test or its cleanup.
+- `FinanceInvoiceReminderEventRollbackPostgresTest` demonstrates a dedicated local database URL guard, Flyway with clean disabled, transaction proxying, injected publisher failure and retry. Its cleanup is fixture-tenant scoped. Do not run these tests against production; no database was accessed in this run.
+
+### Complete-unit Attendance checklist
+
+- [x] Controller routes and authority annotations inspected.
+- [x] Tenant context and tenant predicates in session/stream queries inspected.
+- [x] Session validation, subject/teacher eligibility and duplicate precheck inspected.
+- [x] Stream lifecycle pessimistic-lock path inspected.
+- [x] Session closure and transactional outbox publication inspected.
+- [ ] Confirm migration-level uniqueness for (tenant, batch, date, subject, start time), including nullable-value semantics.
+- [ ] Add deterministic PostgreSQL deactivation-first test.
+- [ ] Add deterministic PostgreSQL session-creation-first test.
+- [ ] Add session-close/outbox-failure rollback test.
+- [ ] Inspect attendance frontend API integration, stale-request handling and close/mark loading/error states as a single follow-up slice.
+- [ ] Run targeted Maven tests on a dedicated non-production database and exact-head CI.
+
+### WhatsApp roadmap status
+
+No WhatsApp application change was made. Keep payment-confirmation receipts in progress/pending until typed `PAYMENT_RECEIPT` queue identity, tenant-safe payment/receipt references, claim fencing, final-send payment and consent checks, and PostgreSQL tests are present. Keep Meta V62 blocked until authoritative Meta-owned fixtures establish event identity, account scope, ordering and timestamps. Existing foundations do not establish live Meta connection, template approval or delivery.
+
+### Verification and safety
+
+- Branch comparison and five source/document fetches succeeded. This is source-level inspection only; no Maven, frontend, Playwright, database or CI execution occurred.
+- Documentation only in this checkpoint. No application, test, dependency, schema or migration files changed.
+- No production database access, fixture cleanup, data deletion, secret change, destructive migration, live Meta request, provider send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
