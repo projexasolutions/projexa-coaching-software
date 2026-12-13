@@ -6011,3 +6011,35 @@ No WhatsApp application code changed in this checkpoint. Continue with the exist
 - This run used remote GitHub source and workflow inspection; it did not run a separate local Maven, frontend or database command.
 - Only this audit document was changed in this checkpoint. No application code, tests, dependency, schema or migration changed.
 - No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 18:08 IST
+
+### Repository and prior-fix recheck
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,188 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched V62 and `AttendanceController.createSession`. The migration groups nullable `start_time` through `COALESCE(start_time, TIME '00:00:00')`; the controller duplicate query uses the same normalization. This makes an omitted start time and explicit midnight equivalent, not merely two NULL subjects equivalent.
+- The request validation permits `startTime == null`; the frontend sends null when the optional start time is blank. The inspected contract does not establish whether blank means a midnight slot or an unspecified-time slot. This is a semantic ambiguity with observable uniqueness consequences, not yet a proven product defect. Do not silently change the V62 behavior or add V63 until the API/domain contract and original V10 index are checked.
+- The prior audit entry's CI-green results remain historical evidence for checkpoint #2147/#2148; this run did not obtain new workflow runs for the current branch head. No new Maven, PostgreSQL, frontend or Playwright execution occurred.
+
+### Attendance next acceptance criteria
+
+- [ ] Inspect the original V10 index and all create-session callers/DTO/UI semantics for nullable `start_time`.
+- [ ] Decide and document whether NULL and 00:00 are equivalent. If distinct, use native nullable uniqueness consistently in duplicate preflight, index and controller; if equivalent, add an explicit contract test.
+- [ ] Add PostgreSQL catalog assertion for `pg_index.indnullsnotdistinct`.
+- [ ] Add independent-transaction concurrent insertion test for the same NULL-subject slot.
+- [ ] Add deterministic stream deactivation/session-creation lock-order tests and session-close/outbox rollback test.
+- [ ] Add frontend tests for stale session-list response suppression and roster/summary retry.
+
+### WhatsApp architecture checkpoint
+
+- Re-fetched `WHATSAPP_ROADMAP.md`: the existing architecture records asynchronous `SEND_WHATSAPP_TEMPLATE`, provider-independent durable dispatch, consent/template final-send checks, and homework/results event foundations. Finance payment-confirmation message linkage and live receipt/balance preflight remain explicitly pending; invoice reminders are not payment receipts.
+- No payment-receipt code was added. The next milestone remains typed `PAYMENT_RECEIPT` queue identity, tenant-safe payment/receipt references, claim fencing, successful-payment/receipt ownership checks and immediate consent/template revalidation, with duplicate, partial-payment and provider-failure tests.
+- WABA account-state work remains blocked on authoritative Meta-owned fixtures. No live Meta registration, credential, template approval or delivery is claimed. Workers and production dispatch gates remain disabled by the roadmap.
+
+### Verification and safety
+
+- Branch comparison: 1,188 ahead / 0 behind.
+- Source/document re-fetch: V62, AttendanceController, AttendanceControllerTest and WhatsApp roadmap. Original V10 migration path could not be resolved in this read, so its exact prior index semantics remain unverified.
+- Documentation checkpoint only; no application, test, dependency, schema or migration files changed. No CI run was observed for this new documentation update.
+- No database access or cleanup, production migration, data deletion, secret modification, live Meta request, provider send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
