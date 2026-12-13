@@ -38,7 +38,7 @@ export default function AutomationPage(){
  },[tenantId]);
  async function create(){
   if(creating||!name.trim()||!event.trim())return;
-  const token=tenantFence.current.capture(),mutationId=++mutationSequence.current;
+  const token=tenantFence.current.capture(),mutationId=mutationSequence.current;
   setCreating(true);setError('');
   try{
    const parameters=JSON.parse(parameterMappings);
