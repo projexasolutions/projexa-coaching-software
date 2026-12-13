@@ -6351,3 +6351,11 @@ Existing `FinanceControllerTest` covers cross-invoice and cross-gateway idempote
 4. Continue Attendance independent-transaction tests for V62 uniqueness and stream lifecycle ordering.
 
 **Safety:** changes were limited to the dedicated audit branch's Automation Center UI, its existing Node regression test file and this audit document. No base branch update, merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not inspect or modify the user's local checkout or uncommitted local changes.
+
+
+### Automation Center concurrency refinement — 2026-12-14
+
+A follow-up review found that using one incrementing mutation counter for both create and toggle could cause two independent same-tenant mutations to suppress one another's UI completion. The counter now represents the tenant/effect epoch only; tenant changes and effect cleanup advance it, while concurrent same-tenant mutations capture the same epoch. Request sequencing remains separately applied to list loads.
+
+- Follow-up source commit: `a8e7269c275cb20feee33bb17c52e970e3df3a61`.
+- This is a source-level refinement; tests/build/CI remain pending on the exact branch head.
