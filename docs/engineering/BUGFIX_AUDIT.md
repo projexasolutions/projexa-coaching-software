@@ -6305,3 +6305,49 @@ Existing `FinanceControllerTest` covers cross-invoice and cross-gateway idempote
 4. Keep the WhatsApp worker disabled until the complete receipt path passes tests and provider credentials/account approvals are independently configured.
 
 **Safety:** documentation-only change. No application code, migration, dependency, secret, production data, branch merge or provider operation was changed or performed.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 04:08 IST
+
+### Automation Center tenant-isolation defect reproduced by source analysis and fixed
+
+**Scope audited:** `AutomationPage.tsx`, auth session tenant source, Axios API client, shared `tenantRequestFence` helper and its Node unit tests. Reviewed adjacent WhatsApp template/message panels to compare their tenant-switch handling.
+
+**Concrete defect:** the Automation Center loaded rules once on mount (`useEffect([])`) and retained them in component state without binding the request/result to the authenticated tenant. Unlike the WhatsApp template and message panels, it had no tenant fence, request sequence, tenant-switch reset or unmount invalidation. If the SPA session changed tenant while the component remained mounted, prior-tenant rules could remain visible; a late response from the old tenant could also overwrite the new tenant's list. Create/toggle completion handlers could likewise update stale UI after a tenant change.
+
+**Conservative fix on audit branch:**
+- Read the current tenant ID from the Zustand auth session.
+- Reuse the existing `createTenantRequestFence` helper rather than adding another isolation mechanism.
+- Reset visible rules and transient mutation state on tenant change; render a loading placeholder until the new tenant view is established.
+- Fence load success, failure and finally updates with both tenant token and request sequence.
+- Fence create/toggle completions and cleanup so old-tenant mutations cannot update the new tenant's UI.
+- Clear rows on current-tenant load failure to avoid stale data being shown under an error state.
+
+**Commits:**
+- `a3bc9a45d073c735a494f856a19886b8a8cda1f3` — Automation Center tenant request isolation.
+- `e5c6e69ce0c7bfad1f9fb24d314f3ac46ec6b7ab` — regression coverage for automation rule loads and mutations across tenant switch/logout.
+- This documentation update is a separate following commit.
+
+### Verification and limitations
+
+- Re-fetched the audit branch and reviewed the pre-fix Automation Center source, shared fence helper/tests, auth store, API client and neighboring WhatsApp panels.
+- Added Node `node:test` regression cases to the already-included `tenantRequestFence.test.js`; the existing `test:unit` script already executes that file, so no package-script/dependency change was needed.
+- **Tests/build/CI were not executed in this remote GitHub-only pass.** The added tests and TypeScript build must run in CI before treating the fix as verified. No React mounted-component test was added; current frontend test setup is Node's built-in test runner.
+- This change protects client-side state rendering; server-side tenant authorization remains authoritative and must continue to be tested independently.
+- No WhatsApp dispatch, payment-receipt integration or provider lifecycle feature was changed in this checkpoint.
+
+### WhatsApp roadmap status
+
+- Existing official-provider abstraction, tenant settings, consent/template checks, queue/dispatch, webhook foundations and existing automation action remain as previously recorded; this pass did not re-verify live Meta delivery.
+- Finance payment confirmation still requires a verified outbox consumer that creates a typed, idempotent receipt queue item linked to tenant/payment/invoice/recipient. Invoice reminders are not payment receipts.
+- Keep the worker disabled until payment/receipt ownership, partial-payment, duplicate-event, opt-out, final-send and provider ambiguity tests pass.
+- Meta account restriction lifecycle remains blocked on authoritative Meta-owned fixtures establishing event identity, scope and ordering. Do not infer ban expiry from `waba_ban_date`; V62 is occupied by Attendance and must not be reused.
+
+### Next milestone
+
+1. Run frontend unit tests and production TypeScript/Vite build on this exact head; add a mounted component test if the repository's existing test environment supports it without an unnecessary dependency.
+2. Trace the real `finance.payment.confirmed` outbox consumer and event mapping; implement payment-receipt enqueueing only if absent.
+3. Add PostgreSQL duplicate-delivery, partial-payment, tenant/owner mismatch, opt-out and outbox rollback tests.
+4. Continue Attendance independent-transaction tests for V62 uniqueness and stream lifecycle ordering.
+
+**Safety:** changes were limited to the dedicated audit branch's Automation Center UI, its existing Node regression test file and this audit document. No base branch update, merge, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not inspect or modify the user's local checkout or uncommitted local changes.
