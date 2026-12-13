@@ -6244,3 +6244,30 @@ No WhatsApp application code changed in this checkpoint. Continue with the exist
 
 - This checkpoint updates only this audit document. No application source, test, dependency, workflow, schema or migration was changed.
 - No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp delivery, worker activation, merge, rebase or force update. Remote GitHub inspection/update does not touch the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 02:08 IST
+
+### Repository and CI re-verification
+
+- Confirmed the dedicated audit branch exists and recomputed comparison with feat/phase-1-auth-access: **1,194 ahead / 0 behind**; merge base 458fa5628e0cca60500046887c17be3011e731d4.
+- The previous checkpoint reported 1,193 ahead. The current compare now reports one additional commit; this run did not attribute that commit to an unverified change or modify application code.
+- Retrieved push workflow run #2161 (run ID 49154572352) for commit 75122fd900c302420a11b4692d067c3a9d8cce8c. All four jobs completed successfully: API/Maven, web unit + Playwright + production build, authenticated browser tenant isolation, and static checks. The authenticated browser step completed successfully.
+- Important scope: run #2161 is tied to commit 75122fd900c302420a11b4692d067c3a9d8cce8c; this run did not establish that it tests the newer branch head implied by the 1,194-commit comparison. Do not label the current branch head CI-green until its exact SHA is identified and its checks are fetched.
+
+### Attendance and WhatsApp status
+
+- Prior source verification remains the latest verified application review: V10 historically normalizes NULL start time to midnight; V62 preserves that expression and adds NULLS NOT DISTINCT for nullable subject uniqueness. V62 preflight fails closed on duplicate groups and does not delete or rewrite rows.
+- Still outstanding: PostgreSQL pg_index.indnullsnotdistinct catalog assertion; independent-transaction duplicate NULL-subject slot test; stream deactivation/session-creation serialization; attendance-close/outbox rollback; focused frontend stale-response/retry tests.
+- Finance invoice reminders remain distinct from payment-confirmation receipts. Payment receipts still require a typed queue identity, tenant-safe payment/receipt references, successful-payment and receipt ownership/amount revalidation, claim fencing, immediate consent/template checks, and duplicate/partial-payment/provider ambiguity tests.
+- WABA account lifecycle remains contract-limited pending authoritative Meta-owned signed fixtures. V62 is occupied by Attendance; no V63 migration is created in this checkpoint.
+
+### Work performed and limitations
+
+- Recomputed branch comparison, confirmed the audit branch exists, and fetched the four job summaries for push run #2161.
+- Updated this audit document only. No application source, tests, dependencies, workflow, schema or migration changed. No new application defect was established from this remote-only pass, so no speculative code fix was made.
+- No exact-head CI result is claimed for the current branch tip. No local Maven, PostgreSQL, frontend or Playwright command was run.
+
+### Safety
+
+- No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp delivery, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
