@@ -5763,3 +5763,44 @@ No migration or schema change was made in this checkpoint. No merge, force-push,
 ### Safety
 - Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
 - No production database access, data deletion, secret alteration, destructive migration, live Meta request, provider send, worker activation, merge, rebase, or force update.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 12:08 IST
+
+### Repository state and source re-verification
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,176 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the current branch versions of `StreamService.java`, `StreamServiceTest.java`, `AttendanceController.java`, `JdbcDomainEventPublisher.java`, and `OutboxPublisher.java`.
+- `StreamService.update/delete` call `findByIdAndTenantIdForUpdate` within transactional methods; current unit tests only verify the repository lock method is invoked. They do not establish independent PostgreSQL transaction ordering.
+- Attendance session creation is transactional, locks the tenant-scoped batch before separately locking the active stream, then validates subject/teacher relationships and inserts the session. The separate stream lock remains necessary because the earlier joined query has a nullable joined side.
+- `JdbcDomainEventPublisher.publish` inserts into `outbox_events` through the caller's transaction and throws if the insert does not affect exactly one row. `OutboxPublisher` separately claims pending rows, publishes to RabbitMQ with publisher confirms, and uses claim tokens/lease recovery. Do not conflate outbox insertion atomicity with asynchronous broker delivery.
+
+### Existing PostgreSQL test patterns confirmed
+
+- Re-fetched `HomeworkLifecycleConcurrencyPostgresTest.java` at `services/api/src/test/java/com/projexa/coaching/homework/controller/`. It demonstrates dedicated PostgreSQL URL gating, Flyway migration bootstrap with clean disabled, separate transaction manager, transactional proxy, independent executor transactions and latch-based coordination. Its cleanup is restricted to UUID-scoped test fixture rows; do not run it against production.
+- Re-fetched `FinanceInvoiceReminderEventRollbackPostgresTest.java` at `services/api/src/test/java/com/projexa/coaching/finance/reminders/`. It demonstrates transaction-proxy testing of failure rollback and retryable outbox event publication using a dedicated local test database guard.
+- Earlier notes naming these paths without their actual package directories are corrected by this checkpoint. No Attendance PostgreSQL lock-order test was found or added in this run.
+
+### Checklist and next milestone
+
+- [x] Reconfirm tenant-qualified stream pessimistic-lock path.
+- [x] Reconfirm Attendance session creation lock/validation/insert sequence.
+- [x] Reconfirm transactional outbox insert and separate RabbitMQ publisher lifecycle.
+- [x] Identify existing PostgreSQL test fixture patterns and exact source paths.
+- [ ] Add deterministic deactivation-first PostgreSQL transaction test.
+- [ ] Add deterministic session-create-first PostgreSQL transaction test.
+- [ ] Add Attendance session-close/outbox-failure rollback test.
+- [ ] Run targeted Maven tests against dedicated non-production PostgreSQL and verify exact-head push/PR CI.
+- [ ] Only after Attendance verification, proceed to WhatsApp typed `PAYMENT_RECEIPT` queue identity, tenant-safe receipt reference, claim fencing and final-send payment/consent checks.
+
+### WhatsApp status and limitations
+
+No new WhatsApp application implementation was made in this run. Existing tenant settings, provider abstraction, templates, consent, webhook and automation foundations remain subject to their previously recorded evidence. Payment-confirmation receipt automation remains outstanding; Meta V62 remains blocked on authoritative Meta-owned event fixtures. No live credentials, account approval, template approval or delivery is claimed.
+
+### Verification and safety
+
+- GitHub compare result: 1,176 ahead / 0 behind.
+- Source files were re-fetched from the audit branch; this is source inspection, not test execution.
+- No Maven test, frontend test, build or CI run was executed in this run.
+- No application source, test, dependency or migration was changed. Documentation only.
+- Remote GitHub operations do not expose or modify the user's local checkout or uncommitted local changes. No merge, rebase, force-push, base mutation, destructive migration, production database operation, data deletion, secret alteration, live Meta request, provider send or worker activation.
