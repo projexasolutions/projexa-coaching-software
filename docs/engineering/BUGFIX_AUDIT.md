@@ -5922,3 +5922,39 @@ The earlier CI output shows the migration itself applied successfully on a fresh
 ### Safety
 
 The test-only updates were made through the GitHub contents API on `audit/continuous-bugfix-loop-2026-11`. No local checkout, base branch, secrets, production database, migration execution, or user data were accessed or modified. No merge, force update, or WhatsApp provider send occurred.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 16:08 IST
+
+### Corrected V62 checkpoint CI re-verification
+
+- Recomputed branch comparison against `feat/phase-1-auth-access`: **1,186 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched V62 migration and AttendanceController from the audit branch. The migration preflights duplicate slots using tenant/batch/date/subject and normalized nullable start time, then recreates the unique index with PostgreSQL 15+ `NULLS NOT DISTINCT`. The controller duplicate precheck uses `subject_id IS NOT DISTINCT FROM ?`, preserving tenant and batch filters.
+- Retrieved exact-commit GitHub Actions runs for corrected checkpoint `2987d9cef99e47490353f8bcc3bb75d1c4f8ca4e`: push run #2145 (ID `49093854035`) and pull-request run #2146 (ID `49093858650`). Both completed successfully.
+- Retrieved job details for both runs. Each passed all four jobs: `static`, `api`, `web` (including frontend unit tests, Playwright and production build), and `Backend-authenticated browser tenant isolation`. This closes the earlier stale Flyway-version assertion failure for the corrected checkpoint.
+- The successful API workflow verifies the corrected migration bootstrap tests in CI and the workflow's PostgreSQL service path. It does **not** yet provide a dedicated concurrent two-transaction NULL-subject insertion test or an explicit catalog assertion for `indnullsnotdistinct`.
+
+### Attendance verification checklist
+
+- [x] V62 migration applied by PostgreSQL 17 CI service during the earlier run.
+- [x] Stale Flyway expected-version assertions updated to 62.
+- [x] Corrected exact-commit push CI #2145 passed all four jobs.
+- [x] Corrected exact-commit PR CI #2146 passed all four jobs.
+- [x] Re-fetched and inspected V62 SQL and null-safe controller predicate.
+- [ ] Add explicit PostgreSQL catalog assertion that the index has `indnullsnotdistinct = true`.
+- [ ] Add concurrent independent-transaction inserts for the same NULL-subject slot and assert one succeeds while the other receives the expected uniqueness conflict.
+- [ ] Add deterministic stream deactivation/session creation lock-order tests.
+- [ ] Add attendance-close/outbox-insert failure rollback test.
+- [ ] Inspect the attendance frontend's API integration, loading/error/empty states and request cancellation/stale-response behavior as a complete slice.
+
+### WhatsApp roadmap
+
+No WhatsApp application code changed in this checkpoint. Keep typed `PAYMENT_RECEIPT` queue identity, tenant-safe payment/receipt linkage, claim fencing and final-send payment/consent revalidation as the next outbound milestone. WABA account-restriction work remains blocked until authoritative Meta-owned fixtures establish event identity, account scope, ordering and timestamp semantics. No live Meta credential, account approval, template approval or delivery is claimed.
+
+### Verification and safety
+
+- Branch comparison: 1,186 ahead / 0 behind.
+- Corrected exact-commit push and pull-request workflows: all eight job executions passed (four per workflow).
+- This run used remote source and workflow inspection; it did not run a separate local Maven, frontend, Playwright or database command.
+- No application source, tests, dependencies, schema or migrations changed in this checkpoint; only this audit record was updated.
+- No production database access, production migration, data deletion, secret alteration, live Meta request, provider send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
