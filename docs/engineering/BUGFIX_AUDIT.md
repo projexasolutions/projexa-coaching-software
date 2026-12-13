@@ -6271,3 +6271,37 @@ No WhatsApp application code changed in this checkpoint. Continue with the exist
 ### Safety
 
 - No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp delivery, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+## 2026-12-14 — Finance payment confirmation event contract audit
+
+**Scope inspected on `audit/continuous-bugfix-loop-2026-11`:** `FinanceController.java`, `FinanceControllerTest.java`, `JdbcDomainEventPublisher.java`, `WhatsAppDispatchWorker.java`, `FinanceInvoiceReminderFinalSendService.java`, `FinanceInvoiceReminderEventService.java`, `FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md`, and CI workflow configuration.
+
+### Verified behavior
+
+- `FinanceController.verifyPayment` locks the tenant-scoped payment row and then its tenant-scoped invoice row before applying a pending payment.
+- It rejects non-positive amounts and amounts exceeding the freshly locked invoice balance; partial payments update the invoice to `PARTIALLY_PAID` and full settlement to `PAID`.
+- Receipt creation is performed in the same transaction as payment verification.
+- Only the first `PENDING -> SUCCESS` transition publishes `finance.payment.confirmed` through `DomainEventPublisher`. The payload includes paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance, invoiceStatus and verifiedAt.
+- Repeated verification of an already-successful payment returns the existing receipt and does not publish a second confirmation event. The controller unit test asserts this behavior.
+- `JdbcDomainEventPublisher` writes the event into `outbox_events` inside a Spring transaction, so publication failure is expected to roll back the calling domain transaction when participating in the same transaction.
+- The production WhatsApp worker delegates claims through the shared final-send boundary when that bean is present; the worker is default-disabled by configuration. Finance invoice reminders remain distinct from payment receipts.
+
+### Finding / limitation
+
+The inspected Finance controller establishes a transactional payment-confirmation event contract, but this pass did not establish an end-to-end consumer that converts `finance.payment.confirmed` into a typed WhatsApp payment-receipt queue record. Therefore payment receipts remain **not verified / pending**. Do not infer completion from the invoice-reminder path. Before implementation, trace the outbox subscriber/automation event mapping, queue schema and message ownership model together; ensure the receipt is tied to the exact tenant, payment, invoice and current student/guardian owner, and revalidate consent/template/settings at final dispatch.
+
+The payment request currently generates a random idempotency key when the caller omits one. This means transport retries without a caller-supplied stable key are not deduplicated. Compatibility impact must be checked across all API clients before changing this behavior; no contract-breaking change was made in this audit.
+
+### Test coverage reviewed
+
+Existing `FinanceControllerTest` covers cross-invoice and cross-gateway idempotency-key conflicts, successful idempotent retry returning the existing receipt, first-time verification publishing `finance.payment.confirmed`, and repeated verification not republishing. These are source-reviewed tests; they were not executed during this run. No new Maven, PostgreSQL, frontend or CI result is claimed.
+
+### Next milestone
+
+1. Trace the actual outbox consumer and event-to-automation mapping for `finance.payment.confirmed`.
+2. If no consumer exists, implement a dedicated, idempotent payment-receipt enqueue path using the existing outbox/dispatch infrastructure (not a second worker).
+3. Add PostgreSQL tests for outbox rollback, duplicate event delivery, partial payment receipt payload, tenant/owner mismatch, paid-balance revalidation and opt-out immediately before send.
+4. Keep the WhatsApp worker disabled until the complete receipt path passes tests and provider credentials/account approvals are independently configured.
+
+**Safety:** documentation-only change. No application code, migration, dependency, secret, production data, branch merge or provider operation was changed or performed.
