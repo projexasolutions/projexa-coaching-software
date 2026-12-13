@@ -6213,3 +6213,34 @@ No WhatsApp application code changed in this checkpoint. Continue with the exist
 - Failed job retry requested; outcome pending.
 - This checkpoint updates documentation only. No application code, tests, dependencies, workflow configuration, schema or migration changed.
 - No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 01:08 IST
+
+### Repository state and CI recovery
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,193 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched V10 and V62 Attendance migrations. V10 historically normalizes NULL start time to midnight; V62 preserves that expression and adds `NULLS NOT DISTINCT`. V62 preflight fails closed on duplicate keys; no rows are deleted or rewritten by the migration.
+- The previously failed push authenticated-browser job was caused by Maven Central HTTP 429 before browser assertions, as documented in the prior checkpoint. The next exact checkpoint CI runs are now green: push run #2159 (run ID 49148180296) and PR run #2160 (run ID 49148184953), each completed with **4/4 jobs successful**. In both, the authenticated browser tenant-isolation step completed successfully; API Maven tests, web unit/Playwright/build, and static checks also completed successfully.
+- The 429 retry/re-run result is superseded for current status by these later successful exact-checkpoint runs. Do not characterize the earlier failed run as a tenant-isolation regression.
+
+### Finance WhatsApp final-send source reinspection
+
+- Re-fetched `FinanceInvoiceReminderFinalSendService.java`. It has a shared `sendAny` final-send entry point, validates claim metadata and recipient hash, locks tenant/settings/approved template/recipient consent, optionally locks invoice state when invoice linkage exists, locks homework state where applicable, fences the queue claim, re-runs dispatch preparation, verifies recipient ownership, reserves tenant rate capacity, then calls the Meta provider.
+- The provider call is within a bounded transaction (16-second transaction timeout; configured lock timeout constrained to 50–5,000 ms). Provider exceptions/null results are treated as ambiguous and explicitly not blindly retried. This is a deliberate safety property to preserve pending a separate lock-duration/provider-timeout review; do not broaden provider retries.
+- Finance invoice reminders remain distinct from payment-confirmation receipts. Receipt identity, payment/receipt ownership and amount linkage, successful-payment revalidation and dedicated duplicate/partial-payment tests remain outstanding.
+
+### WhatsApp roadmap contract caution
+
+- The roadmap contains historical M7b-21b entries discussing a prospective V62 WABA lifecycle allocation, while the current migration directory already uses V62 for Attendance. The authoritative current migration sequence takes precedence: **V62 is occupied by Attendance**. V63 must not be created or assigned until the WABA event contract and migration design are reviewed against the actual current branch. Keep WABA account lifecycle contract-limited; no Meta credentials, signed fixtures or live provider verification are asserted.
+
+### Remaining verification
+
+- Attendance: PostgreSQL catalog assertion for `pg_index.indnullsnotdistinct`; independent-transaction duplicate NULL-subject insertion; stream deactivation/session creation serialization; attendance-close/outbox rollback; frontend stale-response/retry regressions.
+- Finance/WhatsApp: payment-receipt event/queue identity, tenant-safe receipt/payment linkage, successful-payment and partial-payment suppression, claim fencing, opt-out immediately before send, ambiguous provider outcome and timeout tests.
+- No local Maven/PostgreSQL/frontend commands were run in this remote-only checkpoint. The successful GitHub CI runs above are the verification evidence for their exact tested commit.
+
+### Safety
+
+- This checkpoint updates only this audit document. No application source, test, dependency, workflow, schema or migration was changed.
+- No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp delivery, worker activation, merge, rebase or force update. Remote GitHub inspection/update does not touch the user's local checkout or local uncommitted changes.
