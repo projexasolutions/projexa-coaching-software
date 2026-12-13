@@ -5624,3 +5624,45 @@ This checkpoint performed remote source/CI verification and updated this audit d
 ### Scope and safety
 
 No migration or schema change was made in this checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or alter the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 08:08 IST
+
+### Branch and baseline
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,172 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The dedicated audit branch remains separate. No merge, rebase, force update or base-branch mutation was performed.
+
+### Complete-unit re-verification: Attendance stream lifecycle
+- Re-fetched `StreamService.java`, `StreamServiceTest.java`, and `AttendanceControllerTest.java` from the audit branch.
+- `StreamService.update/delete` continue to use tenant-qualified `findByIdAndTenantIdForUpdate`; the service methods are transactional. Existing `StreamServiceTest` has two Mockito tests asserting that update and delete acquire this lock before lifecycle changes.
+- Attendance session creation and close/event publication have controller-level Mockito coverage. The close test verifies the session-closed and per-student absent/late events are published after the close transition; a failed transition publishes none.
+- These tests do **not** prove independent PostgreSQL transaction serialization or database rollback atomicity. No new production defect was reproduced from the inspected source in this pass. The remaining gap is specifically integration coverage: deactivation-first must prevent session creation against an inactive stream; session-create-first must serialize deactivation; and session-close plus outbox writes must commit/rollback atomically.
+- Do not add timing-only sleeps or lock a nullable LEFT JOIN side. The test design must use the existing PostgreSQL integration harness and deterministic database-observable synchronization.
+
+### Finance and WhatsApp re-verification
+- Reconfirmed the Finance payment response/UI correction documented in the 06:08 checkpoint. The PaymentDialog still requires mounted component coverage for PENDING versus SUCCESS, receipt display, same-key/same-payload retry, amount freeze and unresolved dismissal.
+- Re-fetched `WhatsAppDispatchWorkerFinanceTest.java`. The worker routes finance and non-finance messages through the shared final-send boundary; a paid-invoice denial cancels the reminder without provider invocation; lock contention defers without consuming an attempt or calling the provider.
+- Typed `PAYMENT_RECEIPT` queue/claim identity and tenant-safe payment/receipt ownership plus live-balance preflight are still not implemented/verified end-to-end. Do not label payment-confirmation receipts complete.
+- WABA account-restriction V62 remains contract-blocked on authoritative Meta-owned event fixtures establishing event identity, scope, ordering and timestamp semantics. V61 phone-throughput signals are not an account restriction ledger. Keep worker default-disabled and do not infer expiry from `waba_ban_date`.
+
+### Coverage checklist
+- [x] Branch comparison and merge-base integrity.
+- [x] Attendance stream writer lock path and current Mockito coverage.
+- [x] Attendance close/event publication unit behavior.
+- [x] Finance worker shared final-send and paid-invoice suppression unit behavior.
+- [x] WhatsApp roadmap blockers and worker safety boundary.
+- [ ] Attendance independent-transaction PostgreSQL lock-order tests.
+- [ ] Attendance close/outbox rollback atomicity PostgreSQL test.
+- [ ] Mounted PaymentDialog race/retry/unmount regression coverage.
+- [ ] Typed PAYMENT_RECEIPT end-to-end queue/claim/final-send and PostgreSQL matrix.
+- [ ] Meta-owned V62 signed fixtures and account-state enforcement.
+
+### Verification, limitations and next milestone
+- This checkpoint is remote source inspection and documentation only. No local Maven, PostgreSQL, frontend, Playwright or CI command was executed in this environment. Do not infer passing tests from source inspection.
+- No additional application defect was established, so no speculative application-code or migration change was made.
+- Next bounded milestone: implement Attendance's deterministic PostgreSQL two-transaction lock-order tests and close/outbox atomicity test after reviewing the existing test fixture/transaction boundaries; run the targeted Maven tests and exact-head push/PR CI before marking verified.
+- Follow with a separately scoped mounted PaymentDialog test harness after confirming the Node 22 install path. WhatsApp receipt work remains behind that testable queue/claim/final-send design.
+
+### Safety
+- No schema or migration change, production database access, data deletion, secret alteration, live Meta request, provider send, worker activation or destructive operation.
+- Remote GitHub operations do not access or alter the user's local checkout or uncommitted local changes.
