@@ -6043,3 +6043,50 @@ No WhatsApp application code changed in this checkpoint. Continue with the exist
 - Source/document re-fetch: V62, AttendanceController, AttendanceControllerTest and WhatsApp roadmap. Original V10 migration path could not be resolved in this read, so its exact prior index semantics remain unverified.
 - Documentation checkpoint only; no application, test, dependency, schema or migration files changed. No CI run was observed for this new documentation update.
 - No database access or cleanup, production migration, data deletion, secret modification, live Meta request, provider send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-13 19:08 IST
+
+### Repository state and prior-fix recheck
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,189 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the current branch's `V62__attendance_nullable_subject_slot_uniqueness.sql`, `AttendanceController.java`, this audit document and `WHATSAPP_ROADMAP.md`.
+- V62 uses `COALESCE(start_time, TIME '00:00:00')` both in its historical-duplicate preflight grouping and unique-index expression. `createSession` uses the equivalent null-to-midnight normalization in its duplicate query. Thus NULL and explicit midnight are deliberately treated as the same key by the current code, while `validateSession` permits a null start time.
+- The semantic consequence is confirmed; whether it is a defect is not. The original V10 migration and all historical API callers/contract references were not located through the available file lookup in this pass. Do not create V63 or change the uniqueness expression until that contract is established. If NULL and midnight are distinct, a forward-only correction must update preflight, index and application predicate together, and test NULL/NULL, NULL/midnight and midnight/midnight. If equivalent, document that API behavior explicitly and test it.
+- The current comparison reports the branch at 1,189 ahead / 0 behind. The prior checkpoint's 1,188 count is superseded.
+
+### WhatsApp migration-version reconciliation
+
+- The current branch has already allocated V62 to Attendance nullable-subject uniqueness.
+- The fetched WhatsApp roadmap contains older historical sections that refer to V62 for WABA account lifecycle work, while later checkpoint notes in the engineering audit reserve V63. Treat the older V62 roadmap references as historical planning, not permission to reuse an occupied migration version.
+- No WABA account lifecycle migration is created in this pass. Keep account-state enforcement blocked on authoritative Meta-owned fixtures and a reviewed event contract. Payment-confirmation receipts remain a separate pending milestone; invoice reminders do not prove payment receipt delivery.
+
+### Module status and next acceptance criteria
+
+**Attendance**
+- [x] V62 source re-fetched; nullable-subject uniqueness uses PostgreSQL `NULLS NOT DISTINCT`.
+- [x] Controller duplicate predicate inspected and uses matching null-to-midnight normalization.
+- [x] Existing exact-head CI evidence for earlier checkpoints remains recorded above; no new workflow run was retrieved for this current head in this pass.
+- [ ] Locate and inspect original V10 uniqueness definition and all API callers to settle NULL-versus-midnight contract.
+- [ ] Add a PostgreSQL catalog assertion for `pg_index.indnullsnotdistinct`.
+- [ ] Add concurrent independent-transaction duplicate insertion test for a NULL-subject slot.
+- [ ] Add deterministic stream-deactivation/session-creation serialization tests.
+- [ ] Add attendance-close/outbox-insertion rollback integration test.
+- [ ] Add focused frontend tests for stale session-list response suppression and roster/summary retry.
+
+**WhatsApp**
+- [x] Re-fetched roadmap and confirmed existing asynchronous template dispatch, consent/template final-send checks and homework/results event foundations are documented.
+- [ ] Implement typed `PAYMENT_RECEIPT` queue identity and tenant-safe payment/receipt linkage.
+- [ ] Add claim fencing and live successful-payment, receipt ownership, approved-template and consent revalidation immediately before provider dispatch.
+- [ ] Add duplicate payment event, partial-payment, already-paid suppression, opt-out, provider timeout/retry and wrong-tenant tests.
+- [ ] Reconcile historical V62 account-lifecycle references to the occupied V62 / planned V63 version ledger.
+- [ ] Keep WABA account restriction handling blocked until authoritative Meta-owned fixtures establish event identity, WABA scope, ordering, timestamps and restriction semantics.
+
+### Verification and safety
+
+- Repository compare: 1,189 ahead / 0 behind.
+- Source re-fetch: V62 migration, AttendanceController, BUGFIX_AUDIT.md and WHATSAPP_ROADMAP.md.
+- No exact-head workflow run was retrieved for the current head. No local Maven, PostgreSQL, frontend or Playwright command was executed in this pass.
+- Only this audit document is changed by this checkpoint; no application code, test, dependency, schema or migration change.
+- No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
