@@ -5666,3 +5666,32 @@ No migration or schema change was made in this checkpoint. No merge, force-push,
 ### Safety
 - No schema or migration change, production database access, data deletion, secret alteration, live Meta request, provider send, worker activation or destructive operation.
 - Remote GitHub operations do not access or alter the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 09:08 IST
+
+### Branch baseline and source scope
+- Recomputed compare against `feat/phase-1-auth-access`: **1,173 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the audit document, AttendanceController, StreamService, StreamRepository, AttendanceControllerTest, StreamServiceTest, JdbcDomainEventPublisher and OutboxPublisher from the dedicated audit branch.
+
+### Attendance lifecycle — deeper complete-unit review
+- Session creation runs transactionally and calls `requireBatchLocked`: it locks the tenant-qualified batch, academic year and class, then separately locks the nullable stream row with `active=true`. The separate stream lock is required because PostgreSQL cannot lock the nullable side of the LEFT JOIN in the initial `FOR UPDATE` clause.
+- Stream update/deactivation runs transactionally and uses `findByIdAndTenantIdForUpdate`, matching the stream-row lock used by session creation. Tenant predicates are present on both paths. The lock ordering does not establish a cycle with StreamService because its mutation path does not subsequently acquire the batch/academic/class locks.
+- AttendanceControllerTest has Mockito coverage for session creation's lock-query sequence, closure event publication and no event publication when the OPEN-to-CLOSED update affects zero rows. StreamServiceTest has Mockito coverage for tenant-scoped update/deactivation locking.
+- JdbcDomainEventPublisher inserts the outbox row through JdbcTemplate in a Spring transaction. Attendance close is transactional and publishes through that publisher in the same transaction boundary, so source inspection supports atomic participation when the normal Spring proxy and same datasource are used. It does not replace a PostgreSQL rollback/commit integration test.
+- No new production defect was reproducible from the inspected code. Do not change lock ordering speculatively.
+
+### Remaining concrete verification gaps
+- Add PostgreSQL tests with two independent transactions and deterministic barriers for: (a) deactivation acquiring stream lock before session creation, and (b) session creation acquiring stream lock before deactivation. Assert the resulting state and absence of a session created against an inactive stream.
+- Add a PostgreSQL test that forces outbox insertion failure during attendance close and verifies the session remains OPEN; also verify successful close and outbox row commit together. Use the existing testcontainers/PostgreSQL fixture and deterministic coordination, not sleep-only timing.
+- Review the attendance session close authorization and tenant-scoped session lookup in the HTTP integration layer when constructing those tests; current controller predicates use tenant-qualified session/batch lookups and `attendance.manage`.
+
+### WhatsApp / Finance status
+- Finance idempotent payment response and PaymentDialog SUCCESS/PENDING correction remain documented in the preceding checkpoint; no new Finance source change was made.
+- WhatsApp typed `PAYMENT_RECEIPT` queue/claim identity, payment/receipt linkage and live final-send ownership/consent validation remain outstanding. Existing worker/shared final-send boundary is the integration point; no duplicate worker should be introduced.
+- Meta WABA restriction V62 remains blocked on authoritative Meta-owned fixtures. No inferred restriction expiry or schema change is justified.
+
+### Verification and scope
+- This run used remote GitHub source inspection and branch comparison only. No Maven, PostgreSQL, frontend, Playwright or CI execution was performed. No test pass is claimed.
+- Documentation only; no application code, tests, dependencies or migrations changed in this checkpoint. The audit document records the exact source paths and outstanding test acceptance criteria.
+- No merge, rebase, force update, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
