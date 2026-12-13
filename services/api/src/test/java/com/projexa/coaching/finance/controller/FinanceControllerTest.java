@@ -72,6 +72,24 @@ class FinanceControllerTest {
     assertThrows(RuntimeException.class,()->controller.pay(new FinanceController.PaymentRequest(invoiceId,new BigDecimal("500.00"),"MANUAL","same-key"),finance));
   }
 
+  @Test void idempotentRetryOfVerifiedPaymentReturnsReceiptNumber(){
+    TenantContextHolder.set(tenant);
+    Authentication finance=auth("finance.manage");
+    UUID invoiceId=UUID.randomUUID(),student=UUID.randomUUID(),paymentId=UUID.randomUUID();
+    Map<String,Object> invoice=Map.of("id",invoiceId,"student_id",student,"amount",new BigDecimal("500.00"),"paid_amount",new BigDecimal("125.00"),"status","PARTIALLY_PAID");
+    Map<String,Object> prior=Map.of("id",paymentId,"invoice_id",invoiceId,"status","SUCCESS","amount",new BigDecimal("125.00"),"gateway","MANUAL","receipt_number","RCPT-TEST");
+    when(db.queryForMap(anyString(),any(Object[].class))).thenReturn(invoice);
+    when(db.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(prior));
+    Map<String,Object> result=controller.pay(new FinanceController.PaymentRequest(invoiceId,new BigDecimal("125.00"),"MANUAL","same-key-123"),finance);
+    assertEquals("SUCCESS",result.get("status"));
+    assertEquals(paymentId,result.get("paymentId"));
+    assertEquals("RCPT-TEST",result.get("receiptNumber"));
+    assertEquals(true,result.get("verified"));
+    assertEquals(true,result.get("idempotent"));
+    verify(db,never()).update(anyString(),any(Object[].class));
+    verify(eventPublisher,never()).publish(any(DomainEvent.class));
+  }
+
   @Test void verificationIssuesReceiptAndUpdatesInvoice(){
     TenantContextHolder.set(tenant);
     UUID paymentId=UUID.randomUUID(),invoiceId=UUID.randomUUID(),student=UUID.randomUUID();
