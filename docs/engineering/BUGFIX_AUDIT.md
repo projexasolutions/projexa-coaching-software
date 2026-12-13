@@ -6136,3 +6136,47 @@ No WhatsApp application code changed in this checkpoint. Continue with the exist
 - Source inspection only. No new exact-head CI workflow was retrieved for the current branch head; no Maven, PostgreSQL, frontend or Playwright commands were executed in this pass.
 - This checkpoint changes only this audit document. No application code, tests, dependencies, schema or migrations were modified.
 - No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+## Scheduled engineering checkpoint — 2026-12-13 23:08 IST
+
+### Repository state and historical Attendance contract
+
+- Re-fetched the branch ref directly: head `cecd2d6d434b395214c43d75e2360e10ccfbc9c9`.
+- Recomputed compare against `feat/phase-1-auth-access`: **1,191 ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- **Correction to the preceding checkpoint:** the original V10 migration was located in the recursive repository tree at `services/api/src/main/resources/db/migration/V10__attendance_engine_hardening.sql`. Its original unique index already used `COALESCE(start_time, TIME '00:00:00')`. Therefore the NULL-start-time-equals-midnight behavior is not newly introduced by V62; it is the historical V10 uniqueness contract and V62 preserves it. The earlier statement that V10 could not be located is superseded.
+- V10's unique index used ordinary PostgreSQL NULL semantics for `subject_id`; V62 retains the same normalized start-time expression and adds `NULLS NOT DISTINCT` to close the nullable-subject uniqueness gap. V62 preflights duplicate groups before replacing the index and does not delete or rewrite rows.
+- `AttendanceController.createSession` locks the tenant batch before validation/insertion and its duplicate query uses `subject_id IS NOT DISTINCT FROM ?` plus the same NULL-to-midnight normalization. This makes same-batch application requests serialize at the batch lock; the database unique index remains the cross-path integrity backstop.
+- The inspected test tree contains `AttendanceControllerTest` unit assertions, but no dedicated Attendance PostgreSQL concurrency test or `pg_index.indnullsnotdistinct` catalog assertion was found. These remain outstanding. The test tree does include PostgreSQL rollback tests for Finance reminders and other module lifecycle tests; do not imply they cover Attendance close/outbox atomicity.
+
+### Exact-head CI evidence — failure must remain visible
+
+- Push workflow #2155 for exact head `cecd2d6d434b395214c43d75e2360e10ccfbc9c9`: **failed**. API/Maven, web unit + Playwright + build, and static checks passed. The failed job was **Backend-authenticated browser tenant isolation**, specifically its single step “Start real API, seed disposable tenants and run authenticated browser checks.” The job summary does not expose the failing assertion/log detail in the retrieved response; root cause is therefore **unconfirmed**, not diagnosed as a product defect or transient flake.
+- PR workflow #2156 for the same head: **success**. This is evidence of a successful PR-context run but does not erase the failed push-context run.
+- Links: push https://github.com/projexasolutions/projexa-coaching-software/actions/runs/49129044626 ; PR https://github.com/projexasolutions/projexa-coaching-software/actions/runs/49129050505 .
+- Next CI action: retrieve the failed authenticated-browser job log/artifact and identify the exact assertion/setup failure; rerun the push workflow only after understanding whether the failure is nondeterministic or event-context dependent. Do not claim exact-head CI universally green.
+
+### Module acceptance checklist
+
+**Attendance**
+- [x] Original V10 uniqueness expression located and inspected.
+- [x] NULL start time and explicit midnight equivalence confirmed as historical V10 behavior; V62 preserves it.
+- [x] V62 nullable-subject index and preflight source rechecked.
+- [x] Controller batch lock and matching null-safe duplicate predicate rechecked.
+- [ ] Add PostgreSQL catalog assertion for `pg_index.indnullsnotdistinct = true`.
+- [ ] Add independent-transaction test proving duplicate NULL-subject slot inserts cannot both commit.
+- [ ] Add deterministic stream-deactivation/session-creation serialization test and attendance-close/outbox rollback test.
+- [ ] Complete Attendance frontend stale-response and retry regression tests.
+
+**WhatsApp**
+- [x] Re-fetched finance final-send service and dispatch worker; production worker gate defaults false.
+- [x] Confirmed invoice-linked final-send revalidates current invoice state and shared tenant/settings/template/consent/claim protections.
+- [ ] Payment-confirmation receipt remains distinct and unimplemented: typed queue identity, tenant-safe payment/receipt references, successful-payment and receipt ownership/amount checks, claim fencing and immediate consent/template revalidation are required.
+- [ ] Add partial-payment, duplicate payment event, wrong-tenant linkage, opt-out-at-send, timeout and ambiguous-provider-outcome PostgreSQL tests.
+- [ ] WABA account lifecycle remains blocked on authoritative Meta-owned fixtures. V62 is occupied by Attendance; V63 remains only a planned version subject to contract evidence.
+
+### Verification and safety
+
+- Remote source inspection and compare only; no new application code or migration was changed.
+- CI status is mixed as recorded above. No local Maven, PostgreSQL or frontend commands were run.
+- Only this audit document is updated by the scheduled checkpoint.
+- No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp delivery, worker activation, merge, rebase or force update. GitHub remote operations do not touch the user's local checkout or uncommitted local changes.
