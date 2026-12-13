@@ -35,3 +35,23 @@ test('requests remain scoped to the current tenant and cannot be reused after lo
   assert.equal(fence.isCurrent(pending), false);
   assert.equal(fence.capture().tenantId, null);
 });
+
+
+test('automation rule loads cannot publish rows after switching tenants', () => {
+  const fence = createTenantRequestFence();
+  const tenantARequest = fence.setTenant('tenant-a');
+  fence.setTenant('tenant-b');
+
+  assert.equal(fence.isCurrent(tenantARequest), false);
+  assert.equal(fence.isCurrent(fence.capture()), true);
+});
+
+test('automation mutations cannot publish completion after logout or tenant switch', () => {
+  const fence = createTenantRequestFence();
+  fence.setTenant('tenant-a');
+  const pendingMutation = fence.capture();
+
+  fence.setTenant(null);
+
+  assert.equal(fence.isCurrent(pendingMutation), false);
+});
