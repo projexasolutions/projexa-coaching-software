@@ -497,8 +497,7 @@ Remote GitHub inspection and audit-document update only. No merge, base mutation
 
 
 
-## Scheduled engineering checkpoint — 2026-12-06 08:18 IST
-### Exact branch and CI verification
+## Scheduled engineering checkpoint — 2026-12-06 08:18 IST### Exact branch and CI verification
 
 - Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: **1,005 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
 - Verified exact-head workflows for `2b22fe5bb47b30c53e968d4ebf4fa58ff7a007c5`: push CI #1789 (run `47595016876`) and PR CI #1790 (run `47595020421`) both completed successfully. These validate the previous audit-document checkpoint, not new application implementation.
@@ -997,8 +996,7 @@ Implement the three Attendance PostgreSQL regression cases as one bounded test-o
 
 ### Verification boundary and next action
 - This checkpoint used remote GitHub file/ref inspection only. No Maven, PostgreSQL, Node, Playwright or production command was executed in this run; no new CI result is claimed.
-- No application source, test, dependency, schema or migration changed. The three Attendance PostgreSQL tests remain unimplemented/unverified.
-- Next bounded implementation: add those three tests using deterministic transaction barriers and bounded PostgreSQL lock observation; run only against disposable PostgreSQL 17, then require exact-head push and PR CI.
+- No application source, test, dependency, schema or migration changed. The three Attendance PostgreSQL tests remain unimplemented/unverified.- Next bounded implementation: add those three tests using deterministic transaction barriers and bounded PostgreSQL lock observation; run only against disposable PostgreSQL 17, then require exact-head push and PR CI.
 - No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
 
 
@@ -1497,7 +1495,6 @@ Fetched the exact branch versions of:
 - `AttendanceController.java` (`attendance/controller`)
 - `StreamService.java` and `StreamServiceTest.java` (`academics/service`)- `AttendanceControllerTest.java`
 - `JdbcDomainEventPublisher.java`
-
 Findings:
 - Session creation is transactional and calls the controller's tenant-scoped batch lock path before validating the optional subject/teacher and inserting the session. The existing controller test checks SQL lock shape/order through mocked JdbcTemplate; it is not a two-transaction PostgreSQL test.
 - Stream update/deactivation uses `findByIdAndTenantIdForUpdate` inside transactional service methods. The two `StreamServiceTest` tests verify that the tenant-qualified pessimistic-lock repository method is invoked; they do not establish real PostgreSQL contention.
@@ -1997,7 +1994,6 @@ This checkpoint is source/CI reconciliation and documentation only. No applicati
 ### Repository and CI reconciliation- Fresh compare against `feat/phase-1-auth-access`: **1,049 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. The audit branch remains separate.
 - Rechecked exact checkpoint `c5fae95479b68e1081f97429b586aab9b7700ea5`: push workflow #1873 and PR workflow #1874 both completed successfully. These are prior-checkpoint results, not a new test run.
 - The latest fetched audit document already contains the 03:53 IST checkpoint. No later application commit or reproducible new defect was established in this run.
-
 ### Source and roadmap assessment
 - Attendance: tenant-qualified pessimistic stream locking is present. The outstanding four PostgreSQL cases remain create-first serialization, deactivate-first rejection, failed-close outbox rollback, and successful-close event atomicity. Mockito tests do not prove transaction behavior.
 - Finance: retain existing payment concurrency and final-send PostgreSQL suites. The distinct payment-confirmation -> Automation Engine -> WhatsApp queue -> final-send integration remains outstanding; revalidate current invoice balance, tenant/rule state, consent, approved template, recipient ownership and idempotency at dispatch.
@@ -2497,8 +2493,7 @@ Remote GitHub operations do not access the user's local checkout or local uncomm
 - Existing gates remain open: four Attendance independent-connection PostgreSQL lock-order/outbox tests; authenticated Communication HTTP/PostgreSQL negative authorization tests; and a full finance.payment.confirmed → event subscription → automation rule → durable WhatsApp queue → final-send test covering partial/full payment, duplicates, tenant mismatch, opt-out, unapproved template and provider/queue failure.
 - WhatsApp M1-M5 foundations and substantial final-send safeguards remain in place; Finance due/overdue stays fail-closed; V62 remains contract-limited pending authoritative Meta-owned signed fixtures. Worker/feature gates remain default-disabled; live Meta delivery is not verified.
 
-### Next milestone
-1. Add deterministic Attendance PostgreSQL concurrency and transaction/outbox tests using separate connections and bounded synchronization.
+### Next milestone1. Add deterministic Attendance PostgreSQL concurrency and transaction/outbox tests using separate connections and bounded synchronization.
 2. Add authenticated Communication denial tests for foreign-tenant conversations, non-members and inactive users.
 3. Trace and test the complete Finance payment-confirmation subscription/dispatch chain; distinguish durable enqueue from provider acceptance and delivery.
 4. Keep V62 blocked until authoritative fixtures establish event identity, WABA scope and ordering; do not infer expiry from waba_ban_date.
@@ -2997,8 +2992,7 @@ This checkpoint appends audit documentation only. No application source, tests, 
 - Both named branches exist. No merge or base-branch mutation was performed.
 - The compare response does not expose the audit tip SHA. This checkpoint therefore records the compare state, not an inferred head SHA or CI result.
 
-### Attendance: additional review of check-in and session creation
-- Re-fetched the audit-branch `AttendanceController.java` and `AttendanceControllerTest.java`.
+### Attendance: additional review of check-in and session creation- Re-fetched the audit-branch `AttendanceController.java` and `AttendanceControllerTest.java`.
 - `createSession` locks the active batch, academic year and class, then separately locks the optional stream row. This is necessary because the stream is on the nullable side of the LEFT JOIN and PostgreSQL cannot include it in the same `FOR UPDATE OF` list. The documented lock order matches the stream deactivation service.
 - `checkIn` tenant-resolves the session/batch, locks and verifies the session is OPEN, checks the caller's own-student authorization and active enrollment, evaluates the configured fee restriction, and uses a tenant-guarded upsert that only changes UNMARKED/PRESENT records. The SQL includes the session ID in the inserted row.
 - `AttendanceControllerTest` covers SQL shape and mocked decisions, including check-in's session ID and status guard. It is not a substitute for PostgreSQL transaction/concurrency tests.
@@ -3498,7 +3492,6 @@ Only the Outbox test fixture and this audit document were updated on the dedicat
 - Exact application checkpoint CI rechecked: push workflow #1990 (run `48481176272`) and pull-request workflow #1991 (run `48481181939`) both completed successfully. Each has four successful jobs: API/Maven, static checks, web tests/build/Playwright, and backend-authenticated browser tenant isolation.
 - Job-level status was fetched independently for both runs; all eight job results are `completed/success`. Links: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48481176272 and https://github.com/projexasolutions/projexa-coaching-software/actions/runs/48481181939.
 - The Outbox timeout/lease correction and its boundary regression test are included in the branch's verified application history. This does not imply exactly-once delivery; consumers must remain idempotent. These workflow results apply to their recorded head SHAs, not automatically to this subsequent documentation-only commit.
-
 ### Attendance transaction source review
 - Re-fetched `AttendanceController.java` and `AttendanceControllerTest.java` from the audit branch. Session creation is transactional and locks batch/academic-year/class resources, then separately locks the nullable stream row. Check-in and bulk marking use `ensureOpen(... FOR UPDATE)`. Session closure uses a tenant-scoped conditional OPEN→CLOSED update within a transaction, calculates final counts, and publishes the session-closed event plus absent/late events through `DomainEventPublisher`.
 - Re-fetched `JdbcDomainEventPublisher.java`: it validates event tenant/type fields, serializes payload, inserts the outbox row and throws unless exactly one row is inserted. Its transaction joins the caller's transaction under the normal Spring REQUIRED propagation, so a later publication failure should mark the enclosing close transaction for rollback when invoked through the Spring proxy.
@@ -3997,8 +3990,7 @@ Documentation-only checkpoint. No merge, force-push, base mutation, destructive 
 
 ### Required coherent implementation unit
 1. Add an explicit payment-confirmation linkage type (payment ID + invoice ID + receipt identity), mutually exclusive with reminder and homework linkage.
-2. Inspect current Flyway schema and existing payments/receipts tenant/FK constraints; then add only an additive, forward-only migration with tenant-safe constraints and indexes. Do not apply it to production.
-3. Carry payment linkage through enqueue validation, INSERT/LOOKUP SQL, claim projection, idempotency matching and claim-token-fenced transitions.
+2. Inspect current Flyway schema and existing payments/receipts tenant/FK constraints; then add only an additive, forward-only migration with tenant-safe constraints and indexes. Do not apply it to production.3. Carry payment linkage through enqueue validation, INSERT/LOOKUP SQL, claim projection, idempotency matching and claim-token-fenced transitions.
 4. Add payment-aware final-send preflight. Revalidate payment SUCCESS, tenant/invoice/receipt linkage, current invoice balance and existing recipient/consent/template/settings gates. Use one documented lock order; do not hold finance locks across Meta network I/O.
 5. Add PostgreSQL integration tests for partial payment/live balance, fully paid receipt (zero balance is valid), duplicate event, conflicting idempotency key, cross-tenant linkage, opt-out after enqueue, disabled rule/dispatch, queue failure and provider failure isolation.
 6. Run targeted Maven/PostgreSQL tests and exact-head push + PR CI before marking the milestone verified.
@@ -4497,8 +4489,7 @@ No merge, force-push, base mutation, destructive migration, production database 
 
 This checkpoint performed remote source inspection and GitHub compare/workflow lookup only. No application source, test, dependency or migration was changed. No live provider call or local test execution is claimed.
 
-### Safety
-No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
+### SafetyNo merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted local changes.
 
 
 ## Scheduled engineering checkpoint — 2026-12-11 16:08 IST
@@ -4998,7 +4989,6 @@ Remote source inspection and audit-document update only. No merge, force-push, b
 
 ### Correct-path source audit: Finance → WhatsApp
 The prior checkpoint said the WhatsApp service paths were not located. This run resolved that discovery error: the implementation is under `services/api/src/main/java/com/projexa/coaching/whatsapp/`, not the earlier guessed `.../whatsapp/service/` directory.
-
 Re-fetched current branch files and blob identities:
 - `WhatsAppMessageQueueService.java` — `7efeb1aad3352981f999a2dc08b4750da2e00985`. The request, INSERT, lookup and idempotency equality include invoice reminder fields and homework assignment fields, but no explicit message purpose, payment ID or receipt ID. Validation explicitly disallows carrying both invoice and homework linkage.
 - `WhatsAppMessageClaimService.java` — `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`. Claim SQL and `ClaimedMessage` projection return invoice/reminder, recipient-owner and homework linkage only; payment/receipt identity is absent.
@@ -5498,7 +5488,6 @@ No merge, force-push, base mutation, destructive migration, production database 
 - This checkpoint performed remote source and workflow metadata inspection only. No frontend/API tests, build, Playwright, Maven or PostgreSQL test was run. No application source, test, schema, dependency or migration was changed.
 - No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub access does not expose or modify the user's local checkout or uncommitted local changes.
 
-
 ## Scheduled engineering checkpoint — 2026-12-13 02:08 IST
 
 ### Finance PaymentDialog ambiguous-retry correction
@@ -5997,8 +5986,7 @@ Do not change this behavior speculatively. Before a follow-up migration, inspect
 - [ ] Add concurrent independent-transaction inserts for the same NULL-subject slot.
 - [ ] Resolve and test nullable start-time versus midnight semantics.
 - [ ] Add deterministic stream deactivation/session creation transaction tests.
-- [ ] Add attendance-close/outbox-insert failure rollback integration test.
-- [ ] Add focused frontend tests for stale session-list responses and roster retry.
+- [ ] Add attendance-close/outbox-insert failure rollback integration test.- [ ] Add focused frontend tests for stale session-list responses and roster retry.
 
 ### WhatsApp roadmap
 
@@ -6359,3 +6347,51 @@ A follow-up review found that using one incrementing mutation counter for both c
 
 - Follow-up source commit: `a8e7269c275cb20feee33bb17c52e970e3df3a61`.
 - This is a source-level refinement; tests/build/CI remain pending on the exact branch head.
+
+## Scheduled engineering checkpoint — 2026-12-14 05:08 IST
+
+### Repository and CI verification
+
+- Recomputed branch comparison against `feat/phase-1-auth-access`: **1,201 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the Automation Center page, shared tenant request fence and its tests, automation controller/service, finance payment controller, transactional outbox publisher, WhatsApp queue service and automation execution tests from `audit/continuous-bugfix-loop-2026-11`.
+- Exact source commit `a8e7269c275cb20feee33bb17c52e970e3df3a61` has successful push workflow #2172 (run 49173796731) and PR workflow #2173 (run 49173801333). Both runs passed all four jobs: API/Maven, static checks, web unit/Playwright/build, and authenticated browser tenant-isolation. This verifies that source commit; the current branch-head SHA was not exposed by the branch-search endpoint, so these results are not attributed to any later documentation-only head.
+
+### Automation Center tenant-fence re-verification
+
+- Re-read `AutomationPage.tsx`, `tenantRequestFence.js`, `tenantRequestFence.test.js` and `apps/web/package.json`.
+- The page now binds loads and mutations to the auth-store tenant epoch, clears prior tenant rows on change, uses a separate request sequence for list loads, and invalidates pending work on cleanup/logout. The unit script includes the shared fence test file.
+- The prior same-tenant concurrency refinement is present: mutation completion captures the tenant/effect epoch rather than advancing it for each mutation. The page currently disables all row toggles while one toggle is pending; this is conservative UI serialization, not a demonstrated correctness defect.
+- The regression tests exercise the fence helper's tenant-switch/logout behavior, not a mounted React component. CI's web job passed for the exact source commit above, but no separate mounted component test exists in the inspected package manifest.
+
+### Finance-to-WhatsApp payment receipt trace — concrete implementation gap
+
+- `FinanceController.verifyPayment` publishes `finance.payment.confirmed` transactionally only on the first PENDING-to-SUCCESS transition. It includes paymentId, invoiceId, studentId, amount, receiptNumber, cumulative paidAmount, remainingBalance, invoiceStatus and verifiedAt. Repeated verification returns the existing receipt and does not publish another event.
+- `JdbcDomainEventPublisher` inserts the event into `outbox_events` in the caller's transaction. `OutboxPublisher` publishes the event using its event type as the Rabbit routing key. `AutomationExecutionService.consume` receives routed events and evaluates tenant-scoped automation rules; a configured `SEND_WHATSAPP_TEMPLATE` action can therefore enqueue a message through the existing generic action path.
+- However, the current `WhatsAppMessageQueueService.EnqueueRequest` and `whatsapp_messages` insert/lookup contract contain invoice-reminder linkage and homework-assignment linkage, but no paymentId or receiptNumber linkage. `AutomationExecutionService.reminderMetadata(payload)` only creates invoice-reminder linkage when `reminderKind` is present; a `finance.payment.confirmed` payload has no such field. Consequently, a generic WhatsApp action can queue a payment-confirmation template without persisting an immutable payment/receipt relationship for final-send validation.
+- The inspected final-send finance boundary is specifically invoice-reminder-aware; this pass did not establish a payment receipt preflight that locks and revalidates the exact successful payment, receipt, invoice, tenant and current student/guardian recipient immediately before provider dispatch. Treat payment-confirmation receipts as **not implemented end-to-end / not verified**, even though the domain event and generic automation action exist.
+- No new migration or application change was made. A safe implementation needs a new forward-only migration (V62 is already allocated to Attendance; next available version must be confirmed from the complete migration directory before allocation), typed payment linkage through queue/message records and idempotency comparison, tenant-scoped final-send locking/revalidation, and regression coverage for duplicate delivery, partial payment, receipt ownership, changed recipient, opt-out and ambiguous provider outcome. Do not overload invoice reminder metadata or infer a receipt from template names/parameters.
+
+### Automation execution review
+
+- `AutomationExecutionService` snapshots action definitions, reserves tenant/rule-scoped runs, enforces depth/cooldown, checks rule activation before each action, fences claims and writes an action ledger in the action transaction. The WhatsApp action delegates to the existing queue service and uses a stable run/action idempotency key.
+- `AutomationController` scopes list/create/activate/preview queries to `TenantContextHolder.getRequired()` and requires `automation.manage`. The WhatsApp action configuration validates template identifier/language and parameter paths.
+- Existing unit tests cover WhatsApp payload mapping, E.164 validation, student/guardian resolution, missing-path rejection, and stable action idempotency. These test files were source-reviewed but not executed in this remote inspection.
+
+### Coverage checklist and next milestone
+
+- [x] Recompute base comparison and preserve branch.
+- [x] Reverify Automation Center tenant fence and helper regression coverage.
+- [x] Trace Finance payment confirmation -> transactional outbox -> Rabbit event -> generic Automation Engine -> WhatsApp queue.
+- [x] Identify missing typed payment/receipt linkage and final-send validation evidence.
+- [x] Verify push and PR workflows for source commit `a8e7269c275cb20feee33bb17c52e970e3df3a61` (4/4 jobs each).
+- [ ] Inspect all migration filenames at current branch head and confirm next unused forward migration version.
+- [ ] Implement paymentId/receiptNumber linkage with tenant-safe FK/unique constraints and immutable idempotency matching.
+- [ ] Add final-send preflight that locks successful payment, receipt, invoice and current recipient ownership; suppress invalid/duplicate/stale/opted-out messages.
+- [ ] Add PostgreSQL tests for duplicate event delivery, partial payment receipt, cross-tenant mismatch, receipt mismatch, recipient changes, consent revocation and outbox rollback.
+- [ ] Run exact-head push and PR CI after implementation; do not claim live Meta delivery without account approval and credential-backed verification.
+
+### Safety and limitations
+
+- Remote GitHub source inspection and documentation update only. No application source, tests, dependency, schema or migration was changed in this checkpoint.
+- No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+- Remote GitHub operations do not inspect or modify the user's local checkout or uncommitted local changes.
