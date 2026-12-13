@@ -6180,3 +6180,36 @@ No WhatsApp application code changed in this checkpoint. Continue with the exist
 - CI status is mixed as recorded above. No local Maven, PostgreSQL or frontend commands were run.
 - Only this audit document is updated by the scheduled checkpoint.
 - No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp delivery, worker activation, merge, rebase or force update. GitHub remote operations do not touch the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 00:08 IST
+
+### Repository state and historical Attendance contract
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,192 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the original `V10__attendance_engine_hardening.sql` and V62 from the audit branch. V10's unique index already used `COALESCE(start_time, TIME '00:00:00')`; V62 preserves that expression and adds `NULLS NOT DISTINCT`. Therefore NULL start time and explicit midnight equivalence is historical behavior, not a V62 regression.
+- V62's preflight groups on tenant, batch, date, nullable subject and the normalized start time before replacing the index; it raises on duplicates and does not delete or rewrite rows. The controller uses `subject_id IS NOT DISTINCT FROM ?` with the same time normalization.
+- Remaining Attendance verification: PostgreSQL catalog assertion for `pg_index.indnullsnotdistinct`, independent-transaction duplicate-slot test, stream-deactivation/session-creation serialization test, and attendance-close/outbox rollback integration test. Source-level alignment is not a substitute for these integration tests.
+
+### Exact push CI failure root cause retrieved
+
+- Push workflow #2155: https://github.com/projexasolutions/projexa-coaching-software/actions/runs/49129044626
+- Failed job: `Backend-authenticated browser tenant isolation`, job ID `151127545482`. Its setup, container initialization, checkout, Java/Node setup, PostgreSQL client, web dependencies and Chromium installation all completed.
+- The failing step was `Start real API, seed disposable tenants and run authenticated browser checks`. The job log shows the Maven Spring Boot run failed before the API/browser assertions could execute because Maven Central returned **HTTP 429 Too Many Requests** while resolving plugin/dependency metadata and descriptors. The concrete failure was plugin resolution for Spring Boot Maven plugin 3.5.6 and descriptors including spring-boot-buildpack-platform, spring-boot-loader-tools, micrometer-observation and maven-shade-plugin. This is an external dependency-resolution/rate-limit failure, not evidence of a tenant-isolation assertion failure.
+- PR workflow #2156 for the same application commit passed 4/4 jobs. This does not erase the failed push-context run.
+- A retry of the failed job was requested after identifying the 429. Its result is not yet available in this checkpoint; do not report it as passed until a completed retry is fetched.
+- No code/workflow change is justified from this log alone. If the failure recurs, consider bounded Maven retry/backoff and cache configuration only after reviewing the workflow and ensuring no secrets or build reproducibility are compromised. Avoid broad dependency updates.
+
+### WhatsApp implementation status
+
+- Existing finance reminder final-send and shared dispatch protections remain distinct from payment-confirmation receipts. Payment receipts remain pending typed queue identity, tenant-safe payment/receipt references, successful-payment and receipt ownership/amount validation, claim fencing, and immediate template/consent checks.
+- WABA account restriction handling remains blocked on authoritative Meta-owned signed fixtures. V62 is occupied by Attendance; V63 is only a planned version after fixture-backed design review. No live Meta integration, approval or delivery is claimed.
+
+### Verification and safety
+
+- Branch compare: 1,192 ahead / 0 behind.
+- Re-fetched original V10 and V62 migration sources and full failed authenticated-browser job logs.
+- Earlier CI status for application commit remains mixed: API/Maven, web unit/Playwright/build and static checks passed; push authenticated-browser job failed due Maven Central 429; PR workflow passed 4/4.
+- Failed job retry requested; outcome pending.
+- This checkpoint updates documentation only. No application code, tests, dependencies, workflow configuration, schema or migration changed.
+- No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
