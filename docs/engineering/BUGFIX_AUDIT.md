@@ -5958,3 +5958,56 @@ No WhatsApp application code changed in this checkpoint. Keep typed `PAYMENT_REC
 - This run used remote source and workflow inspection; it did not run a separate local Maven, frontend, Playwright or database command.
 - No application source, tests, dependencies, schema or migrations changed in this checkpoint; only this audit record was updated.
 - No production database access, production migration, data deletion, secret alteration, live Meta request, provider send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 17:08 IST
+
+### Exact-head CI re-verification
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,187 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Retrieved push workflow #2147 (run ID `49099400131`) and pull-request workflow #2148 (run ID `49099403654`) for checkpoint `a11cff2f159b6e89d286327434dc7aa23178d0b9`.
+- Both workflows completed successfully. Job details independently confirm all four jobs passed in each workflow: `api`, `static`, `web` (unit tests, Playwright and production build), and `Backend-authenticated browser tenant isolation`.
+- This is a new exact-head verification of the corrected V62 checkpoint; it is distinct from the prior #2145/#2146 runs.
+
+### Attendance frontend slice inspected
+
+Re-fetched `apps/web/src/features/Phase1Pages.tsx` and inspected `LiveAttendancePage` together with `AttendanceController` and `AttendanceControllerTest`.
+
+- Batch and subject lists expose loading/error states and retry controls.
+- Session-list requests use a monotonically increasing request ID plus selected batch/date checks to suppress stale responses.
+- Roster and summary requests are paired; effect cleanup suppresses updates after session selection changes/unmount.
+- Empty session and empty active-roster states are rendered explicitly.
+- Save/close controls are gated on open status, in-flight work, roster loading and current error state.
+- Remaining UI test gap: no focused component test was identified in this pass for changing batch/date while the session list request is in flight, nor for a failed roster/summary request followed by retry. These remain coverage items; source inspection alone is not a UI regression test.
+
+### Additional V62 semantic edge case to resolve before declaring uniqueness complete
+
+The migration and controller normalize nullable `start_time` with `COALESCE(start_time, TIME '00:00:00')`. This makes an unspecified start time and an explicitly supplied midnight start time share the same uniqueness key. The current request model allows nullable start time and the UI sends null when the field is blank. The intended domain meaning of blank versus midnight is not established by the inspected code.
+
+Do not change this behavior speculatively. Before a follow-up migration, inspect the original V10 index and product/API contract, then decide whether null and midnight represent the same slot. If they are distinct, a forward-only correction should use native nullable uniqueness (without COALESCE) consistently in both preflight grouping and controller duplicate detection, with tests for null-vs-midnight and null-vs-null. If they are intentionally equivalent, document and test that contract explicitly.
+
+### Attendance database checklist
+
+- [x] V62 null-subject uniqueness migration present and applied in PostgreSQL 17 CI path.
+- [x] Exact-head push #2147 all four jobs passed.
+- [x] Exact-head PR #2148 all four jobs passed.
+- [x] Controller null-safe subject predicate inspected.
+- [x] Attendance frontend loading/error/empty and stale-request handling inspected at source level.
+- [ ] Add explicit PostgreSQL catalog assertion for `pg_index.indnullsnotdistinct = true`.
+- [ ] Add concurrent independent-transaction inserts for the same NULL-subject slot.
+- [ ] Resolve and test nullable start-time versus midnight semantics.
+- [ ] Add deterministic stream deactivation/session creation transaction tests.
+- [ ] Add attendance-close/outbox-insert failure rollback integration test.
+- [ ] Add focused frontend tests for stale session-list responses and roster retry.
+
+### WhatsApp roadmap
+
+No WhatsApp application code changed in this checkpoint. Continue with the existing outbound worker and final-send boundary; the next payment-receipt milestone still requires typed queue identity, tenant-safe payment/receipt linkage, claim fencing, and immediate payment/template/consent revalidation. WABA account-restriction work remains blocked on authoritative Meta-owned fixtures. No live credentials, approved templates, provider delivery or live send are claimed.
+
+### Verification and safety
+
+- Branch comparison: 1,187 ahead / 0 behind.
+- Push and PR exact-head workflows: eight successful job executions total.
+- This run used remote GitHub source and workflow inspection; it did not run a separate local Maven, frontend or database command.
+- Only this audit document was changed in this checkpoint. No application code, tests, dependency, schema or migration changed.
+- No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
