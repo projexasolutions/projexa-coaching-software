@@ -5840,3 +5840,46 @@ No WhatsApp application change was made. Keep payment-confirmation receipts in p
 - Branch comparison and five source/document fetches succeeded. This is source-level inspection only; no Maven, frontend, Playwright, database or CI execution occurred.
 - Documentation only in this checkpoint. No application, test, dependency, schema or migration files changed.
 - No production database access, fixture cleanup, data deletion, secret change, destructive migration, live Meta request, provider send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 14:08 IST
+
+### Attendance nullable-subject uniqueness defect and fix
+
+- Recomputed branch comparison before implementation: **1,178 commits ahead / 0 behind** against `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the exact `AttendanceController.createSession` source and V10 migration. Confirmed a concrete concurrency gap: the application duplicate precheck normalized NULL `subject_id` to a sentinel UUID, but V10's unique index left `subject_id` nullable under ordinary PostgreSQL NULL-distinct uniqueness. Two concurrent NULL-subject inserts could therefore pass the precheck and both satisfy the old unique index.
+- Replaced the sentinel comparison in the controller with PostgreSQL's `subject_id IS NOT DISTINCT FROM ?`, so a real UUID can never alias the NULL subject slot.
+- Added forward-only migration `V62__attendance_nullable_subject_slot_uniqueness.sql`. It first checks for existing duplicate slots using the same normalized start-time semantics as the application; if any exist it raises an exception before dropping/replacing the index. It then recreates the unique index with PostgreSQL 15+ `NULLS NOT DISTINCT`, enforcing NULL subject equality at the database boundary. No rows are deleted or modified by this migration.
+- Added a controller regression assertion to `AttendanceControllerTest.createSessionLocksBatchToSerializeSessionSlotCreation` verifying the null-safe predicate and rejecting the sentinel-based comparison.
+- Migration requires PostgreSQL 15 or newer; CI's PostgreSQL 17 satisfies this. Verify every deployment target's PostgreSQL version before rollout.
+
+### Commits
+
+- Migration: `64c0a959dba3f4a05a3209d5f6213cf7ed6cccef`
+- Controller: `de2f3f705902fa4fbada060c02ce85e13c36f6d7`
+- Regression assertion: `17b45ecbfad7be0b25e0cc9b08ab7ed6ef191936`
+
+### Remaining Attendance verification
+
+- [x] Confirm V10 nullable-subject unique-index gap.
+- [x] Null-safe controller precheck.
+- [x] Forward-only migration with duplicate preflight; no destructive data cleanup.
+- [x] Unit regression assertion added.
+- [ ] Execute targeted Attendance Maven tests.
+- [ ] Execute V62 migration against a dedicated PostgreSQL 17 test database with duplicate and non-duplicate fixtures.
+- [ ] Add deterministic independent-transaction deactivation/session-creation ordering tests.
+- [ ] Add session-close/outbox-failure rollback integration test.
+- [ ] Verify exact-head push and pull-request CI.
+
+### WhatsApp roadmap versioning
+
+V62 is now allocated to the verified Attendance uniqueness correction. The previously proposed WhatsApp WABA account-restriction milestone must use the next unused migration version only after authoritative Meta-owned fixtures establish event identity, account scope, ordering and timestamp semantics. Do not infer expiry from `waba_ban_date`; preserve tenant/operator disablement, consent, template approval, recipient ownership and finance preflight.
+
+Payment-confirmation WhatsApp receipt dispatch remains outstanding: typed `PAYMENT_RECEIPT` queue/claim identity, tenant-safe payment and receipt references, claim fencing, live successful-payment/receipt/consent validation and PostgreSQL tests are not yet verified.
+
+### Verification and safety
+
+- GitHub source reads and branch writes succeeded. The migration and application/test files were committed separately on the audit branch.
+- No Maven, Testcontainers/PostgreSQL, frontend, Playwright or CI execution occurred in this run. The new regression assertion and migration are **implemented but not yet executed**.
+- No production database operation, migration execution, data deletion, secret alteration, live Meta request, provider send, worker activation, merge, rebase or force update.
+- Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
