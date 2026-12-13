@@ -6090,3 +6090,49 @@ No WhatsApp application code changed in this checkpoint. Continue with the exist
 - No exact-head workflow run was retrieved for the current head. No local Maven, PostgreSQL, frontend or Playwright command was executed in this pass.
 - Only this audit document is changed by this checkpoint; no application code, test, dependency, schema or migration change.
 - No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 21:08 IST
+
+### Repository and source re-verification
+
+- Confirmed the dedicated branch exists and recomputed comparison against `feat/phase-1-auth-access`: **1,190 ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched V62, `AttendanceController`, `AttendanceControllerTest`, `FinanceInvoiceReminderFinalSendService`, `WhatsAppDispatchWorker` and `WHATSAPP_ROADMAP.md` from the audit branch.
+- The V62 preflight and unique expression both group/index on tenant, batch, date, nullable subject and `COALESCE(start_time, TIME '00:00:00')`; controller duplicate detection uses `subject_id IS NOT DISTINCT FROM ?` and the same null-to-midnight normalization. These paths are internally aligned. The migration aborts on pre-existing duplicate groups before replacing the index; it does not delete or rewrite rows.
+- The exact original V10 migration filename/path was not located in this pass. Do not state that V10 is absent from the repository; its path is still unresolved. Consequently, historical intent for nullable start time remains unproven. No evidence in this pass justifies changing the current NULL-equals-midnight behavior or adding V63.
+- `AttendanceControllerTest` contains unit-level SQL assertions, but no new PostgreSQL independent-transaction race test or `pg_index.indnullsnotdistinct` catalog assertion was found in the inspected test file. These remain required before calling the uniqueness concurrency property fully integration-tested.
+
+### WhatsApp finance boundary — source-level status
+
+- The existing `FinanceInvoiceReminderFinalSendService` is a shared final-send boundary for general WhatsApp messages and invoice-linked reminders. It locks tenant/settings/template/consent and, when invoice linkage exists, revalidates invoice state; it also fences the claim before the provider side effect.
+- The worker routes production sends through this shared final-send boundary when the dependency is wired; its dispatch gate defaults to false. The worker comments and roadmap explicitly prohibit treating ambiguous provider outcomes as safe automatic retries.
+- The roadmap explicitly says finance payment-confirmation message linkage, typed payment/receipt queue linkage, receipt ownership and amount preflight remain pending. This pass did not find a verified `PAYMENT_RECEIPT` implementation. Do not infer it from invoice reminders or the generic shared final-send path.
+- The WhatsApp roadmap contains historical references to a WABA account lifecycle migration at V62, but V62 is now occupied by Attendance. Its own newer notes correctly defer the planned WABA lifecycle schema/parser to V63, subject to authoritative Meta fixtures. Treat old V62 references as historical and do not reuse that version.
+
+### Acceptance checklist and next milestone
+
+**Attendance**
+- [x] Re-fetch V62 and verify duplicate preflight/index/controller use the same NULL-to-midnight key.
+- [x] Verify migration preflight fails safely on existing duplicate groups; no automatic data cleanup.
+- [ ] Locate original V10 migration and historical API contract; establish whether blank start time means midnight or unspecified.
+- [ ] Add PostgreSQL catalog assertion for `pg_index.indnullsnotdistinct = true`.
+- [ ] Add concurrent independent-transaction duplicate insert test for the same NULL-subject slot.
+- [ ] Add deterministic stream-deactivation/session-creation lock-order and attendance-close/outbox-rollback integration tests.
+- [ ] Add focused UI tests for stale session-list response suppression and roster/summary retry.
+
+**WhatsApp payment receipts**
+- [ ] Define a distinct typed `PAYMENT_RECEIPT` queue identity and tenant-safe payment/receipt references; do not overload invoice-reminder metadata.
+- [ ] Add final-send locks and live validation for successful payment, receipt ownership/amount, tenant, approved template, current opt-in and claim token.
+- [ ] Add PostgreSQL tests for paid-in-full suppression of reminders, partial payments, duplicate payment events, wrong-tenant receipt linkage, opt-out immediately before dispatch, provider timeout and ambiguous outcomes.
+- [ ] Keep worker and provider dispatch gates disabled until deployment approval and Meta account/template prerequisites are satisfied.
+
+**WABA account lifecycle**
+- [ ] Keep blocked until Meta-owned signed fixtures establish event identity, WABA scope, ordering, timestamps and restriction semantics; do not infer an expiry policy from a date field.
+- [ ] Use V63 only after fixture-backed schema/parser/dispatch policy review; V62 is occupied.
+
+### Verification and safety
+
+- Branch compare: 1,190 ahead / 0 behind.
+- Source inspection only. No new exact-head CI workflow was retrieved for the current branch head; no Maven, PostgreSQL, frontend or Playwright commands were executed in this pass.
+- This checkpoint changes only this audit document. No application code, tests, dependencies, schema or migrations were modified.
+- No production database access, migration execution, data deletion, secret alteration, live Meta request, WhatsApp send, worker activation, merge, rebase or force update. Remote GitHub operations do not access the user's local checkout or local uncommitted changes.
