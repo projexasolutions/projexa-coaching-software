@@ -5585,3 +5585,42 @@ No merge, force-push, base mutation, destructive migration, production database 
 ### Scope and safety
 
 This checkpoint performed remote source/CI verification and updated this audit document only. No application source, test, dependency, schema or migration changed. Remote GitHub operations do not access the user's local checkout or uncommitted local changes. No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 06:08 IST
+
+### Finance payment reconciliation correction
+
+- Recomputed branch comparison against `feat/phase-1-auth-access`: **1,168 commits ahead / 0 behind** before this implementation; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched and reviewed the actual Finance controller, PaymentDialog, finance controller tests, WhatsApp queue/claim services and prior audit evidence.
+- Confirmed a concrete response-contract defect: `POST /finance/payments` can return an existing `SUCCESS` payment on an idempotent retry, but PaymentDialog treated every successful HTTP response as `PENDING`. In addition, the idempotent existing-payment query did not retrieve the receipt number even though the verified payment's receipt had already been created.
+- Implemented on the dedicated audit branch:
+  - Finance idempotency lookup now left-joins receipts under the same tenant and includes `receiptNumber` when one exists.
+  - The existing-payment response preserves payment ID, status, verified/idempotent flags and conditionally returns the receipt number. Pending payments remain valid without a receipt.
+  - PaymentDialog now distinguishes `PENDING` from `SUCCESS`, displays the returned payment ID and receipt number when present, prevents a second submit after a verified response, and retains the same-key/same-payload retry and unresolved-dismissal protection.
+  - Added a controller regression test asserting that a verified idempotent retry returns the existing receipt and performs no payment write or duplicate domain event.
+- Commits (in order):
+  - API: `6163b531d758e92da136fa34214f8336087ccb90`
+  - Controller regression test: `46408eb765b66251842ef3ff3f1166dd73ac9413`
+  - PaymentDialog: `255cf7a5fe3c1d3aed5a425bd8328c12c81b2aaf`
+
+### Verification and limitations
+
+- GitHub contents API accepted all three changes on `audit/continuous-bugfix-loop-2026-11`; exact-head source re-fetch and CI run inspection are the next verification gates.
+- No local Maven, PostgreSQL, frontend unit, TypeScript build or Playwright command was run in this environment. The new regression test is added but not yet executed. Do not mark this milestone verified until exact-head CI succeeds.
+- The previous PaymentDialog idempotency key remains in component memory only; cross-reload recovery is still unresolved and must not be described as implemented.
+- The existing WhatsApp queue/claim model still lacks payment/receipt identity; the end-to-end `PAYMENT_RECEIPT` lifecycle remains pending. Reuse the current worker and shared final-send boundary; do not duplicate a worker.
+- Attendance PostgreSQL independent-transaction lock-order and session-close/outbox atomicity tests remain pending. Existing Mockito lock-invocation tests are not database concurrency proof.
+- Meta V62 remains blocked pending authoritative Meta-owned fixtures establishing event identity, WABA scope, ordering and timestamp semantics.
+
+### Next milestone
+
+1. Re-fetch all three application/test files at exact head and inspect the diff.
+2. Run exact-head push and PR CI; inspect individual jobs and logs, and retry only transient failed jobs where appropriate.
+3. Add focused mounted PaymentDialog tests for pending versus success response, idempotent success with receipt, same-key retry, locked amount and unresolved close prevention.
+4. Implement typed `PAYMENT_RECEIPT` queue identity, tenant-safe payment/receipt linkage, claim projection/fencing, live successful-payment/receipt validation and PostgreSQL regression coverage as one bounded milestone.
+5. Complete deterministic Attendance PostgreSQL lock-order and outbox atomicity tests.
+
+### Scope and safety
+
+No migration or schema change was made in this checkpoint. No merge, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access or alter the user's local checkout or uncommitted changes.
