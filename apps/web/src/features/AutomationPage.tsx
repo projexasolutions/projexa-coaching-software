@@ -1,40 +1,67 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Alert,Box,Button,Card,CardContent,Chip,CircularProgress,Dialog,DialogActions,DialogContent,DialogTitle,MenuItem,Stack,TextField,Typography} from '@mui/material';
 import {api} from '../services';
+import {useAuth} from './auth/authStore';
+import {createTenantRequestFence} from './tenantRequestFence.js';
 const unwrap=(r:any)=>r?.data?.data??r?.data??[];
 
 export default function AutomationPage(){
+ const tenantId=useAuth(x=>x.session?.tenantId??null);
+ const tenantFence=useRef(createTenantRequestFence());
+ const loadSequence=useRef(0);
+ const mutationSequence=useRef(0);
+ const [viewTenantId,setViewTenantId]=useState<string|null>(null);
  const [rules,setRules]=useState<any[]>([]);
  const [open,setOpen]=useState(false),[name,setName]=useState(''),[event,setEvent]=useState('attendance.absent');
- const [recipientMode,setRecipientMode]=useState('PRIMARY_GUARDIAN_PHONE'),[recipientPath,setRecipientPath]=useState('contact.phone'),[studentIdPath,setStudentIdPath]=useState('studentId'),[templateName,setTemplateName]=useState('attendance_absent'),[language,setLanguage]=useState('en'),[parameterMappings,setParameterMappings]=useState('{\"student_name\":\"student.name\",\"session_date\":\"sessionDate\"}');
+ const [recipientMode,setRecipientMode]=useState('PRIMARY_GUARDIAN_PHONE'),[recipientPath,setRecipientPath]=useState('contact.phone'),[studentIdPath,setStudentIdPath]=useState('studentId'),[templateName,setTemplateName]=useState('attendance_absent'),[language,setLanguage]=useState('en'),[parameterMappings,setParameterMappings]=useState('{"student_name":"student.name","session_date":"sessionDate"}');
  const [error,setError]=useState(''),[loading,setLoading]=useState(true),[creating,setCreating]=useState(false),[updatingId,setUpdatingId]=useState<string|null>(null);
- async function load(){
+ async function load(token=tenantFence.current.capture()){
+  const requestId=++loadSequence.current;
   setLoading(true);setError('');
-  try{const r=await api.get('/automations');setRules(unwrap(r));}
-  catch(e:any){setError(e?.response?.data?.message||'Unable to load automations');}
-  finally{setLoading(false);}
+  try{
+   const r=await api.get('/automations');
+   if(tenantFence.current.isCurrent(token)&&requestId===loadSequence.current)setRules(unwrap(r));
+  }catch(e:any){
+   if(tenantFence.current.isCurrent(token)&&requestId===loadSequence.current){setRules([]);setError(e?.response?.data?.message||'Unable to load automations');}
+  }finally{
+   if(tenantFence.current.isCurrent(token)&&requestId===loadSequence.current)setLoading(false);
+  }
  }
- useEffect(()=>{void load();},[]);
+ useEffect(()=>{
+  const token=tenantFence.current.setTenant(tenantId);
+  setViewTenantId(tenantId);
+  loadSequence.current+=1;mutationSequence.current+=1;
+  setRules([]);setError('');setOpen(false);setCreating(false);setUpdatingId(null);
+  setLoading(Boolean(tenantId));
+  if(tenantId)void load(token);else setLoading(false);
+  return ()=>{tenantFence.current.invalidate();loadSequence.current+=1;mutationSequence.current+=1;};
+ },[tenantId]);
  async function create(){
   if(creating||!name.trim()||!event.trim())return;
+  const token=tenantFence.current.capture(),mutationId=++mutationSequence.current;
   setCreating(true);setError('');
   try{
    const parameters=JSON.parse(parameterMappings);
    if(!parameters||Array.isArray(parameters)||typeof parameters!=='object')throw new Error('Parameter mappings must be a JSON object.');
    const config={recipientMode,recipientPath,studentIdPath,templateName,language,parameters};
    await api.post('/automations',{name:name.trim(),triggerEvent:event.trim(),cooldownSeconds:300,maxDepth:3,conditions:[],actions:[{type:'SEND_WHATSAPP_TEMPLATE',config:JSON.stringify(config)}]});
-   setOpen(false);setName('');await load();
+   if(!tenantFence.current.isCurrent(token)||mutationId!==mutationSequence.current)return;
+   setOpen(false);setName('');await load(token);
   }
-  catch(e:any){setError(e?.response?.data?.message||e?.message||'Unable to create automation');}
-  finally{setCreating(false);}
+  catch(e:any){if(tenantFence.current.isCurrent(token)&&mutationId===mutationSequence.current)setError(e?.response?.data?.message||e?.message||'Unable to create automation');}
+  finally{if(tenantFence.current.isCurrent(token)&&mutationId===mutationSequence.current)setCreating(false);}
  }
  async function toggle(x:any){
   if(updatingId)return;
+  const token=tenantFence.current.capture(),mutationId=++mutationSequence.current;
   setUpdatingId(String(x.id));setError('');
-  try{await api.post('/automations/'+x.id+'/activate',{},{params:{active:!x.active}});await load();}
-  catch(e:any){setError(e?.response?.data?.message||'Unable to update automation');}
-  finally{setUpdatingId(null);}
+  try{await api.post('/automations/'+x.id+'/activate',{},{params:{active:!x.active}});
+   if(!tenantFence.current.isCurrent(token)||mutationId!==mutationSequence.current)return;
+   await load(token);
+  }catch(e:any){if(tenantFence.current.isCurrent(token)&&mutationId===mutationSequence.current)setError(e?.response?.data?.message||'Unable to update automation');}
+  finally{if(tenantFence.current.isCurrent(token)&&mutationId===mutationSequence.current)setUpdatingId(null);}
  }
+ if(viewTenantId!==tenantId)return <Stack spacing={2}><CircularProgress size={20}/></Stack>;
  return <Stack spacing={2}>
   {error&&<Alert severity="error" action={<Button color="inherit" size="small" onClick={()=>void load()}>Retry</Button>}>{error}</Alert>}
   <Stack direction="row" sx={{justifyContent:'space-between',alignItems:'center',gap:2}}><Typography sx={{fontSize:20,fontWeight:900}}>Automation Center</Typography><Button variant="contained" onClick={()=>setOpen(true)} disabled={loading}>Create Rule</Button></Stack>
