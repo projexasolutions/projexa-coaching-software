@@ -5695,3 +5695,38 @@ No migration or schema change was made in this checkpoint. No merge, force-push,
 - This run used remote GitHub source inspection and branch comparison only. No Maven, PostgreSQL, frontend, Playwright or CI execution was performed. No test pass is claimed.
 - Documentation only; no application code, tests, dependencies or migrations changed in this checkpoint. The audit document records the exact source paths and outstanding test acceptance criteria.
 - No merge, rebase, force update, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-13 10:08 IST
+
+### Repository state
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,174 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The branch remains ahead-only. No merge, rebase, force update or base-branch mutation.
+- Re-fetched the current branch's Attendance stream service, repository, unit test, JDBC domain-event publisher and outbox publisher.
+
+### Attendance source review
+- Correct source paths are under `academics`, not an `attendance/service` package: `academics/service/StreamService.java`, `academics/repository/StreamRepository.java`, and `academics/service/StreamServiceTest.java`.
+- `StreamService.update/delete` are transactional and use tenant-qualified `findByIdAndTenantIdForUpdate`; the repository query applies `PESSIMISTIC_WRITE`.
+- Existing unit tests only prove that update/deactivation call the locking repository method before mutating the entity. They do not prove PostgreSQL lock serialization.
+- `JdbcDomainEventPublisher.publish` writes to `outbox_events` through the injected `JdbcTemplate` and is transactional. This is consistent with same-datasource transaction participation, but source inspection alone does not prove rollback atomicity under the actual attendance-close transaction proxy.
+- No production defect was reproduced; no speculative locking change was made.
+
+### Important test-design refinement
+- Earlier notes described the session-creation path as acquiring batch/academic-year/class locks before the stream lock. The exact controller and integration-test fixture must be fetched and inspected before implementing the two independent-transaction tests; this run did not verify that controller path.
+- Required acceptance tests remain: (1) stream deactivation wins the lock and a concurrent session create cannot create against an inactive stream; (2) session creation wins the stream lock and deactivation serializes without an invalid intermediate state; (3) an outbox insert failure during close rolls back the session transition, while successful close and event rows commit together.
+- Use the repository's PostgreSQL integration fixture and deterministic database-observable coordination. Avoid sleep-only synchronization and avoid locking the nullable side of a LEFT JOIN.
+
+### WhatsApp and Finance status
+- The typed `PAYMENT_RECEIPT` queue/claim identity, tenant-safe payment/receipt linkage, claim fencing and live successful-payment/receipt/consent preflight remain outstanding. Reuse the existing dispatch worker and final-send boundary; do not create a second worker.
+- Meta WABA account restriction V62 remains blocked on authoritative Meta-owned fixtures defining event identity, WABA scope, ordering and timestamp semantics. V61 throughput metadata is not an account restriction ledger.
+- Finance payment response/UI corrections remain in the preceding checkpoint; mounted PaymentDialog tests and durable recovery after reload remain open.
+
+### Verification and next milestone
+- Branch comparison and source retrieval succeeded.
+- No Maven, PostgreSQL, frontend, Playwright or CI execution was available in this run. No test pass is claimed.
+- No application source, tests, dependencies, schema or migrations changed. This checkpoint records the verified source paths and the test acceptance criteria.
+- Next: fetch the exact AttendanceController and PostgreSQL test fixture; implement the bounded Attendance concurrency/atomicity tests only after verifying transaction boundaries; run targeted Maven tests and exact-head push/PR CI. Then proceed to the typed WhatsApp payment-receipt lifecycle.
+
+### Safety
+- Remote GitHub operations do not access the user's local checkout or uncommitted local changes.
+- No merge, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
