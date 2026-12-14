@@ -7320,3 +7320,28 @@ Remote GitHub inspection and audit-document update only. No merge, rebase, force
 
 ### Safety
 Remote GitHub source inspection and audit-document update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Supplemental source checkpoint — 2026-12-15 04:16 IST
+
+### Automation adapter path resolved
+- The earlier guessed path omitted the `automation/service` package segment. Correct branch path: `services/api/src/main/java/com/projexa/coaching/automation/service/AutomationExecutionService.java` (blob `5c71c314844febd17ba83576ca43460e0026a255`).
+- Re-read the full `enqueueWhatsAppTemplate`, `ReminderMetadata` and `AssignmentMetadata` methods. The adapter extracts only DUE/OVERDUE reminder metadata when `reminderKind` is present, and homework assignment metadata when `assignmentId` is present. It passes invoice/reminder and homework fields into `EnqueueRequest`; it does not extract `paymentId`, `receiptId`, `receiptNumber`, or a verified payment amount.
+- The finance event can therefore be recognized as a distinct payment-confirmation action only after a separate strict payment metadata parser is added; do not reuse `ReminderMetadata` for receipt sends. Reject incomplete/malformed payment linkage rather than falling back to payload-only rendering.
+- V3 authoritative DDL confirms `payments(id,tenant_id,invoice_id,amount,status,...)` and `receipts(id,tenant_id,payment_id,receipt_number,...)`; the receipt row has no invoice/student columns, so final-send must join through payment→invoice→student and match the receipt to that payment under tenant scope. Existing receipt_number and payment_id are globally unique in V3; any later uniqueness redesign must account for deployed constraints and all consumers.
+
+### Exact files and tests inspected
+- Automation adapter source above.
+- V3 migration `services/api/src/main/resources/db/migration/V3__academic_student_operations.sql` (blob `3f37eb999e5e0b8d50faf777e34e72fc850f7628`).
+- Queue test `services/api/src/test/java/com/projexa/coaching/whatsapp/WhatsAppMessageQueueServiceTest.java` (blob `17ac88b9071d55bdac6e0cfac070f442086b5361`): current helper requests cover legacy/recipient/template parameter cases; no payment/receipt contract assertions are present in the inspected test file.
+- Finance final-send PostgreSQL test `services/api/src/test/java/com/projexa/coaching/whatsapp/FinanceInvoiceReminderFinalSendPostgresTest.java` (blob `cca2f790e67e7e4d920f2955c3135bcca2f1f4ff`): existing invoice reminder final-send coverage is extensive, but payment-confirmation typed linkage is not covered by the existing queue contract.
+
+### Next bounded implementation slice
+1. Add a distinct immutable `PaymentReceiptMetadata` parser with required paymentId, invoiceId, studentId, receiptNumber and exact verified amount; source receipt ID if the event contract can provide it, otherwise resolve it authoritatively by tenant + payment ID + receipt number.
+2. Reject mixed reminder/homework/payment message linkage and validate recipient student matches the payment event student.
+3. Extend queue record, migration, INSERT/LOOKUP/idempotency, claim SQL/DTO and final-send as one change. Keep existing constructor overloads or update all call sites/tests atomically.
+4. Final-send locks/re-reads payment, invoice, student and receipt; requires payment SUCCESS, tenant consistency, exact amount/receipt linkage and current recipient ownership/consent/template approval. Match Finance's established lock order; avoid adding a reverse lock cycle.
+5. Add PostgreSQL tests for duplicate outbox event, different payment under same idempotency key, partial/failed/reversed payment, receipt mismatch, cross-tenant tuple, changed guardian and opt-out. Do not run or claim tests until an execution environment is available.
+
+### Status
+Source diagnosis is now more specific; application implementation remains open. No code, test, dependency or migration was changed in this supplemental checkpoint.
