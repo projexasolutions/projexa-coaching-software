@@ -6970,3 +6970,58 @@ Pin the branch head from the repository's branch/ref endpoint, then inspect the 
 ### Safety
 
 No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 23:08 IST
+
+### Repository state
+
+- GitHub branch lookup confirms `audit/continuous-bugfix-loop-2026-11` exists.
+- Fresh comparison against `feat/phase-1-auth-access`: **1,217 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- The comparison establishes ahead/behind and merge base, but the connector did not expose the branch HEAD SHA in this run. No commit SHA is inferred from a file blob SHA.
+
+### Finance payment event → Automation Engine → WhatsApp queue trace
+
+Re-fetched at the named branch:
+
+- `FinanceController.java`: payment verification locks the tenant-scoped payment and invoice, rejects non-PENDING state and amounts above current due, updates payment and invoice, creates/reuses the receipt, and publishes `finance.payment.confirmed` within the transaction. The payload includes `paymentId`, `invoiceId`, `studentId`, `amount`, `receiptNumber`, `paidAmount`, `remainingBalance`, `invoiceStatus` and `verifiedAt`. An already-SUCCESS payment returns the existing receipt and does not republish the event.
+- `JdbcDomainEventPublisher.java`: inserts the event into `outbox_events` transactionally.
+- `OutboxPublisher.java`: claims outbox rows with a lease, publishes the tenant/event envelope through RabbitMQ with confirms, and persists published/retry/failure state.
+- `AutomationExecutionService.java`: consumes the existing event flow and handles `SEND_WHATSAPP_TEMPLATE` through the existing automation engine; it calls `enqueueWhatsAppTemplate` with the event payload and action idempotency key.
+- `enqueueWhatsAppTemplate` currently extracts only invoice-reminder metadata and homework-assignment metadata. It does not extract typed payment/receipt metadata.
+- `WhatsAppMessageQueueService.EnqueueRequest`, INSERT/LOOKUP SQL and `matches()` persist and compare invoice/reminder, recipient ownership and homework linkage, but no payment ID or receipt identity.
+- `WhatsAppMessageClaimService.ClaimedMessage` and CLAIM SQL propagate invoice/reminder, recipient ownership and homework linkage, but no payment/receipt identity.
+- `WhatsAppDispatchWorker` routes production dispatch through `FinanceInvoiceReminderFinalSendService.sendAny`; ambiguous provider outcomes are deliberately dead-lettered for review rather than blindly retried.
+- `FinanceInvoiceReminderFinalSendService.sendLocked` locks tenant/settings/template/consent, optionally locks the invoice, locks homework state and recipient ownership, then reserves rate capacity and sends. It has no payment/receipt-specific locks or revalidation.
+
+### Concrete integration gap (reproduced by source path)
+
+The Finance event is already emitted and contains receipt details, but the action-to-queue adapter drops payment identity. Consequently, queue idempotency and worker final-send cannot bind a queued payment confirmation to the exact payment/receipt or revalidate the live payment/receipt relationship. Template parameters may render event payload values, but rendering a receipt number is not a substitute for durable identity and final-send authorization. This is a capability/security gap; no evidence of a misdirected or duplicate receipt delivery is asserted.
+
+### Migration and test boundary
+
+- The current WhatsApp roadmap records V62 as allocated to Attendance nullable-subject uniqueness and V63 as a proposed next WABA lifecycle migration. Treat V63 only as a candidate until the exact tree and all migrations are rechecked before implementation; do not repurpose V62.
+- Existing `FinancePaymentVerificationPostgresTest` covers concurrent verification idempotency, partial payment balance updates, receipt uniqueness and exactly one `finance.payment.confirmed` outbox row. It does not prove WhatsApp queue linkage or final-send payment validation.
+- Existing WhatsApp queue/claim/final-send tests cover invoice/homework and dispatch protections, but this pass did not find payment/receipt-specific typed linkage tests.
+
+### Next application milestone
+
+1. Reconcile all payment/receipt migration definitions and tenant-scoped FK/index constraints at one pinned branch head.
+2. Add a typed payment metadata contract (payment ID, receipt identity, expected verified amount and immutable invoice/student context) through AutomationExecutionService → EnqueueRequest → queue INSERT/LOOKUP/idempotency → CLAIM_SQL → ClaimedMessage.
+3. Implement payment-specific final-send lock order and revalidation under the existing bounded transaction: tenant/payment/receipt/invoice/student relationship, SUCCESS state, receipt identity, amount and current invoice balance semantics, current recipient ownership, consent and approved template.
+4. Preserve existing invoice reminder and homework behavior, shared consent locking, rate reservation, claim fencing and no-blind-retry semantics.
+5. Add PostgreSQL regression tests for duplicate outbox delivery, idempotency-key payload mismatch, partial payment, paid/overpaid invoice, failed/reversed payment, receipt mismatch, wrong-tenant IDs, changed guardian, opt-out and ambiguous provider outcome.
+6. Audit the WhatsApp message-history UI/API contract for payment identity only after backend linkage is defined; include loading/error/empty/retry and tenant isolation.
+7. Run Maven/PostgreSQL and frontend tests plus exact-head push and PR CI; report actual run SHA and executed/failed/skipped counts.
+
+### Verification and limitations
+
+- Branch existence and comparison: verified; 1,217 ahead / 0 behind.
+- Finance producer, transactional JDBC event publisher, RabbitMQ outbox publisher, automation consumer/action adapter, WhatsApp queue, claim service, worker, final-send boundary and Finance payment PostgreSQL test were re-fetched and inspected.
+- No application source or test change was made because the payment/receipt migration contract and complete constructor/call-site inventory have not yet been reconciled sufficiently to safely alter this cross-layer contract in one commit.
+- No Maven, PostgreSQL, frontend test/build or exact-head CI was executed in this run.
+- This is a documentation-only checkpoint; no migration or schema operation was performed.
+
+### Safety
+
+No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub inspection does not access the user's local checkout or local uncommitted changes.
