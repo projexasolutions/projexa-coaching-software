@@ -6536,3 +6536,35 @@ Remote GitHub inspection/documentation only. No merge, rebase, force-push, base 
 
 ### Safety
 Remote GitHub source/documentation inspection only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not inspect or alter the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 13:08 IST
+
+### Repository and evidence reconciliation
+- Recomputed GitHub compare against `feat/phase-1-auth-access`: **1,207 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Confirmed the dedicated audit branch exists. The compare response does not include the current head SHA; do not claim exact-head CI from earlier workflow runs.
+- Re-fetched `apps/web/package.json`: the unit command runs Node's built-in `node:test` and explicitly lists the existing feature load-state/request-fence suites. Playwright is declared; no React component-testing library/renderer is declared. Automation tenant-fence coverage remains helper-level, not a mounted React lifecycle test.
+- Re-fetched `docs/engineering/WHATSAPP_ROADMAP.md`. Its snapshot (2026-12-13) records M1 settings/provider, M2 dispatch, M3 templates/consent, M4 webhooks and M5 action as code/CI foundations, while live Meta registration/delivery remain external blockers. Finance payment-confirmation queue linkage and payment-specific receipt/balance preflight remain explicitly pending. The roadmap's opening snapshot says V62 Attendance uniqueness is committed but its execution and exact-head CI were pending; later audit notes should not silently upgrade that to runtime-verified.
+- Branch compare confirms V62 is among the audit branch's changes, but the compact compare list is not a complete migration-directory inventory. Do not allocate V63 until a complete tree listing at the current head confirms the next unused version.
+
+### Module disposition
+- **Automation UI:** existing helper-level request-fence tests are in the unit command; mounted component lifecycle coverage remains a gap. No new reproducible UI defect established in this pass.
+- **Attendance:** V62 source/CI execution remains to be verified at the exact head. Required focused tests: PostgreSQL `pg_index.indnullsnotdistinct` assertion, NULL-subject duplicate rejection, NULL versus non-NULL distinction, independent-transaction race, stream deactivation/session creation lock ordering, and attendance/outbox commit/rollback behavior. Existing controller-level null-safe comparison and lock assertions should not be duplicated.
+- **Finance → WhatsApp:** `finance.payment.confirmed` event exists, but typed immutable payment/receipt linkage and payment-specific final-send validation remain incomplete in the roadmap. Invoice-reminder balance suppression is not equivalent to verifying a receipt. Before implementation, inspect the complete queue entity/schema, enqueue path, consumer and final-send transaction in one pass; then add tenant/payment/receipt ownership, successful-payment/amount validation, recipient ownership, idempotency and immediate consent/template checks.
+- **WABA lifecycle:** contract-limited. Do not infer restriction expiry or account scope from incomplete event fields. Require Meta-owned signed fixtures for identity, WABA/phone scope and event ordering before schema or enforcement work.
+
+### Verification and limitations
+- GitHub branch comparison, branch existence, frontend manifest and WhatsApp roadmap were retrieved in this run.
+- No exact-head workflow run was retrieved. Historical CI results verify only their own commits.
+- No local Maven, PostgreSQL, Node unit, TypeScript or Playwright command was run. No new test pass is claimed.
+- This checkpoint changes only this audit document; no new application defect was reproduced, and no application source, tests, dependency, schema or migration were changed.
+
+### Next milestone
+1. Resolve the current audit branch head SHA and retrieve push/PR workflows for that exact commit.
+2. Inspect the complete migration tree and Finance WhatsApp queue/consumer/final-send source at that head.
+3. Implement typed payment/receipt linkage and payment-specific final-send checks only if the current source confirms the gap; preserve the invoice-reminder path and default-disabled worker.
+4. Add PostgreSQL duplicate-event, partial-payment, payment/receipt mismatch, cross-tenant reference, changed-recipient, opt-out race, provider-ambiguity and outbox rollback tests.
+5. Add Attendance catalog and independent-transaction tests without changing lock order absent a reproducible failure.
+
+### Safety
+Remote GitHub inspection and documentation update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not inspect or modify the user's local checkout or uncommitted local changes.
