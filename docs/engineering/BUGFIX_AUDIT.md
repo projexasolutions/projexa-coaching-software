@@ -6504,3 +6504,35 @@ The source inspection did not execute these tests. No application or migration c
 
 ### Safety
 Remote GitHub inspection/documentation only. No merge, rebase, force-push, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-14 11:08 IST
+
+### Repository state reconciled
+- Re-ran GitHub compare against `feat/phase-1-auth-access`: audit branch is **1,206 commits ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Confirmed the dedicated audit branch exists and re-fetched this document from that branch before appending.
+- The compact compare response does not expose the audit branch's current head SHA. Therefore no historical CI run is attributed to an exact current head in this checkpoint.
+
+### Source and roadmap re-verification
+- Re-fetched `apps/web/package.json`: unit suite uses Node's built-in `node:test`; the script explicitly includes `tenantRequestFence.test.js` and the existing feature load-state/request-sequence tests. Playwright is declared, but no React DOM component-testing library/renderer is declared. The previous Automation Center request-fence coverage is helper-level, not a mounted component lifecycle test.
+- Re-fetched `docs/engineering/WHATSAPP_ROADMAP.md`. Its implementation snapshot is dated 2026-12-13 and describes payment-confirmation linkage/live receipt-balance preflight as pending. Later milestone entries allocate V62 to Attendance. The opening snapshot and later milestone chronology should be reconciled so readers do not mistake an older snapshot for current status.
+- Existing documented Finance gap remains: `finance.payment.confirmed` reaches generic automation, but typed immutable payment/receipt linkage and payment-specific final-send ownership/state validation are not verified. Do not equate invoice-reminder preflight with payment-receipt safety.
+- Attendance V62 remains allocated to nullable-subject slot uniqueness. The missing database assertions remain `pg_index.indnullsnotdistinct`, NULL-subject duplicate rejection, NULL versus non-NULL distinction, and independent-transaction race. Stream deactivation serialization and attendance/outbox rollback remain separate cases.
+- WABA account lifecycle remains contract-limited. Do not infer complete restriction scope, expiry, partner offboarding or ordering from the bounded account_update vocabulary. Keep dispatch default-disabled until Meta-owned fixtures and enforcement tests exist.
+
+### Verification and limitations
+- Branch comparison, branch existence, audit document, WhatsApp roadmap and frontend package manifest were retrieved in this run.
+- No exact-head push/PR CI result was retrieved. Prior green workflows verify their own commits only.
+- No local Maven, PostgreSQL, Node unit, TypeScript or Playwright commands were executed in this remote source-review pass. No new test pass is claimed.
+- No new reproducible application defect was established during this pass; no application source, test, dependency or migration was changed. This checkpoint records source/roadmap reconciliation only.
+
+### Next milestone
+1. Resolve the exact current branch head and run push + PR CI against that SHA.
+2. Add Attendance PostgreSQL catalog and independent-transaction concurrency tests; separately cover stream deactivation lock ordering and outbox atomicity.
+3. Trace the complete Finance outbox consumer and WhatsApp queue schema, then implement typed immutable payment/receipt linkage and payment-specific final-send checks only if the gap remains in current source.
+4. Add duplicate-event, partial-payment, tenant/payment/receipt mismatch, recipient change, consent revocation, provider ambiguity and outbox rollback tests.
+5. Reconcile the dated WhatsApp roadmap snapshot after the next verified implementation change; do not mark live Meta connectivity, approved templates or delivery verified without provider evidence.
+
+### Safety
+Remote GitHub source/documentation inspection only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not inspect or alter the user's local checkout or uncommitted local changes.
