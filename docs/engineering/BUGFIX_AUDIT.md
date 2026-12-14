@@ -7283,3 +7283,40 @@ This confirms the payment receipt integration gap. Do not render a receipt notif
 
 ### Safety
 Remote GitHub inspection and audit-document update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations cannot inspect or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-15 04:08 IST
+
+### Fresh source re-verification
+- Confirmed the dedicated branch exists via GitHub branch search. The previous checkpoint's compare was 1,221 ahead / 0 behind; this run did not obtain a fresh head commit SHA from a branch-ref endpoint, so no new ahead/behind count or head SHA is asserted.
+- Re-fetched the WhatsApp queue, claim service, dispatch worker and shared final-send service from the named branch. Queue and claim file blob SHAs match the prior checkpoint, confirming no change to those file contents since their last inspection.
+- Queue `EnqueueRequest`, INSERT/LOOKUP SQL and claim `ClaimedMessage` still contain invoice/reminder, recipient-owner and homework assignment metadata only; no typed payment ID or receipt ID is present.
+- Worker remains explicitly default-disabled via `app.whatsapp.dispatch.enabled:false`. It uses the shared `FinanceInvoiceReminderFinalSendService.sendAny()` when the production boundary is injected; compatibility path refuses invoice-linked dispatch if the final-send boundary is unavailable. Ambiguous provider outcomes remain non-retryable/manual-review.
+- The expected `AutomationExecutionService.java` path under `services/api/src/main/java/com/projexa/coaching/automation/` returned 404. Do not infer that file path or claim a fresh inspection of the adapter. Resolve its actual package/path from the branch tree before modifying the producer/adapter contract.
+- The audit document remains the historical source of the prior Finance migration investigation: V3 base relationships are single-column, V51/V52 show tenant-composite FK patterns, and V62 is allocated to Attendance. No migration number or schema change is proposed in this run.
+
+### WhatsApp webhook security update
+- Rechecked Meta's official Webhooks documentation: POST event notifications use SHA-256 signatures in `X-Hub-Signature-256`; Meta recommends validation. Meta also documents batched notifications and retries, so durable deduplication is required. Source: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/ (accessed 2026-12-15).
+- Before enabling or changing the webhook path, verify HMAC over the exact raw request bytes using the Meta App Secret, constant-time compare, persist/deduplicate before acknowledging, and keep verification token (GET handshake) distinct from App Secret (POST signature). No webhook code or live Meta configuration was changed.
+
+### Coverage checklist and next steps
+- [x] Re-fetch queue, claim, worker and final-send implementations at the named audit branch.
+- [x] Reconfirm payment/receipt identity is absent from queue and claim contract.
+- [x] Reconfirm worker default-disabled and shared final-send boundary behavior.
+- [x] Check official Meta webhook signature/retry guidance.
+- [ ] Resolve the exact AutomationExecutionService source path from the branch tree; inspect every enqueue call site and record constructors.
+- [ ] Enumerate all Finance payment/receipt writers and readers, tenant predicates, uniqueness constraints and lock order.
+- [ ] Implement a forward-only tenant-composite integrity migration only after a non-destructive preflight proves historical rows satisfy it; abort on mismatches without repair/deletion.
+- [ ] Propagate typed payment + receipt identity through adapter, queue persistence/idempotency, claim DTO and final-send authoritative row validation.
+- [ ] Add PostgreSQL regressions for duplicate outbox event, same idempotency key/different payment, partial/failed/reversed payment, receipt mismatch, cross-tenant tuple, guardian change, opt-out and ambiguous provider result.
+- [ ] Audit WhatsApp message-history API/UI and test tenant isolation plus loading/error/empty/retry states.
+- [ ] Run Maven/PostgreSQL and frontend checks, then exact-SHA push and PR CI; report executed/failed/skipped counts.
+
+### Verification and limitations
+- GitHub branch search confirms target branch exists. No new compare count or branch head SHA was available in this run.
+- Four interconnected WhatsApp files were fetched successfully; the queue/claim blob SHAs are unchanged from the prior checkpoint. Automation adapter path lookup returned 404 and remains unresolved.
+- No Maven, PostgreSQL, frontend tests/build or exact-head CI was executed. No application source, tests, dependency or migration was changed.
+- Meta documentation confirms webhook signature and retry expectations; no live Meta app, credentials, approved templates, webhook registration or delivery were verified.
+
+### Safety
+Remote GitHub source inspection and audit-document update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access the user's local checkout or uncommitted local changes.
