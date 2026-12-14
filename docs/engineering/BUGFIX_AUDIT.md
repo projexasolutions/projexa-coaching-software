@@ -6568,3 +6568,50 @@ Remote GitHub source/documentation inspection only. No merge, rebase, force-push
 
 ### Safety
 Remote GitHub inspection and documentation update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not inspect or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 14:08 IST
+
+### Repository state
+- Recomputed comparison of `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,208 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- The dedicated branch exists. The compact compare result does not expose the current branch head SHA; do not attribute historical CI to an unknown current head.
+
+### Finance-to-WhatsApp queue source audit
+Re-fetched the current branch versions of `WhatsAppMessageQueueService.java`, `FinanceInvoiceReminderFinalSendService.java` and `WhatsAppMessageQueueServiceTest.java`.
+
+Confirmed implementation facts:
+- `EnqueueRequest` has invoice/reminder fields, recipient ownership fields and homework assignment fields, but **no payment ID or receipt ID/number fields**.
+- `INSERT_SQL`, `LOOKUP_SQL`, JDBC argument binding and the `matches(...)` idempotency comparison persist/compare invoice, reminder, recipient-owner and homework linkage only.
+- `validateAssignmentMetadata` rejects invoice + homework linkage together; there is no typed payment linkage validation.
+- `FinanceInvoiceReminderFinalSendService.sendAny(...)` is the shared worker boundary. It revalidates tenant state, settings, approved template, recipient consent, optional invoice/student linkage, homework assignment/submission state, claim fencing and dispatch preparation. Its source explicitly describes invoice linkage as optional for general WhatsApp actions. It does **not** establish a particular payment/receipt relationship, successful payment state or receipt amount before provider send.
+- Existing queue tests verify protected recipient/payload storage, idempotency and invoice/homework metadata. They do not verify payment/receipt linkage.
+
+This is a concrete implementation gap, not merely an untested hypothesis. Do not enqueue a payment receipt through the generic payload-only path: without typed payment identity, an idempotency key cannot prove that a message is for the same receipt. Keep the existing invoice-reminder path unchanged.
+
+### CI evidence
+Fetched workflow runs by exact commit `b2766945f12576040cc4c4bf34ba94c0974401df`:
+- Push run #2188: completed, conclusion **success**.
+- Pull-request run #2189: completed, conclusion **success**.
+
+These results verify that commit only. They are not evidence for the unknown current branch head. No new application workflow was triggered in this pass.
+
+### Implementation decision and next milestone
+No partial source/schema edit was made. A safe payment-receipt change must be coordinated across:
+1. Forward-only tenant-safe schema linkage for payment and receipt identity (after full migration-directory and existing FK/index inspection).
+2. Queue request, insert/select mapping and idempotency comparison.
+3. Payment-specific final-send preflight that locks/revalidates payment, receipt, invoice and recipient ownership consistently with Finance verification; rechecks consent/template immediately before the bounded provider call.
+4. Tests for duplicate outbox delivery, same idempotency key with different payment/receipt, partial payment, failed/reversed payment, cross-tenant references, receipt/payment mismatch, changed guardian, consent revocation, provider timeout/ambiguous outcome and outbox rollback.
+5. Exact-head push and PR CI.
+
+Attendance remains a separate pending test milestone: PostgreSQL catalog assertion for `pg_index.indnullsnotdistinct`, NULL-subject duplicate rejection, NULL/non-NULL distinction and independent-transaction race. Stream deactivation ordering and attendance/outbox atomicity must remain separately tested. No lock-order change is justified without a reproduced failure.
+
+### Verification and limitations
+- Branch comparison and branch existence: retrieved.
+- Queue, final-send service and queue regression test source: retrieved and inspected.
+- Push/PR CI: successful for commit `b2766945f12576040cc4c4bf34ba94c0974401df` only.
+- No local Maven, PostgreSQL, Node, TypeScript or Playwright command was executed. No new test pass is claimed.
+- Complete migration-directory listing and current branch head SHA were not obtained; no migration number is allocated.
+- No live Meta account, approved template or message delivery is verified.
+
+### Safety
+Documentation-only checkpoint. No application source, tests, dependencies, schema or migrations changed. No production database access, data deletion, secret alteration, merge, rebase, force-push, base mutation, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
