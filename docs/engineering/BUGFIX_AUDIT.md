@@ -6395,3 +6395,34 @@ A follow-up review found that using one incrementing mutation counter for both c
 - Remote GitHub source inspection and documentation update only. No application source, tests, dependency, schema or migration was changed in this checkpoint.
 - No merge, base mutation, force-push, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation.
 - Remote GitHub operations do not inspect or modify the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 07:08 IST
+
+### Repository and workflow reconciliation
+
+- Recomputed comparison: `audit/continuous-bugfix-loop-2026-11` is **1,202 ahead / 0 behind** `feat/phase-1-auth-access`; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Latest audit document blob was fetched from the audit branch before this update; this is a documentation-only append.
+- Push workflow #2176 (run 49180080705) initially failed the authenticated-browser job but the accepted retry completed successfully. All four jobs now pass: API/Maven, static, web unit/Playwright/build and authenticated tenant isolation.
+- PR workflow #2177 (run 49180085028) has API, static and web jobs passing; authenticated-browser job failed before the browser assertions because Maven Central returned HTTP 429 while resolving Spring Boot Maven plugin dependencies (buildpack platform, loader tools, Micrometer observation and Maven Shade). This is a dependency-resolution/rate-limit failure, not evidence of a tenant-isolation assertion failure. Retried only the failed job; retry acceptance: successful; final retry result is pending.
+
+### Finance / WhatsApp and Attendance status
+
+- The payment-confirmation path remains the known gap: `finance.payment.confirmed` is published transactionally and reaches the generic automation route, but the WhatsApp queue lacks typed payment/receipt linkage and the inspected final-send boundary is invoice-reminder-specific. Payment receipts remain **not verified / incomplete**. No queue schema or application source was changed in this run.
+- V60 template quality/category, V61 phone throughput signals and V62 Attendance nullable-subject uniqueness are allocated. Do not reuse V62. Confirm the complete migration directory before assigning V63 to any future forward-only migration.
+- Attendance PostgreSQL catalog and independent-transaction concurrency tests remain pending.
+
+### Verification / limitations
+
+- Branch comparison, latest audit document, workflow jobs and failing job log were retrieved from GitHub.
+- Push #2176 is green after retry (4/4). PR #2177 is not green yet; only its failed authenticated-browser job was retried, and the retry outcome has not been retrieved.
+- No Maven, PostgreSQL or frontend commands were executed locally in this run; no new application test result is claimed.
+- This checkpoint changes only this engineering audit document. No application code, schema, migration, dependency or secret was changed. No production database access, data deletion, merge, rebase, force-push, live Meta request, WhatsApp send or worker activation.
+
+### Next milestone
+
+1. Verify the PR #2177 authenticated-browser retry outcome; if another 429, retry after rate-limit recovery rather than modifying application dependencies without evidence.
+2. Implement typed payment/receipt queue linkage and payment-specific final-send ownership/balance/consent checks only after tracing the complete schema and confirming the next unused migration version.
+3. Add PostgreSQL duplicate-event, partial-payment, tenant/receipt mismatch, opt-out and outbox rollback tests.
+4. Add Attendance index-catalog and concurrent-insert tests.
+5. Run push and PR workflows against the exact application commit; keep payment receipts and live Meta delivery marked incomplete until verified.
