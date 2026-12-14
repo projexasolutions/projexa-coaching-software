@@ -6722,3 +6722,27 @@ No partial queue/schema implementation is safe. Before changing code:
 
 ### Safety
 Remote GitHub inspection and this documentation update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
+
+
+## Scheduled audit reconciliation — 2026-12-14 17:08 IST
+
+### Branch comparison correction
+A fresh GitHub compare of `feat/phase-1-auth-access` to `audit/continuous-bugfix-loop-2026-11` reports **1,211 commits ahead and 0 behind**, with merge base `458fa5628e0cca60500046887c17be3011e731d4`. This supersedes the 1,210-ahead figure in the preceding checkpoint. No branch ref was moved by this audit.
+
+### Reverified WhatsApp payment path
+Re-fetched the current audit-branch versions of `WhatsAppMessageQueueService.java`, `WhatsAppMessageClaimService.java`, `WhatsAppDispatchPreparationService.java`, and `FinanceInvoiceReminderFinalSendService.java`.
+- Queue request, insert, lookup and idempotency comparison still have no typed payment/receipt identity.
+- Claim SQL and `ClaimedMessage` still do not carry payment/receipt identity.
+- Final-send currently serializes invoice state when `invoiceId` is present, but has no payment/receipt-specific lock or relationship/amount validation.
+- Preparation revalidates invoice reminder policy and decrypts/validates recipient and parameters; payment-specific receipt validation is not present in the inspected path.
+
+This confirms the previously documented gap across request → persistence/idempotency → claim → final-send. It does not establish that an incorrect receipt was delivered. Existing invoice/homework protections must remain unchanged.
+
+### Verification and limits
+- Source files and audit document were fetched from the named audit branch.
+- No complete migration-directory listing or current ref SHA was available through the inspected connector operations in this pass; therefore no migration number is allocated and no application change is attempted.
+- No tests or CI are claimed for this pass. Prior workflow results apply only to their recorded commit SHAs.
+- No source, test, schema or dependency changes; documentation reconciliation only.
+
+### Next milestone
+Obtain the complete migration inventory and inspect payment/receipt/invoice constraints, then implement typed payment/receipt references across queue request, persistence, idempotency, claim mapping and final-send locking/validation in one reviewed change. Add PostgreSQL tests for duplicate events, partial/reversed payments, receipt mismatch, cross-tenant references, guardian changes, opt-out and ambiguous provider outcomes before enabling dispatch.
