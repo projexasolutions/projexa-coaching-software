@@ -7154,3 +7154,67 @@ Resolve the actual migration tree and every queue/claim constructor and test fix
 ### Safety
 
 Remote GitHub inspection and documentation update only. No merge, rebase, force-push, base mutation, destructive migration, production DB access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub cannot inspect or modify local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-15 02:08 IST
+
+### Repository and branch reconciliation
+- Confirmed branch `audit/continuous-bugfix-loop-2026-11` exists.
+- Fresh compare against `feat/phase-1-auth-access`: **1,220 ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- This compare response does not expose the head commit SHA. File blob SHAs below are not represented as commit SHAs.
+
+### Finance schema investigation — authoritative migration paths found
+The earlier schema lookup was incomplete. The actual migration directory is `services/api/src/main/resources/db/migration`; the authoritative files include:
+- `V3__academic_student_operations.sql` (blob `3f37eb999e5e0b8d50faf777e34e72fc850f7628`)
+- `V4__production_hardening.sql`
+- `V6__payment_idempotency_and_indexes.sql` (blob `0aa7ca633167a5c70bbc2a05510daeb6d0708556`)
+- `V17__finance_concurrency_hardening.sql`
+- `V51__finance_invoice_reminder_events.sql`
+- `V52__whatsapp_invoice_reminder_metadata.sql`
+- `V62__attendance_nullable_subject_slot_uniqueness.sql`
+
+Correction to earlier notes: `V6__finance_core.sql` does not exist, but `V6__payment_idempotency_and_indexes.sql` does. Likewise, `V17` is the finance concurrency hardening migration, not a receipt schema migration.
+
+V3 defines:
+- `invoices(id, tenant_id, student_id, ...)`
+- `payments(id, tenant_id, invoice_id, ...)`, with `invoice_id REFERENCES invoices(id)`
+- `receipts(id, tenant_id, payment_id, receipt_number, ...)`, with `payment_id REFERENCES payments(id)`
+
+The base payment→invoice and receipt→payment foreign keys are single-column references, not tenant-composite references. This is a schema-level tenant-consistency hardening opportunity: the FK guarantees the referenced UUID exists, but by itself does not assert that the referencing row's `tenant_id` equals the referenced row's `tenant_id`. This observation is not proof of a currently exploitable cross-tenant path; controller/service tenant predicates and existing data must be audited before a constraint migration is designed.
+
+V51 adds a tenant-composite invoice FK for reminder events. V52 adds a tenant-composite invoice FK for WhatsApp invoice metadata. These are useful patterns for the payment/receipt extension. V62 remains allocated to Attendance and must not be reused.
+
+### WhatsApp payment linkage — current contract still incomplete
+Re-fetched and inspected:
+- `AutomationExecutionService.java` (blob `5c71c314844febd17ba83576ca43460e0026a255`)
+- `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`)
+- `WhatsAppMessageClaimService.java`
+- `FinanceInvoiceReminderFinalSendService.java`
+- `WhatsAppMessageQueueServiceTest.java`
+- `FinanceInvoiceReminderFinalSendPostgresTest.java`
+
+The typed payment/receipt linkage gap remains: the adapter, queue INSERT/LOOKUP/idempotency, worker claim and final-send validation carry no immutable payment/receipt identity. Existing tests cover queue encryption/idempotency and invoice/homework final-send behavior, but the inspected queue test does not assert payment/receipt linkage.
+
+### Complete-module checklist / next gate
+- [x] Actual migration directory enumerated; V1–V62 filenames confirmed.
+- [x] Authoritative V3 payment, invoice and receipt table definitions located.
+- [x] V51/V52 tenant-composite FK pattern inspected.
+- [x] Automation adapter, queue, claim, final-send and focused tests re-fetched.
+- [ ] Inspect all Finance payment/receipt writes and reads for tenant predicates and lock ordering.
+- [ ] Inspect every queue request constructor and claim DTO mapper/test fixture.
+- [ ] Design a forward-only migration: first preflight for cross-tenant relationships and duplicates; add required unique (tenant_id,id) keys if absent; add tenant-composite FKs using a safe validation strategy. Do not silently repair or delete historical rows.
+- [ ] Carry typed payment ID + receipt ID/number + immutable verified amount/context from the payment event through queue persistence, idempotency comparison, claim and worker.
+- [ ] Final-send must lock/revalidate payment, receipt, invoice and student relationship with a documented consistent lock order, plus current recipient ownership, consent and approved template. Preserve the existing invoice reminder/homework path and ambiguous-provider manual-review behavior.
+- [ ] Add PostgreSQL regression tests for cross-tenant payment/invoice/receipt pairs, partial/failed/reversed payments, receipt mismatch, duplicate event and same idempotency key with different payment identity, guardian change, opt-out and ambiguous provider outcome.
+- [ ] Audit message history API/UI after the backend contract is established; test tenant isolation and loading/error/empty/retry states.
+- [ ] Run Maven/PostgreSQL and frontend checks, then verify push and PR CI for the exact resulting commit.
+
+### Verification and limitations
+- Branch search: target branch exists. Compare: 1,220 ahead / 0 behind.
+- Migration directory enumerated from GitHub; V3/V4/V6/V17/V51/V52/V62 inspected for relevant schema definitions.
+- Automation/queue/claim/final-send source and two focused test files re-fetched. This run did not execute Maven, PostgreSQL, frontend tests/build or CI.
+- No application source, test or migration was changed. A cross-layer code/migration change is deferred until all payment/receipt writers, tenant predicates, lock order and queue call sites are reconciled; guessing these would risk introducing a tenant or concurrency regression.
+- Live Meta credentials, approved production templates, webhook registration and real delivery remain unverified.
+
+### Safety
+Remote GitHub reads and this audit-document append only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access the user's local checkout or uncommitted local changes.
