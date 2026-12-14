@@ -6463,3 +6463,12 @@ A follow-up review found that using one incrementing mutation counter for both c
 - PR #2177: 4/4 jobs passed after retry.
 - No new Maven/PostgreSQL/frontend command was run locally in this pass; no new local test result is claimed.
 - Documentation-only checkpoint. No application source, schema, migration, dependency or secret changed. No production database access, data deletion, merge, rebase, force-push, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
+
+
+### Attendance test-gap refinement — 2026-12-14 08:08 IST
+
+A direct source re-fetch clarified that the Attendance unit test is **not empty** (the earlier compare summary's zero-line-change statistic was not a reliable content indicator). `AttendanceControllerTest.java` contains controller-level SQL/locking/tenant assertions, including batch/resource locks and `subject_id IS NOT DISTINCT FROM ?`. The fresh-Postgres `PhaseOnePostgresMigrationIT` applies all migrations and asserts schema version 62, but it does **not** assert the catalog property `pg_index.indnullsnotdistinct`, nor does it perform two independent concurrent inserts against the attendance slot index. No dedicated `AttendanceControllerPostgresTest.java` exists at the inspected path.
+
+This narrows the remaining Attendance gap to database-level enforcement verification rather than missing controller unit coverage. Add a dedicated PostgreSQL integration test (or extend the existing fresh-Postgres migration integration test without coupling unrelated fixtures) to: (1) resolve `uq_attendance_session_slot` in `pg_index` and assert `indnullsnotdistinct=true`; (2) prove NULL subject duplicates conflict; (3) prove a non-NULL subject and NULL subject remain distinct; and (4) exercise two independent transactions racing to insert the same NULL-subject slot, expecting exactly one commit. Keep stream deactivation serialization and outbox rollback as separate tests.
+
+The source inspection did not execute these tests. No application or migration changes were made.
