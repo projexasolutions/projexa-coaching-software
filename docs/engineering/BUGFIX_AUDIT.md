@@ -6781,3 +6781,45 @@ The branch comparison reports a substantial accumulated audit surface across bac
 
 ### Safety
 Remote GitHub inspection and audit-document update only. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, provider configuration change, live Meta request, dispatch or worker activation. Remote operations do not inspect or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 19:08 IST
+
+### Fresh repository reconciliation
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,213 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`. This supersedes earlier conversational counts; use this live comparison as the current value.
+- Confirmed the dedicated audit branch exists. Remote GitHub inspection only; it does not expose or modify the user's local checkout or uncommitted changes.
+- Re-fetched the exact branch versions of `WhatsAppMessageQueueService.java`, `WhatsAppMessageClaimService.java`, `WhatsAppDispatchWorker.java`, `FinanceInvoiceReminderFinalSendService.java`, `WhatsAppMessageQueueServiceTest.java`, V62 and `WHATSAPP_ROADMAP.md`.
+
+### Finance → WhatsApp payment-confirmation boundary
+
+- Source confirms the existing queue's typed metadata covers invoice reminder and homework assignment linkage, but `EnqueueRequest`, `INSERT_SQL`, `LOOKUP_SQL` and `matches()` do not carry payment or receipt identity.
+- The worker claim SQL and `ClaimedMessage` likewise expose invoice/reminder, recipient-owner and homework fields, but no payment/receipt references.
+- The shared final-send transaction locks tenant/settings/template/consent, optional invoice, homework state, claim and recipient ownership. Its documented invoice-payment suppression protects invoice reminders; it is not a payment-confirmation receipt ownership/amount check.
+- Existing queue tests cover protected payloads, tenant-scoped idempotency, invoice metadata, recipient ownership and homework linkage. They do not establish typed payment/receipt persistence, claim propagation or payment-specific final-send validation.
+- This is a cross-layer capability gap, not proof that a wrong receipt has been sent. Do not add only enqueue fields: schema, queue insert/read/idempotency, claim mapping, final-send locks, consumer and PostgreSQL tests must change together.
+
+### Attendance and WhatsApp migration allocation
+
+- V62 is already allocated to nullable-subject attendance uniqueness using PostgreSQL 15+ `NULLS NOT DISTINCT`, preceded by a duplicate preflight that aborts safely. Do not reuse V62.
+- The WhatsApp roadmap currently places WABA account lifecycle work at V63, but only as contract-gated planning. It requires Meta-owned signed fixtures establishing event identity, account scope and ordering; do not infer expiry from `waba_ban_date`.
+- The payment-confirmation queue gap is separate from that WABA lifecycle work. Do not allocate a migration version until the complete current migration directory and foreign-key design are checked.
+
+### Checklist and next milestone
+
+- [x] Reconcile live branch comparison and merge base.
+- [x] Re-fetch queue, claim, worker, final-send, queue test, V62 and WhatsApp roadmap.
+- [x] Confirm payment/receipt identity is absent across queue and worker contract.
+- [ ] Inspect Finance payment/receipt schema and the exact `finance.payment.confirmed` producer/consumer path.
+- [ ] Design tenant-safe immutable payment/receipt references and idempotency semantics.
+- [ ] Implement queue + claim + final-send + consumer changes as one cohesive application milestone.
+- [ ] Add PostgreSQL tests for successful/failed/reversed payments, partial payments, receipt mismatch, wrong-tenant references, duplicate events, guardian ownership changes and consent revocation.
+- [ ] Run exact-head API/frontend checks and push/PR CI; record executed, failed and skipped tests separately.
+
+### Verification and limitations
+
+- Source inspection and branch comparison completed. No application tests were executed in this run; no CI result is attributed to this checkpoint.
+- No application code, test, dependency or migration changed. No live Meta request, provider send or worker activation.
+- No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion or secret alteration.
+- The remote connector cannot inspect the user's local working tree or local uncommitted changes.
+
