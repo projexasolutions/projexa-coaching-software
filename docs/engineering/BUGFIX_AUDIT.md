@@ -6615,3 +6615,55 @@ Attendance remains a separate pending test milestone: PostgreSQL catalog asserti
 
 ### Safety
 Documentation-only checkpoint. No application source, tests, dependencies, schema or migrations changed. No production database access, data deletion, secret alteration, merge, rebase, force-push, base mutation, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-14 15:08 IST
+
+### Branch and scope reconciliation
+
+- Recomputed `feat/phase-1-auth-access...audit/continuous-bugfix-loop-2026-11`: **1,209 commits ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`. The audit branch head at inspection is `705a2afd78a08b46a3dbecd27e13acca128487b3`; comparison against that SHA is identical. Earlier conversational counts of 1,207/1,208 were stale; use the live comparison.
+- This remote-only GitHub inspection cannot observe a local checkout or local uncommitted changes. No claim is made about their state.
+- Re-fetched the audit document and WhatsApp queue, claim and test sources from the named audit branch.
+
+### Finance → WhatsApp queue source audit
+
+Inspected:
+- `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`)
+- `WhatsAppMessageClaimService.java`
+- `WhatsAppMessageQueueServiceTest.java` (blob `17ac88b9071d55bdac6e0cfac070f442086b5361`)
+
+Confirmed facts:
+- `EnqueueRequest` has invoice/reminder, recipient-owner and homework linkage, but no typed payment ID or receipt ID/number.
+- Queue `INSERT_SQL` and `LOOKUP_SQL` persist/retrieve invoice and homework linkage only; `matches()` cannot compare payment/receipt identity.
+- `CLAIM_SQL` and `ClaimedMessage` likewise carry invoice/reminder, recipient-owner and homework metadata, not payment/receipt identity. Therefore a downstream final-send service cannot recover a typed payment/receipt reference from the claimed record.
+- Existing queue tests cover protected recipient/parameter storage, tenant-scoped idempotency, legacy-owner rejection, invoice metadata and homework metadata. They do not prove payment/receipt linkage or payment-specific idempotency.
+- This is a concrete end-to-end schema/queue/claim contract gap, not proof that an actual payment receipt is currently being sent incorrectly. No live dispatch or production data was examined.
+
+### Safe implementation boundary
+
+A correct payment-receipt milestone must coordinate, in one reviewed change:
+1. Confirm the actual payment and receipt tables, tenant-scoped unique keys and FK conventions from the complete migration directory.
+2. Add nullable typed payment/receipt references to message persistence with tenant-safe composite constraints/indexes; preserve existing rows and legacy invoice/homework paths.
+3. Extend enqueue request, insert, lookup, idempotency comparison, claim SQL and claimed-message record consistently.
+4. Add payment-specific final-send locks and revalidation: same tenant, payment-to-invoice-to-student relationship, successful/non-reversed payment, receipt-to-payment identity and amount, current recipient ownership, consent and approved template immediately before provider call.
+5. Define the ambiguous provider outcome rule: never blindly resend a request whose outcome is unknown; retain the existing fenced-claim/manual-review safety model.
+6. Add unit and PostgreSQL integration tests for same-key/different-payment rejection, receipt mismatch, partial payments, failed/reversed payments, cross-tenant references, guardian changes, opt-out, duplicate outbox delivery and provider ambiguity.
+
+Do not allocate a migration version until the complete branch migration directory and current maximum are enumerated. No migration number or schema change is claimed in this checkpoint.
+
+### Attendance and WhatsApp roadmap status
+
+- Prior V62 source finding remains: PostgreSQL `NULLS NOT DISTINCT` enforces nullable-subject uniqueness after duplicate preflight. Real independent-transaction lock-order tests, catalog assertion, stream-deactivation serialization and attendance/outbox atomicity remain explicit test gaps; source inspection is not test execution.
+- WABA account lifecycle remains contract-limited. Do not treat the account lifecycle vocabulary as sufficient to infer expiry, scope or event ordering; no V62 implementation is claimed.
+- Worker remains default-disabled. No Meta credentials, approved live templates, webhook registration, live API request or delivery are verified.
+
+### Verification and next steps
+
+- Completed: live branch comparison; re-fetch of queue, claim, queue tests and audit document; static source-level contract tracing.
+- Not executed: Maven tests, PostgreSQL integration tests, frontend tests/build, CI for this head, Meta provider calls.
+- Next: enumerate migrations and payment/receipt schema, then implement the complete typed queue/claim/final-send contract with regression tests. Separately add Attendance's deterministic PostgreSQL concurrency tests. Run exact-head push and PR CI after application changes.
+
+### Safety
+
+Remote GitHub source/documentation inspection only. No application source, tests, dependency, migration, secret, provider configuration or worker state changed. No merge, rebase, force-push, destructive migration, production database access, data deletion, live Meta request or WhatsApp dispatch.
