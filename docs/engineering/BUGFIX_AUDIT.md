@@ -6872,3 +6872,58 @@ Remote GitHub inspection and audit-document update only. No merge, rebase, force
 ### Safety
 
 Remote GitHub inspection only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not inspect or modify the user's local checkout or uncommitted local changes.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-14 21:08 IST
+
+### Exact repository state and migration inventory
+
+- Resolved the named audit branch directly: current head before this checkpoint was `24c2f544de2980696d0a9ec0ce7ac0c31afa419d` (parent `e556acfeb6a9256ceea30688e282b0914177ce5b`). This corrects the previous response's implication that later conversational commit identifiers were already present remotely; they were not the current branch head.
+- The recursive Git tree was complete (`truncated=false`, 756 entries). The complete migration directory contains numbered migrations V1 through V62; the highest allocated migration is V62, `V62__attendance_nullable_subject_slot_uniqueness.sql`. V63 is the next currently unused number in this tree, but it is **not allocated** by this checkpoint.
+- V62 is an Attendance migration using PostgreSQL 15+ `NULLS NOT DISTINCT`, with a duplicate preflight before index replacement. Do not reuse or edit it for WhatsApp.
+- Branch comparison is not claimed from an unavailable response in this checkpoint; the branch ref and parent were resolved from GitHub's branch endpoint.
+
+### Finance payment-confirmation producer — new source evidence
+
+Re-fetched `FinanceController.java` and its migration dependencies from the audit branch.
+
+- `POST /api/v1/finance/payments/{paymentId}/verify` is transactional. It locks the tenant-scoped payment row, then its tenant-scoped invoice row; verifies PENDING state and remaining balance; marks the payment SUCCESS; updates invoice paid amount/status; ensures a receipt; and publishes `finance.payment.confirmed` through the injected `DomainEventPublisher`.
+- The event payload already contains typed `paymentId`, `invoiceId`, `studentId`, `amount`, `receiptNumber`, `paidAmount`, `remainingBalance`, `invoiceStatus` and `verifiedAt`. This is an existing source event, so a payment-confirmation automation consumer can be built without inventing a new domain event.
+- `ensureReceipt(tenantId,paymentId)` inserts a receipt and reads it back using tenant + payment predicates. The exact receipt table constraints are established by the earlier foundation migration and must be checked before designing new foreign keys.
+- The successful-payment idempotent branch returns the existing receipt without publishing another confirmation event. This is consistent with avoiding duplicate event publication on repeated verification; the original transaction's outbox publication path still needs to be verified with its concrete `DomainEventPublisher` implementation and outbox tests.
+- The source producer is therefore present. The missing capability is downstream typed linkage and consumer/final-send enforcement, not absence of a payment-confirmed event.
+
+### WhatsApp queue/worker gap reverified
+
+- `WhatsAppMessageQueueService.EnqueueRequest`, INSERT/LOOKUP SQL and idempotency comparison persist invoice/reminder, recipient-owner and homework assignment metadata, but no typed payment ID or receipt identity.
+- `WhatsAppMessageClaimService` claim SQL and `ClaimedMessage` likewise do not propagate payment/receipt identity.
+- `WhatsAppDispatchWorker` routes through the shared `FinanceInvoiceReminderFinalSendService.sendAny(...)` boundary. That boundary locks tenant, settings, approved template, consent, optional invoice, homework state, claim and recipient owner; the invoice lock serializes invoice reminders with payment verification. It does not yet validate a specific payment-to-invoice-to-student-to-receipt chain or immutable receipt amount for a payment-confirmation message.
+- Existing invoice/homework, consent synchronization, claim fencing and ambiguous-provider no-blind-retry protections must remain unchanged.
+
+### Implementation decision and checklist
+
+The complete migration inventory now establishes V63 as the next unused version at this exact tree, but no schema change is made until the consumer and receipt FK contract are inspected.
+
+1. Trace `DomainEventPublisher` and its outbox implementation, automation event consumer, `SEND_WHATSAPP_TEMPLATE` action mapping, and existing finance event tests.
+2. Inspect V1 receipt/payment table definitions and all subsequent receipt/payment constraints/indexes.
+3. Design a tenant-safe nullable payment/receipt linkage with composite tenant FKs; preserve existing queue rows and invoice/homework behavior.
+4. Extend enqueue validation, insert/read/idempotency, claim SQL and `ClaimedMessage` together.
+5. Add payment-specific final-send locks and revalidation for tenant/payment/invoice/student/receipt relationships, SUCCESS state, exact amount, current recipient ownership, consent and approved template.
+6. Ensure a duplicate event with the same payment/receipt is idempotent; a reused idempotency key with a different payment or receipt is rejected.
+7. Add PostgreSQL tests for duplicate outbox delivery, partial payments, failed/reversed payment, wrong-tenant references, receipt mismatch, changed guardian ownership, opt-out and ambiguous provider outcomes.
+8. Add consumer/UI coverage only after confirming the actual existing event consumer and frontend contract.
+9. Run API/PostgreSQL, frontend unit/build, and exact-head push + PR CI; report each run by SHA and distinguish skipped tests.
+
+### Verification and limitations
+
+- Verified branch head and parent through the GitHub branch endpoint.
+- Verified the recursive tree was not truncated and enumerated all migration filenames through V62.
+- Re-fetched and inspected Finance payment verification source, V6/V17/V51/V52/V53 migrations, WhatsApp queue, claim, worker, shared final-send service, V62 and Finance dispatch-boundary documentation.
+- No Maven, PostgreSQL, frontend test/build or CI execution was performed in this run.
+- No application source, test, dependency or migration was changed. This checkpoint is documentation-only.
+- No live Meta credentials, approved production templates, webhook registration, live request or message delivery is verified.
+
+### Safety
+
+Remote GitHub inspection and an audit-document update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, provider send or worker activation. Remote operations do not inspect or modify the user's local checkout or local uncommitted changes.
