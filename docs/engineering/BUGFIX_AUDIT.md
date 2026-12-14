@@ -6472,3 +6472,35 @@ A direct source re-fetch clarified that the Attendance unit test is **not empty*
 This narrows the remaining Attendance gap to database-level enforcement verification rather than missing controller unit coverage. Add a dedicated PostgreSQL integration test (or extend the existing fresh-Postgres migration integration test without coupling unrelated fixtures) to: (1) resolve `uq_attendance_session_slot` in `pg_index` and assert `indnullsnotdistinct=true`; (2) prove NULL subject duplicates conflict; (3) prove a non-NULL subject and NULL subject remain distinct; and (4) exercise two independent transactions racing to insert the same NULL-subject slot, expecting exactly one commit. Keep stream deactivation serialization and outbox rollback as separate tests.
 
 The source inspection did not execute these tests. No application or migration changes were made.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 10:08 IST
+
+### Repository state and source re-verification
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,205 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`. The earlier 1,203/1,202 figures were stale.
+- Confirmed the dedicated audit branch exists. The compare endpoint reports branch relationship but does not expose the current head SHA in its compact response; do not attribute old workflow runs to the current head.
+- Re-fetched `apps/web/package.json`: React/React DOM 18.3.1, Vite 7.1.9, TypeScript 5.9.3, Playwright 1.65.1. `test:unit` uses Node's built-in `node:test` and explicitly includes `tenantRequestFence.test.js`; no React DOM testing-library/renderer dependency is declared. Do not add a new test dependency without lockfile/CI compatibility review.
+- Re-fetched `docs/engineering/WHATSAPP_ROADMAP.md`. Its current implementation snapshot explicitly says payment-confirmation message linkage and live receipt/balance preflight remain pending; due/overdue queue guard remains fail-closed; worker and feature gates remain default-disabled. The top snapshot is dated 2026-12-13, while the document includes a later V62 Attendance allocation. Keep the detailed later milestone entries authoritative and reconcile the summary date/status in a future documentation-only pass if no implementation change supersedes it.
+
+### Module status and exact remaining gaps
+- **Automation Center:** prior tenant request fence and regression tests remain included in the web unit command. These tests exercise the helper, not a mounted React component. No new frontend defect reproduced in this read-only pass.
+- **Attendance:** V62 remains allocated to nullable-subject slot uniqueness. Existing controller tests and fresh-Postgres migration coverage are documented; missing assertions are PostgreSQL catalog verification of `pg_index.indnullsnotdistinct`, duplicate NULL-subject rejection, NULL versus non-NULL subject distinction, and deterministic independent-transaction race. Stream deactivation lock-order and attendance/outbox rollback remain separate tests. No migration executed.
+- **Finance → WhatsApp:** `finance.payment.confirmed` and generic Automation Engine route exist, but queue/message linkage to immutable payment ID + receipt number and payment-specific final-send ownership/amount/state preflight remain incomplete. Do not represent invoice-reminder preflight as payment-receipt verification. Required tests: duplicate event, partial payment, cross-tenant/payment/receipt mismatch, changed guardian, consent revocation, provider ambiguity and outbox rollback.
+- **WhatsApp M1–M5 foundations:** roadmap records official Meta Cloud API abstraction, tenant settings, credential encryption, template/consent controls, durable queue, shared callback/webhook foundations and existing Automation Engine action. These are code/mock/CI claims only; no live Meta account approval or delivery is asserted.
+- **WABA account lifecycle:** still contract-limited. Do not infer expiry from `waba_ban_date`; V62 is occupied by Attendance. V63 remains only a plan pending Meta-owned signed fixtures establishing event identity, WABA/phone scope and ordering.
+
+### Verification and limitations
+- GitHub branch comparison, branch existence, audit document, WhatsApp roadmap and web manifest were retrieved in this run.
+- No exact-head push/PR workflow result was retrieved; prior workflow runs must not be treated as verification of the present branch head.
+- No local Maven, PostgreSQL, Node unit, TypeScript or Playwright command was executed in this remote GitHub pass. No new test pass is claimed.
+- No reproducible application defect was established; no application source, tests, dependencies or migration were changed in this checkpoint. This update records corrected branch comparison and reverified scope only.
+
+### Next milestone
+1. Inspect complete migration filename sequence and exact payment/message schema at the audit branch head before selecting the next forward-only migration.
+2. Implement typed payment/receipt linkage and payment-specific final-send validation through the existing queue/worker only after confirming no equivalent path exists.
+3. Add PostgreSQL duplicate-event, partial-payment, ownership/tenant mismatch, opt-out, ambiguous-provider and outbox rollback tests.
+4. Add Attendance catalog and deterministic two-transaction tests; retain current lock order unless a failing concurrency test demonstrates a defect.
+5. Resolve exact current head SHA and run push + PR CI for that head before calling any new code verified.
+
+### Safety
+Remote GitHub inspection/documentation only. No merge, rebase, force-push, base update, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
