@@ -7218,3 +7218,68 @@ The typed payment/receipt linkage gap remains: the adapter, queue INSERT/LOOKUP/
 
 ### Safety
 Remote GitHub reads and this audit-document append only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access the user's local checkout or uncommitted local changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-15 03:08 IST
+
+### Repository reconciliation
+- Confirmed target branch exists.
+- Fresh compare against `feat/phase-1-auth-access`: **1,221 ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Compare response did not expose the head commit SHA. Do not confuse file blob SHAs with commit SHAs.
+
+### Authoritative Finance schema reinspection
+Re-fetched the actual migration files from the named branch:
+- `V3__academic_student_operations.sql` (blob `3f37eb999e5e0b8d50faf777e34e72fc850f7628`)
+- `V6__payment_idempotency_and_indexes.sql` (blob `0aa7ca633167a5c70bbc2a05510daeb6d0708556`)
+- `V17__finance_concurrency_hardening.sql` (blob `827f35d1592426b893269cc64a2658cb776b5be5`)
+
+V3 confirms:
+- `invoices` has `id`, `tenant_id`, `student_id`; its student FK is single-column.
+- `payments` has `id`, `tenant_id`, `invoice_id`; its invoice FK is single-column.
+- `receipts` has `id`, `tenant_id`, `payment_id`; its payment FK is single-column.
+- Receipt `payment_id` is globally unique and `receipt_number` is globally unique in this original definition.
+- Other adjacent academic relations (including `student_parents`, enrollments and attendance) also contain single-column references; they require their own complete module audit rather than opportunistic changes in this Finance milestone.
+
+V6 adds a tenant-scoped partial unique idempotency index for payments. V17 creates the invoice-number sequence; it is not a receipt schema migration. The exact filenames supersede the earlier mistaken guesses.
+
+The single-column payment→invoice and receipt→payment FKs do not themselves assert equal tenant IDs. This is a structural tenant-consistency gap, not proof of an exploitable cross-tenant access path. Before a migration, audit every writer/reader, inspect existing data for mismatches, verify candidate composite unique keys and understand all lock ordering. Never delete or silently repair historical rows.
+
+### WhatsApp dispatch contract reinspection
+Re-fetched:
+- `AutomationExecutionService.java` (blob `5c71c314844febd17ba83576ca43460e0026a255`)
+- `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`)
+- `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`)
+- `FinanceInvoiceReminderFinalSendService.java` (blob `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`)
+- `WhatsAppMessageQueueServiceTest.java` (blob `17ac88b9071d55bdac6e0cfac070f442086b5361`)
+
+Confirmed:
+1. Automation action already injects the WhatsApp queue and supports invoice/homework metadata paths.
+2. Queue `EnqueueRequest`, INSERT/LOOKUP SQL and idempotency matching carry invoice/reminder, recipient-owner and homework assignment metadata, but no typed payment or receipt identity.
+3. Claim SQL and `ClaimedMessage` propagate the same existing metadata and likewise lack payment/receipt identity.
+4. Shared final-send service validates tenant/settings/template/consent/recipient and optional invoice/homework state. It does not independently validate an immutable payment→invoice→student→receipt tuple and amount for a receipt notification.
+5. Queue tests exercise encrypted recipient/payload persistence and idempotency for existing message types; no payment/receipt-specific contract assertions were found in the inspected test file.
+
+This confirms the payment receipt integration gap. Do not render a receipt notification from untrusted event text alone; the final-send boundary must re-read and validate authoritative rows.
+
+### Checklist / next implementation gate
+- [x] Actual V3/V6/V17 Finance migration definitions inspected.
+- [x] Automation adapter, queue, claim, final-send and queue unit test re-fetched.
+- [x] Existing queue contract and missing typed payment/receipt fields confirmed.
+- [ ] Enumerate every Finance payment/receipt writer and reader; verify tenant predicates and transaction/lock order.
+- [ ] Enumerate every EnqueueRequest constructor, claim mapper and test fixture before changing record signatures.
+- [ ] Design forward-only tenant-composite constraints only after checking existing data and required unique keys; use a preflight that reports mismatches and aborts safely. No auto-repair/deletion.
+- [ ] Carry immutable payment ID, receipt ID, invoice ID and verified amount through automation adapter → queue INSERT/LOOKUP/idempotency → claim SQL/DTO.
+- [ ] Implement bounded final-send locking/revalidation of tenant, payment SUCCESS state, receipt ownership, invoice/student relationship, exact verified amount, current recipient ownership, consent and approved template. Keep lock ordering consistent with Finance verification.
+- [ ] Add PostgreSQL tests for duplicate outbox delivery, same idempotency key/different payment, partial/failed/reversed payment, receipt mismatch, cross-tenant tuples, guardian change, opt-out and ambiguous provider result.
+- [ ] Audit message history API/UI, including tenant isolation and loading/error/empty/retry states.
+- [ ] Run Maven/PostgreSQL and frontend checks; verify exact-SHA push and PR CI.
+
+### Verification and limitations
+- Branch existence and compare: verified, 1,221 ahead / 0 behind.
+- Three authoritative migrations and five interconnected Java/test files fetched from the named branch.
+- No application source, tests, dependency or migration changed in this checkpoint. No Maven, PostgreSQL, frontend build/test or exact-head CI executed.
+- A code/migration patch is intentionally not fabricated: remote source inspection alone cannot execute the full regression matrix or verify database migration safety. The next safe step is to inspect every Finance writer/reader and every queue constructor before changing the shared contracts.
+- Live Meta credentials, approved production templates, webhook registration and real delivery remain unverified.
+
+### Safety
+Remote GitHub inspection and audit-document update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations cannot inspect or modify the user's local checkout or uncommitted changes.
