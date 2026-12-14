@@ -6426,3 +6426,40 @@ A follow-up review found that using one incrementing mutation counter for both c
 3. Add PostgreSQL duplicate-event, partial-payment, tenant/receipt mismatch, opt-out and outbox rollback tests.
 4. Add Attendance index-catalog and concurrent-insert tests.
 5. Run push and PR workflows against the exact application commit; keep payment receipts and live Meta delivery marked incomplete until verified.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 08:08 IST
+
+### CI retry outcome reconciled
+
+- Re-fetched jobs for push workflow #2176 (run 49180080705): all four jobs completed successfully, including the authenticated browser tenant-isolation job.
+- Re-fetched jobs for PR workflow #2177 (run 49180085028): all four jobs completed successfully. The previously rate-limited authenticated browser job completed its full step sequence, including container initialization, dependency installation, and “Start real API, seed disposable tenants and run authenticated browser checks”. Conclusion: **4/4 jobs passed after retry**. The earlier HTTP 429 was transient Maven Central dependency-resolution throttling; it did not reach browser assertions.
+- This verifies those workflow runs and their checked-out commits only. It does not establish CI for a later documentation commit or an uninspected current head SHA.
+
+### Repository state and scope
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,203 commits ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched this audit document from `audit/continuous-bugfix-loop-2026-11` before appending this checkpoint.
+- No new reproducible application defect was established in this pass. Payment-receipt linkage/final-send validation and Attendance PostgreSQL concurrency/catalog tests remain the highest-priority unfinished items. No application code or migration was changed.
+
+### WhatsApp and module status
+
+- Finance `finance.payment.confirmed` reaches the generic Automation Engine, but the WhatsApp queue still lacks typed immutable payment/receipt linkage and a payment-specific final-send ownership/state check. Payment confirmations remain **incomplete / not verified**; invoice reminders are not substitutes.
+- Existing official-provider, tenant settings, template, consent, queue and webhook foundations remain subject to their previously documented limits. No live Meta credentials, approved template, account restriction lifecycle or delivery is asserted.
+- Attendance V62 remains allocated to nullable-subject uniqueness. V60 and V61 remain allocated to WhatsApp template metadata and throughput signals. Confirm the complete migration directory before assigning any new migration; do not reuse V62.
+
+### Next milestone
+
+1. Inspect the full migration directory and payment/message schema before designing a forward-only typed payment-receipt linkage migration.
+2. Trace the exact outbox/automation consumer and implement payment-specific enqueue/final-send validation only if the existing path is absent, preserving idempotency and tenant ownership.
+3. Add PostgreSQL tests for duplicate event delivery, partial payments, receipt/payment mismatch, cross-tenant references, recipient changes, consent revocation and outbox rollback.
+4. Add Attendance `pg_index.indnullsnotdistinct` and independent-transaction concurrency tests, including stream deactivation ordering.
+5. Run push and PR workflows against the exact resulting application head. Keep production readiness and live Meta delivery blocked until those checks and provider account setup are evidenced.
+
+### Verification and safety
+
+- GitHub branch comparison: verified.
+- Push #2176: 4/4 jobs passed after retry.
+- PR #2177: 4/4 jobs passed after retry.
+- No new Maven/PostgreSQL/frontend command was run locally in this pass; no new local test result is claimed.
+- Documentation-only checkpoint. No application source, schema, migration, dependency or secret changed. No production database access, data deletion, merge, rebase, force-push, live Meta request, WhatsApp send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
