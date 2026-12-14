@@ -6746,3 +6746,38 @@ This confirms the previously documented gap across request → persistence/idemp
 
 ### Next milestone
 Obtain the complete migration inventory and inspect payment/receipt/invoice constraints, then implement typed payment/receipt references across queue request, persistence, idempotency, claim mapping and final-send locking/validation in one reviewed change. Add PostgreSQL tests for duplicate events, partial/reversed payments, receipt mismatch, cross-tenant references, guardian changes, opt-out and ambiguous provider outcomes before enabling dispatch.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 18:08 IST
+
+### Branch reconciliation
+- Fresh compare of `feat/phase-1-auth-access` to `audit/continuous-bugfix-loop-2026-11`: **1,212 ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- The comparison response did not expose the current branch-head SHA. Recent-commit search returned default-branch history, so it was not used to infer the audit branch head. No ref was moved.
+
+### Source re-verification
+Re-fetched the audit-branch versions of `WhatsAppMessageQueueService.java`, `WhatsAppMessageClaimService.java`, `WhatsAppMessageQueueServiceTest.java`, `FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md`, and `WHATSAPP_ROADMAP.md`.
+- Queue `EnqueueRequest`, insert/lookup SQL and `matches(...)` still lack typed payment and receipt identity.
+- Claim SQL and `ClaimedMessage` still carry invoice/reminder and homework references, but no payment/receipt identifiers. The worker cannot pass immutable payment/receipt identity into a payment-specific final-send boundary.
+- Queue tests cover encryption, tenant-scoped idempotency, payload mismatch, invoice metadata and recipient ownership, but the inspected test file has no payment/receipt-specific cases.
+- The Finance dispatch-boundary document describes the existing invoice lock serialization and its scope; that is not payment-receipt linkage. Preserve the existing invoice/homework and claim-fencing behavior.
+- The roadmap's WABA lifecycle milestone remains contract-limited. It requires Meta-owned signed fixtures or controlled-WABA callbacks before implementation; do not infer ordering, scope or expiry from partial event vocabulary.
+
+### Wider audit signal
+The branch comparison reports a substantial accumulated audit surface across backend controllers/services, outbox, attendance, finance, automation, WhatsApp and frontend screens/load-state helpers. This is a file-change inventory, not proof that every module's full controller-to-UI lifecycle has been revalidated in this run. Keep module-level verification claims limited to files actually inspected.
+
+### Status and next milestone
+- Finance payment-confirmation receipt contract: **IN PROGRESS / incomplete**.
+- Attendance PostgreSQL catalog/concurrency tests: **OPEN**; V62 source findings remain, but no test execution is claimed.
+- WABA account lifecycle: **BLOCKED on authoritative fixtures**; worker remains default-disabled.
+- Before application edits, obtain a complete migration-directory inventory and inspect payment, receipt and invoice FK/index definitions at the current branch head. Then implement typed tenant-safe payment/receipt fields through enqueue, persistence, idempotency, claim SQL and claimed-message mapping, followed by a separate payment-specific final-send lock/validation path.
+- Required regressions: duplicate outbox event, same key/different payment or receipt, partial and reversed payment, receipt amount/reference mismatch, cross-tenant references, guardian/contact change, consent revocation, provider ambiguity and rollback. Run Maven/PostgreSQL/frontend checks and exact-head push + PR CI.
+
+### Verification and limitations
+- Branch comparison and source/document fetches completed.
+- No complete migration-directory listing or current branch-head SHA obtained in this pass.
+- No Maven, PostgreSQL, frontend test/build or CI run executed in this pass. Prior CI results remain valid only for their exact recorded commit SHAs.
+- No Meta credential, approved live template, webhook registration, live provider request or delivery verified.
+- No application source, tests, dependencies or schema changed; this checkpoint records refreshed evidence only.
+
+### Safety
+Remote GitHub inspection and audit-document update only. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, provider configuration change, live Meta request, dispatch or worker activation. Remote operations do not inspect or modify the user's local checkout or local uncommitted changes.
