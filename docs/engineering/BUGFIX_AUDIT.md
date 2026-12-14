@@ -6823,3 +6823,52 @@ Remote GitHub inspection and audit-document update only. No merge, rebase, force
 - No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion or secret alteration.
 - The remote connector cannot inspect the user's local working tree or local uncommitted changes.
 
+
+
+
+## Scheduled engineering checkpoint — 2026-12-14 20:08 IST
+
+### Fresh source reconciliation
+
+- Confirmed the dedicated audit branch exists: `audit/continuous-bugfix-loop-2026-11`.
+- Re-fetched branch versions of `WhatsAppMessageQueueService.java`, `WhatsAppMessageClaimService.java`, `WhatsAppDispatchWorker.java`, `FinanceInvoiceReminderFinalSendService.java`, `WhatsAppMessageQueueServiceTest.java`, and `docs/engineering/FINANCE_WHATSAPP_DISPATCH_BOUNDARY.md`.
+- This run did not obtain the current branch-head commit SHA or a complete migration-directory listing. Do not infer either from earlier conversational checkpoints.
+
+### Corrected Finance → WhatsApp boundary assessment
+
+- Queue source confirms `EnqueueRequest`, `INSERT_SQL`, `LOOKUP_SQL`, and `matches()` support invoice-reminder and homework-assignment linkage but contain no typed payment or receipt identity.
+- Claim source confirms `CLAIM_SQL` and `ClaimedMessage` propagate invoice/reminder, recipient-owner and homework metadata, but no payment/receipt references.
+- Worker source confirms production dispatch routes all message types through the shared `FinanceInvoiceReminderFinalSendService.sendAny()` boundary when the dependency is present. The earlier description of a legacy non-finance worker path is stale for this branch source and should not be repeated.
+- The shared final-send boundary locks tenant, settings, template, recipient consent, optional invoice, homework state, claim and recipient ownership, then re-prepares policy state and reserves rate capacity before provider call. For an invoice-linked message, the invoice row serializes against Finance payment verification. That invoice lock does not establish a payment-to-receipt relationship for a payment-confirmation message whose queue record has no payment/receipt linkage.
+- The boundary document explicitly records that payment-confirmation messages are not covered by DUE/OVERDUE invoice linkage/preflight. Therefore the confirmed gap is typed payment/receipt identity and payment-specific ownership/amount validation—not absence of a shared final-send transaction or absence of all consent synchronization.
+- Existing queue unit tests cover encrypted payload/recipient handling, tenant-scoped idempotency, invoice and owner metadata, and homework linkage. They do not cover payment/receipt identity because the queue contract has no such fields.
+
+### Scope checklist
+
+- [x] Verify queue request, SQL insert/read, and idempotency comparison.
+- [x] Verify worker claim SQL and claimed-message mapping.
+- [x] Verify production worker's shared final-send route.
+- [x] Verify invoice lock semantics and documented payment-confirmation limitation.
+- [ ] Inspect Finance payment-confirmation event producer/consumer and receipt schema/FKs.
+- [ ] Inspect complete migration directory and choose an unused forward-only version only after inventory.
+- [ ] Design immutable tenant-scoped payment/receipt references and idempotency semantics.
+- [ ] Implement schema, queue, claim, consumer and payment-specific final-send validation together.
+- [ ] Add PostgreSQL tests: verified/failed/reversed payment, partial payment, receipt/payment mismatch, wrong-tenant FK, duplicate event, changed guardian ownership, revoked consent, concurrent payment verification, queue redelivery and ambiguous provider outcome.
+- [ ] Run API/PostgreSQL, frontend unit/build, push CI and PR CI on the resulting exact application commit.
+
+### WhatsApp roadmap status
+
+- Payment-confirmation receipt linkage: **IN PROGRESS / incomplete**.
+- Existing invoice DUE/OVERDUE final-send serialization: **implemented in source; deployment/live provider operation not verified**.
+- WABA account lifecycle: **contract-limited** pending Meta-owned signed fixtures/captured callbacks establishing event identity, account scope and ordering. Do not infer expiry from `waba_ban_date`.
+- Dispatch worker remains default-disabled; no live Meta credentials, approved production templates, webhook registration or delivery are verified.
+
+### Verification and limitations
+
+- Completed remote source/document inspection. No Maven, PostgreSQL, frontend test/build or CI run was executed in this run.
+- No application source, test, dependency or migration was changed. This checkpoint updates audit documentation only.
+- The complete Finance event path and migration inventory remain uninspected; payment implementation must not start with a guessed schema or migration version.
+
+### Safety
+
+Remote GitHub inspection only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not inspect or modify the user's local checkout or uncommitted local changes.
