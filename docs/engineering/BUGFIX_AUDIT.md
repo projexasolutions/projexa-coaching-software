@@ -6667,3 +6667,58 @@ Do not allocate a migration version until the complete branch migration director
 ### Safety
 
 Remote GitHub source/documentation inspection only. No application source, tests, dependency, migration, secret, provider configuration or worker state changed. No merge, rebase, force-push, destructive migration, production database access, data deletion, live Meta request or WhatsApp dispatch.
+
+
+
+## Scheduled engineering checkpoint — 2026-12-14 16:08 IST
+
+### Exact evidence refresh
+- Confirmed the dedicated audit branch exists and recomputed comparison against `feat/phase-1-auth-access`: **1,210 ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the current branch versions of:
+  - `WhatsAppMessageQueueService.java` (blob `7efeb1aad3352981f999a2dc08b4750da2e00985`)
+  - `WhatsAppMessageClaimService.java` (blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`)
+  - `FinanceInvoiceReminderFinalSendService.java` (blob `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`)
+  - this audit document.
+- The branch compare and recent-commit search are not a substitute for a branch-ref SHA. Do not claim a specific current-head SHA from those responses.
+
+### Finance → WhatsApp payment receipt contract
+Reconfirmed the complete typed-contract gap across enqueue, persistence, claim and final-send:
+- `EnqueueRequest` includes invoice/reminder, recipient ownership and homework assignment fields, but no typed payment or receipt identifiers.
+- Queue `INSERT_SQL`, `LOOKUP_SQL`, JDBC binding and idempotency `matches(...)` include invoice/reminder and homework linkage, not payment/receipt identity.
+- `CLAIM_SQL` does not return payment/receipt identifiers; `ClaimedMessage` has no payment/receipt components. The worker therefore cannot pass a typed payment/receipt reference to final-send validation.
+- `sendAny(...)` is the shared dispatch boundary. It rechecks tenant/settings/template/consent/claim and recipient ownership, and conditionally locks invoice/homework state. No payment-specific payment-to-invoice-to-student, receipt-to-payment or receipt-amount validation is present in the inspected service.
+- This remains a confirmed source-level contract gap, not evidence of a previously delivered incorrect receipt. Do not route payment receipts through generic payload-only messages.
+
+### Existing protections to preserve
+- Tenant-scoped idempotency and payload mismatch rejection.
+- Recipient/parameter encryption and recipient-owner validation.
+- Claim-token fencing and stale PROCESSING manual-review handling.
+- Existing invoice-reminder and homework validation/lock ordering.
+- Ambiguous provider outcomes must not trigger blind resend.
+
+### CI evidence for the preceding audit checkpoint
+Fetched workflow runs by exact commit `2b246ce00326e7fbc67ad69d48f55c6a4a7ba388`:
+- Push run #2192: completed, conclusion **success**.
+- Pull-request run #2193: completed, conclusion **success**.
+These runs verify that exact checkpoint commit only. They do not verify a later documentation commit or any untested application change.
+
+### Implementation gate and next milestone
+No partial queue/schema implementation is safe. Before changing code:
+1. Obtain a complete migration-directory listing and inspect the actual payment, receipt and invoice table constraints/indexes at the current audit head.
+2. Add nullable, tenant-safe typed payment/receipt linkage using the next verified unused forward-only migration; preserve all existing rows and invoice/homework paths.
+3. Extend request validation, insert, lookup, idempotency comparison, claim SQL and claimed-message mapping in the same change.
+4. Add payment-specific final-send locks/revalidation for tenant and payment/receipt/invoice/student relationships, successful/non-reversed payment, receipt amount, current recipient ownership, consent and approved template.
+5. Test duplicate outbox delivery, same idempotency key with different payment/receipt, partial payments, failed/reversed payments, cross-tenant references, receipt mismatch, guardian change, opt-out, provider ambiguity and rollback.
+6. Separately complete Attendance PostgreSQL catalog/concurrency tests: `pg_index.indnullsnotdistinct`, NULL-subject duplicate rejection, NULL/non-NULL distinction, independent transactions, stream deactivation/session ordering and attendance/outbox atomicity.
+7. Run Maven/PostgreSQL/frontend checks and push + PR CI for the exact application commit.
+
+### Verification and limitations
+- Branch existence and compare: retrieved; 1,210 ahead / 0 behind.
+- Queue, claim and final-send source: re-fetched and inspected.
+- Push and PR workflows: both successful for commit `2b246ce00326e7fbc67ad69d48f55c6a4a7ba388` only.
+- No complete migration-directory listing, local test execution or current branch-head SHA was obtained in this pass.
+- No Meta credential, approved live template, live connectivity, webhook registration or message delivery is verified.
+- No application defect beyond the already documented payment/receipt contract gap was newly established; no application source/test/schema change is claimed.
+
+### Safety
+Remote GitHub inspection and this documentation update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
