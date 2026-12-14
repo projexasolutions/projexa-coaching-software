@@ -6927,3 +6927,46 @@ The complete migration inventory now establishes V63 as the next unused version 
 ### Safety
 
 Remote GitHub inspection and an audit-document update only. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, provider send or worker activation. Remote operations do not inspect or modify the user's local checkout or local uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-14 22:08 IST
+
+### Reconciliation of the prior checkpoint
+
+- The branch-name lookup confirms that `audit/continuous-bugfix-loop-2026-11` exists. The contents endpoint returned the audit document blob SHA `aab5f06d723b3954ed14f95fd05420cbaef5e960`; this is a **blob SHA, not a branch-head commit SHA**. The prior checkpoint recorded `24c2f544de2980696d0a9ec0ce7ac0c31afa419d` as the last verified head. Later conversational references to other SHAs are not treated as verified branch heads.
+- The previous scheduled note's statement that V63 is the next unused migration is only a tree-inventory observation, not authorization to allocate it. No migration is created in this run.
+
+### Queue-to-worker source recheck
+
+Re-fetched the queue, claim service and dispatch worker from the named branch.
+
+- Queue validation currently validates template, idempotency key, parameters and recipient ownership. Its idempotency comparison includes invoice/reminder, recipient ownership and homework assignment metadata; it has no typed payment or receipt identity.
+- Claim construction propagates invoice/reminder, recipient ownership and homework assignment fields into `ClaimedMessage`; payment and receipt identifiers are absent.
+- The worker calls the shared `FinanceInvoiceReminderFinalSendService.sendAny(claim)` boundary. Provider exceptions and ambiguous results are deliberately dead-lettered rather than blindly retried. This conservative behavior must be preserved.
+- The final-send code must be inspected alongside the Finance receipt schema and event/outbox consumer before any queue/schema patch. A queue-only addition would leave the worker and final-send boundary unable to prove payment/receipt ownership.
+
+### Complete-module work status
+
+| Workstream | Current evidence/status | Next verification |
+|---|---|---|
+| Finance payment producer | Prior checkpoint documents an existing transactional `finance.payment.confirmed` event and payload | Re-fetch producer, `DomainEventPublisher`, concrete outbox writer/consumer and event tests at one pinned branch commit |
+| WhatsApp queue/worker | Re-fetched; payment/receipt identity absent in queue and claim contract | Inspect full SQL, DTO constructors, migrations and all call sites before changing contract |
+| Final-send policy | Shared boundary exists; payment-specific receipt validation not established | Trace locks and revalidation ordering, including recipient/consent synchronization and provider reservation transaction |
+| Attendance V62 | Previously inventoried as allocated | Re-fetch migration and PostgreSQL tests; do not modify in payment milestone |
+| Frontend | Not audited in this run | Trace settings, template, consent, automation action and message history screens/API/loading/error/retry states after backend event contract is proven |
+
+### Verification and limitations
+
+- Confirmed the named branch exists through GitHub branch search.
+- Re-fetched the audit document, queue service, claim service and dispatch worker from the named branch.
+- The queue and worker source confirms the payment/receipt identity gap; no application fix is made because the exact pinned branch commit, Finance schema/consumer chain and all constructor/call sites have not yet been reconciled in this run.
+- No Maven, PostgreSQL, frontend build/test or exact-head CI result is claimed. CI must be queried against the actual resolved branch-head SHA, not a blob SHA or an unverified conversational SHA.
+- Documentation-only update. No application source, tests, dependencies or migration changed.
+
+### Next milestone
+
+Pin the branch head from the repository's branch/ref endpoint, then inspect the Finance receipt/payment migrations, `DomainEventPublisher` implementation, outbox consumer, automation action mapping, queue SQL/DTO call sites and final-send lock order at that same SHA. Implement payment/receipt linkage only as one coordinated migration + enqueue/read/idempotency + claim + final-send + PostgreSQL-test change. Preserve invoice/homework behavior and the no-blind-retry policy.
+
+### Safety
+
+No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote GitHub operations do not inspect or alter the user's local checkout or uncommitted local changes.
