@@ -7454,3 +7454,61 @@ Only remote source reads and append-only engineering documentation. No merge, re
 ### Next milestone
 
 Implement the payment metadata contract and regression tests as one isolated application change only after complete writer/reader and migration preflight. Do not merge, rebase, force-push, delete or repair historical data, modify secrets, access production DB, send provider messages or enable workers.
+
+
+## Scheduled engineering checkpoint — 2026-12-15 12:08 IST
+
+### Repository and branch verification
+- Confirmed `audit/continuous-bugfix-loop-2026-11` exists.
+- Recomputed comparison with `feat/phase-1-auth-access`: **1,232 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Earlier entries in this long-running audit report 1,230/1,231 commits; this checkpoint supersedes those counts. No base-branch update or merge was performed.
+
+### Fresh source inspection and exact evidence
+Fetched current branch blobs:
+- `WhatsAppMessageQueueService.java`: `7efeb1aad3352981f999a2dc08b4750da2e00985`
+- `WhatsAppMessageClaimService.java`: `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`
+- `AutomationExecutionService.java`: `5c71c314844febd17ba83576ca43460e0026a255`
+- `FinanceController.java`: `2acb9112a43c10d0e993da413c3d615029a1fc5f`
+- `FinanceInvoiceReminderFinalSendService.java`: `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`
+- `WhatsAppDispatchWorker.java`: `1766dda530ae9bbfa8f85ae4ace4549c5d89bf00`
+- `V52__whatsapp_invoice_reminder_metadata.sql`: `091f99809d97994bdd095ab7e44f4d2db7aacdc3`
+
+Confirmed:
+1. Finance verification publishes `finance.payment.confirmed` with payment ID, invoice ID, student ID, verified amount, receipt number, paid amount, remaining balance and invoice status.
+2. Queue `EnqueueRequest`, INSERT/LOOKUP SQL and idempotency comparison contain invoice-reminder, recipient-owner and homework-assignment metadata, but no payment ID, receipt ID/number or verified payment amount.
+3. `validateReminderMetadata` makes invoice linkage all-or-none with reminder kind/date/days overdue. V52 enforces the same invariant with a CHECK constraint and tenant-composite invoice FK. Preserve both; payment linkage must be a separate discriminated contract.
+4. `ClaimedMessage` and claim RETURNING SQL propagate invoice/reminder, recipient-owner and assignment fields only. They do not carry payment or receipt identity.
+5. The production worker calls `FinanceInvoiceReminderFinalSendService.sendAny`. That boundary locks an invoice when `claim.invoiceId` is present, but the inspected source does not resolve/lock a specific payment and receipt before provider dispatch. An invoice lock is not proof that a particular receipt belongs to the payment being described.
+6. Finance's already-SUCCESS verification branch calls `ensureReceipt` and returns an idempotent result without publishing another `finance.payment.confirmed` event. Do not add a second event casually: verify the transactional outbox commit/replay semantics and receipt-repair use case first, so a retry cannot create a duplicate customer message.
+
+### Module checklist and implementation decision
+- [x] Finance controller payment verification and event payload inspected.
+- [x] Queue request, SQL insert/lookup, validation and idempotency inspected.
+- [x] Claim SQL and immutable claim DTO inspected.
+- [x] Worker production path and shared final-send boundary inspected.
+- [x] V52 reminder metadata constraint inspected.
+- [ ] Enumerate every payment/receipt writer and migration constraint, including the exact V3 payment/receipt DDL and all receipt uniqueness/FK rules.
+- [ ] Confirm transactional outbox publisher-confirm/replay behavior and Finance lock order across payment verification, invoice balance updates, receipt creation and final-send.
+- [ ] Add a separate typed payment purpose/metadata contract; fail closed on mixed payment/reminder/homework metadata.
+- [ ] Extend queue INSERT/LOOKUP, idempotency comparison, claim RETURNING and `ClaimedMessage` with immutable payment/receipt identity.
+- [ ] Add a forward-only tenant-composite relationship migration only after read-only preflight proves all existing rows satisfy it; never delete or silently repair historical rows.
+- [ ] Final-send must lock/re-read successful payment, invoice, student and receipt under tenant predicates, compare immutable IDs and verified amount, and revalidate recipient ownership and consent immediately before provider call.
+- [ ] Add PostgreSQL regression tests for duplicate event, same key/different payment, partial/failed/reversed payment, receipt mismatch, cross-tenant references, guardian/contact changes, opt-out, lock contention and ambiguous provider outcome.
+
+### WhatsApp roadmap status
+- Existing settings, approved-template metadata, consent, asynchronous queue, retry/dead-letter/manual-review behavior, Automation Engine action, webhook foundation and settings/template/message UI are present in this branch's source history. This pass did not re-audit every endpoint and frontend state end-to-end; those items are not newly marked verified here.
+- Finance payment-confirmation linkage: **IN PROGRESS / NOT PRODUCTION-READY**.
+- Meta live credentials, WABA approval, live webhook registration, approved production templates and actual delivery: **NOT VERIFIED**.
+- Phase 2 inbox/conversations/assignment/analytics: **DEFERRED** until outbound foundations and payment integration are stable.
+
+### Verification and limitations
+- GitHub branch existence and compare: **verified, 1,232 ahead / 0 behind**.
+- Source inspection: **completed for the seven listed source/migration files**.
+- This was remote GitHub inspection and documentation reconciliation. No application source, tests, dependency or migration were changed. Maven, PostgreSQL, frontend and CI were not executed for this checkpoint; no test pass is claimed.
+- No live Meta request or provider send was made. Worker remains subject to its existing default-disabled gate.
+
+### Next milestone
+Complete the Finance writer/receipt/outbox/lock-order preflight, then implement payment metadata across queue → claim → final-send with regression tests as one cohesive application change. Do not weaken reminder validation, alter V52, replay already-successful events into duplicate sends, or change historical data.
+
+### Safety
+Only remote GitHub reads and an append-only audit entry. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
