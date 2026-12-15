@@ -7424,3 +7424,33 @@ Meta's official Webhooks guide documents SHA-256 signatures in `X-Hub-Signature-
 
 ### Safety
 Only remote source reads and append-only engineering documentation. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled engineering checkpoint — 2026-12-15 11:08 IST
+
+### Repository state and source re-verification
+
+- Recomputed comparison against `feat/phase-1-auth-access`: **1,231 commits ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`. Dedicated audit branch exists. Remote GitHub inspection only; local checkout and local uncommitted changes are not exposed by the connector.
+- Re-fetched the branch versions of `WhatsAppMessageQueueService`, `WhatsAppMessageClaimService`, `WhatsAppDispatchWorker`, `FinanceInvoiceReminderFinalSendService`, `AutomationExecutionService`, `FinanceController`, V3, V42, V52 and the queue unit tests.
+- Confirmed exact queue contract: `EnqueueRequest.invoiceId` is coupled to all four reminder fields by `validateReminderMetadata`; V52 enforces the same all-or-none constraint at database level. Homework linkage also explicitly rejects invoice linkage. A payment confirmation therefore cannot safely overload `invoiceId` or weaken reminder validation. A separate payment identity contract is required.
+- Confirmed claim SQL currently returns invoice/reminder, recipient-owner and homework linkage only. The immutable `ClaimedMessage` record has no payment or receipt identity. The final-send boundary locks the invoice when present, but does not independently join/lock the specific payment and receipt. Payment confirmation is therefore not yet supported by the queue/worker contract.
+- FinanceController's successful verification event includes payment ID, invoice ID, student ID, verified amount, receipt number, paid amount, remaining balance and invoice status. The idempotent already-SUCCESS branch ensures/returns the receipt but does not publish a second confirmation event; this is consistent with avoiding duplicate sends and must not be changed without inspecting the transactional outbox recovery contract.
+
+### Implementation decision and checklist
+
+- Do not change the existing reminder validator, V52 constraint, or invoice-reminder semantics.
+- Next cohesive application milestone: add typed payment metadata with exclusive message-kind validation; add a forward-only migration with tenant-composite payment/invoice/receipt relationships only after checking actual V3 constraints and duplicate/cross-tenant preflight; extend queue insert/lookup/idempotency; extend claim SQL and `ClaimedMessage`; establish deterministic lock order for invoice -> payment -> receipt and recipient/consent/claim; add final-send authoritative joins and current successful-payment validation; then add PostgreSQL tests for partial/failed/reversed/duplicate/mismatched/cross-tenant/guardian-changed/opt-out cases.
+- Preserve existing shared final-send tenant/settings/template/consent/recipient ownership checks, rate-limit reservation, fenced claims, ambiguous-provider manual review and worker default-disabled behavior.
+- Broader WhatsApp status remains: settings/provider/queue/templates/consent/automation/webhook foundations and message/template UI exist in this branch, but this audit did not establish live Meta credentials, account approval, live webhook registration, provider delivery or production readiness. Phase 2 inbox/conversations/analytics remains deferred.
+
+### Verification and limitations
+
+- GitHub branch search: dedicated branch exists.
+- GitHub compare: 1,231 ahead / 0 behind.
+- Source/migration/test inspection: completed for the files listed above.
+- No application source, test, dependency or migration was changed; no Maven, PostgreSQL or frontend command was executed in this remote-only pass. Exact-head CI was not queried for the current branch head and is not claimed.
+- Meta's official webhook documentation says notifications carry SHA-256 signatures in `X-Hub-Signature-256`, recommends validating against the original payload with the app secret, and notes retry behavior requiring deduplication. Reference checked 2026-12-15: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/ .
+
+### Next milestone
+
+Implement the payment metadata contract and regression tests as one isolated application change only after complete writer/reader and migration preflight. Do not merge, rebase, force-push, delete or repair historical data, modify secrets, access production DB, send provider messages or enable workers.
