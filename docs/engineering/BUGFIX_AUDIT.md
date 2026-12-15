@@ -7623,3 +7623,33 @@ Remote GitHub documentation writes only on the dedicated audit branch. No merge,
 - GitHub source reads and branch comparison succeeded. No code tests were run locally and no CI result for a new application commit is claimed.
 - This run made a documentation-only update. No merge, rebase, force-push, destructive migration, data deletion, secret alteration, production database access, provider send or worker activation. Original branch and local uncommitted changes were not accessed.
 - Next milestone: schema/receipt-writer preflight followed by one complete payment metadata implementation across queue, claim and final-send, with regression tests before proceeding to the next WhatsApp feature.
+
+
+## Scheduled run 14 — 2026-12-15 17:08 IST
+
+### Fresh source correction: invoice-reminder preflight is implemented; payment-confirmation linkage is not
+- Revalidated branch head `109fdfb3ec5ea360eb3df04cb3727bb1b6434cbe`; compared against `feat/phase-1-auth-access`: **1,238 ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched current source and recorded blob IDs: `WhatsAppMessageQueueService.java` `7efeb1aad3352981f999a2dc08b4750da2e00985`; `FinanceInvoiceReminderPreflightService.java` `14243e9a8c7bc5b793439e872b52aed267a36dbf`; `FinanceInvoiceReminderFinalSendService.java` `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`; `WhatsAppDispatchPreparationService.java` `1898effce37e71507fd41b49a0c5dbc5d6ba9f6d`; `FinanceController.java` `2acb9112a43c10d0e993da413c3d615029a1fc5f`; V42 queue migration `377b1290958a3267d1ce5c795d8820c19017e460`.
+- Important precision correction to prior summaries: a dedicated `FinanceInvoiceReminderPreflightService` already exists and is wired into dispatch preparation. It refreshes supported invoice-derived parameters and rejects reminders when the invoice is paid/zero-balance, status is ineligible, due date/offset is stale, student is inactive, or recipient is no longer linked. The shared final-send boundary locks the invoice row when `invoiceId` is present, then reruns preparation under locks. Do not describe this existing invoice-reminder protection as missing.
+- The separate payment-confirmation gap remains confirmed. Queue `EnqueueRequest`, INSERT/LOOKUP SQL and idempotency comparison contain invoice-reminder and homework-assignment metadata only; no payment ID, receipt ID/number or payment-specific amount identity. The claim DTO/SQL similarly has no payment/receipt identity. The preflight treats any invoice linkage as reminder metadata and rejects incomplete reminder linkage, so it is not a payment-receipt verifier. FinanceController publishes `finance.payment.confirmed` with paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance and invoiceStatus, but that event contract is not propagated as a typed queue/claim contract.
+- Preserve strict reminder all-or-none validation and V52 schema checks. A payment confirmation must use a separate typed metadata discriminator/contract and verify the actual successful payment + receipt relationship, not trust template parameters or an invoice ID alone. Payment-specific idempotency must include payment identity. Lock ordering must be established against FinanceController's payment-then-invoice verification path before implementation to avoid deadlocks.
+- FinanceController behavior reverified: SUCCESS replay returns the existing receipt and does not republish a second event; pending payment verification locks payment then invoice, rechecks balance, marks payment SUCCESS, updates invoice paid amount/status, ensures receipt, then publishes the domain event. Preserve this idempotent behavior.
+
+### Verification
+- GitHub compare succeeded: 1,238 ahead / 0 behind.
+- Exact-head push workflow for `109fdfb3ec5ea360eb3df04cb3727bb1b6434cbe`: run 49520820843, completed **success**. This is CI evidence for the current application/documentation head, not a substitute for tests specific to a future code change.
+- No local Maven/PostgreSQL/frontend commands executed; no application code or migration changed in this run. The GitHub connector provides remote source operations but no executable checkout in this run.
+- Checklist: [x] Finance payment verification source; [x] queue insert/lookup/idempotency; [x] claim DTO/SQL; [x] worker shared final-send route; [x] invoice-reminder preflight and locking; [x] exact-head push CI; [ ] enumerate every receipt writer/FK/unique constraint and establish cross-path lock ordering; [ ] implement typed payment metadata through event → queue → idempotency → claim → final-send; [ ] add PostgreSQL tests for duplicate payment/event, partial/reversed payment, receipt mismatch, wrong tenant, guardian change and consent revocation.
+
+### WhatsApp roadmap state
+- Settings/credential encryption, official Meta client, templates, consent, generic queue/worker and shared webhooks: existing implementation foundation; this run did not re-verify every UI/API path or claim live provider readiness.
+- Invoice due/overdue reminder preflight: source implemented; its existing test suite and exact CI history remain the evidence to consult before changing it.
+- Payment confirmation: **in progress / not verified**; typed payment/receipt identity and final-send relationship validation remain missing.
+- WABA account lifecycle V62: remains blocked on Meta-owned fixtures for event identity/scope/order; no inferred expiry from `waba_ban_date`.
+- Phase 2 inbox/conversations/analytics: deferred until outbound foundation is stable.
+
+### External provider requirement
+- Meta's official webhook documentation checked 2026-12-15: event payloads carry HMAC-SHA256 in `X-Hub-Signature-256`, calculated over the payload with the app secret; Meta recommends deduplication because notifications may be retried. Source: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/ .
+
+### Safety
+- Documentation-only update on the dedicated audit branch. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret change, live Meta request, provider send or worker activation. The original branch and local uncommitted changes are not accessible through this remote GitHub operation and were not touched.
