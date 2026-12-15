@@ -7512,3 +7512,46 @@ Complete the Finance writer/receipt/outbox/lock-order preflight, then implement 
 
 ### Safety
 Only remote GitHub reads and an append-only audit entry. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
+
+
+## Scheduled audit update — 2026-12-15 13:08 IST
+
+### Webhook security and routing re-audit
+Inspected the tenant webhook controller/service, shared Meta webhook controller/service, signature verifier, message queue/claim services, and migrations V42, V52 and V56.
+
+Verified controls:
+- HMAC-SHA256 is computed over the original raw body; decoded signature bytes are compared with `MessageDigest.isEqual`.
+- Missing/malformed signature headers and malformed digest lengths are rejected.
+- Both webhook controllers cap bodies at 256 KiB and use a bounded read even when Content-Length is unknown.
+- Shared webhook input validates the WhatsApp business-account object, bounded entries/changes/events, WABA IDs and phone-number IDs before routing.
+- Shared routing maps WABA IDs to active tenant settings and obtains tenant-encrypted app secrets; tenant-specific verification uses the encrypted tenant verify token.
+- V56 deduplicates delivery events with tenant-scoped event keys and stores hashes/status metadata rather than raw request bodies or phone numbers.
+- Pending processing is not acknowledged as complete; controllers return retryable 503 with Retry-After.
+
+No live Meta registration, signature exchange or provider delivery was performed. Source inspection is not a substitute for executing webhook tests. Multi-WABA payloads, partial tenant credential availability, retries and cross-tenant routing still require explicit integration tests against the current implementation.
+
+### Payment dispatch status (reconfirmed)
+The current queue contract and INSERT/LOOKUP/idempotency comparison still have no payment or receipt identity. Claim SQL and ClaimedMessage also omit payment identity. V52's complete invoice-reminder metadata constraint remains correct and must not be weakened. Payment confirmation requires a distinct typed message-purpose contract, fail-closed mixed-purpose validation, queue/claim propagation and authoritative tenant-scoped final-send verification.
+
+### Module checklist
+- [x] Raw-body signature verifier inspected.
+- [x] Tenant and shared webhook controllers inspected, including bounded request reads.
+- [x] Tenant/shared webhook routing and settings lookup inspected.
+- [x] V56 delivery-event schema and V52 reminder schema inspected.
+- [x] Payment queue and worker claim gaps reconfirmed.
+- [ ] Execute verifier, controller, shared-routing and PostgreSQL replay/deduplication tests.
+- [ ] Complete payment/receipt writer, outbox and lock-order preflight.
+- [ ] Implement payment metadata through queue → claim → final-send with regression tests.
+
+### Run evidence
+- Branch compare: **1,233 ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- New checkpoint: `docs/engineering/checkpoints/2026-12-15-1308-whatsapp-webhook-payment-audit.md`.
+- Checkpoint commit: `7374d6e257bc01c671f653042586407be03657c6`.
+- Application source unchanged; no Maven, PostgreSQL, frontend or CI execution in this run.
+- Meta webhook requirements checked against official documentation on 2026-12-15: [Meta Webhooks Getting Started](https://developers.facebook.com/docs/graph-api/webhooks/getting-started/). Meta describes SHA-256 signatures in `X-Hub-Signature-256`, HTTPS delivery, retries and the need for deduplication.
+
+### Next milestone
+Run the webhook security/routing tests and complete the Finance writer/receipt/outbox/lock-order preflight. Then implement payment confirmation as one cohesive, tested change. Do not weaken V52, replay successful payments into duplicate notifications, or alter historical data.
+
+### Safety
+Remote GitHub documentation writes only on the dedicated audit branch. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret change, live Meta request, provider send or worker activation. Local checkout and local uncommitted changes were not accessed.
