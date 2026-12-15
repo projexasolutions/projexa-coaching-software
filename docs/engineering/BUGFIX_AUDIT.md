@@ -7653,3 +7653,31 @@ Remote GitHub documentation writes only on the dedicated audit branch. No merge,
 
 ### Safety
 - Documentation-only update on the dedicated audit branch. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret change, live Meta request, provider send or worker activation. The original branch and local uncommitted changes are not accessible through this remote GitHub operation and were not touched.
+
+
+
+## Scheduled run 15 — 2026-12-15 18:08 IST
+
+### Fresh repository/source verification
+- Confirmed the dedicated branch exists and compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: **1,240 ahead / 0 behind**; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched current source. Blob IDs: `WhatsAppMessageQueueService.java` `7efeb1aad3352981f999a2dc08b4750da2e00985`; `WhatsAppMessageClaimService.java` `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`; `WhatsAppDispatchWorker.java` `1766dda530ae9bbfa8f85ae4ace4549c5d89bf00`; `FinanceController.java` `2acb9112a43c10d0e993da413c3d615029a1fc5f`; `FinanceInvoiceReminderFinalSendService.java` `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`; `WhatsAppMessageQueueServiceTest.java` `17ac88b9071d55bdac6e0cfac070f442086b5361`.
+- Queue contract reconfirmed: `EnqueueRequest`, INSERT and LOOKUP carry invoice-reminder and homework-assignment metadata but no payment ID, receipt ID/number or payment amount identity. The claim record and CLAIM_SQL return the same existing metadata only. Worker production path uses the shared `sendAny` final-send boundary for every message type; the legacy finance-only `send` entry requires invoice linkage.
+- FinanceController confirms the payment verification transaction locks the payment first, then invoice; validates positive amount and outstanding balance; changes payment to SUCCESS; updates invoice paid amount/status; ensures a receipt; then publishes `finance.payment.confirmed`. A replay of SUCCESS returns the existing receipt without publishing another event. Preserve this behavior.
+- No new application defect was safely fixed in this run. Payment metadata still needs one coherent change across event mapping, queue INSERT/LOOKUP/idempotency, claim SQL/DTO, final-send locks and authoritative receipt verification. Do not weaken reminder validation or add only one layer.
+
+### Locking and test preflight
+- The payment writer's observed lock order is payment → invoice. The shared final-send service locks tenant/settings/template/consent and optional invoice/claim state. Before adding payment-row locking, define and test a deterministic cross-path order to avoid deadlocks; use bounded lock timeouts and retry only before provider submission. Never retry an ambiguous provider send.
+- Existing queue test file was re-fetched; this run did not execute it. Required additions remain: distinct payment idempotency, duplicate event, partial payment, reversed/failed payment, receipt mismatch, cross-tenant payment/invoice/student/receipt, guardian ownership change, consent revocation, and invoice reminder regression coverage.
+- The AutomationExecutionService source was fetched, but the initial literal search terms did not locate the event adapter; do not claim the adapter path was re-verified from that fetch. Trace event routing by its actual registered event/action identifiers in the next executable-source pass.
+- Main audit remains a 7,656-line engineering record. This append records the exact current source evidence and keeps the payment milestone open.
+
+### WhatsApp provider/webhook requirements checked 2026-12-15
+- Official Meta Webhooks Getting Started states event notifications are signed with SHA-256 in `X-Hub-Signature-256`, recommends validating the signature against the original payload with the app secret, requires HTTPS, and warns that failed notifications are retried; consumers must deduplicate. Source: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/ .
+- No Meta account approval, app secret, production access token, webhook registration, approved template or live delivery was available or claimed. No unofficial WhatsApp Web automation is used or proposed.
+
+### Verification and limitations
+- GitHub branch search and compare succeeded: 1,240 ahead / 0 behind. Source fetches above succeeded.
+- No Maven, PostgreSQL, frontend or browser tests were executed in this run. No exact-head CI result is claimed for a newly created application commit; no application source or migration was changed.
+- The GitHub connector supports remote source/documentation operations but this run did not provide an executable checkout. Therefore payment implementation remains blocked on safe full-file editing plus executable regression testing, not on missing design notes.
+- Checklist: [x] branch/merge-base verification; [x] queue/claim/worker/final-send source re-fetch; [x] Finance payment/receipt event source re-fetch; [x] official Meta webhook requirements checked; [ ] receipt table writers, constraints and all call sites enumerated; [ ] event adapter/action mapping traced; [ ] deterministic lock order validated; [ ] payment metadata end-to-end implementation; [ ] PostgreSQL/API/frontend regression and exact-head CI.
+- Safety: documentation-only update on the dedicated audit branch. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. The original branch and local uncommitted changes were not accessed.
