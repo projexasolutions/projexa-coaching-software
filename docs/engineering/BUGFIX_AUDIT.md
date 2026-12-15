@@ -7681,3 +7681,38 @@ Remote GitHub documentation writes only on the dedicated audit branch. No merge,
 - The GitHub connector supports remote source/documentation operations but this run did not provide an executable checkout. Therefore payment implementation remains blocked on safe full-file editing plus executable regression testing, not on missing design notes.
 - Checklist: [x] branch/merge-base verification; [x] queue/claim/worker/final-send source re-fetch; [x] Finance payment/receipt event source re-fetch; [x] official Meta webhook requirements checked; [ ] receipt table writers, constraints and all call sites enumerated; [ ] event adapter/action mapping traced; [ ] deterministic lock order validated; [ ] payment metadata end-to-end implementation; [ ] PostgreSQL/API/frontend regression and exact-head CI.
 - Safety: documentation-only update on the dedicated audit branch. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. The original branch and local uncommitted changes were not accessed.
+
+
+## Scheduled engineering run — 2026-12-15 19:08 IST
+
+### Repository state and exact-head CI
+- Rechecked branch `audit/continuous-bugfix-loop-2026-11`: head `f8639e5b085fb48cb5c920094fe858c3b9ddbcc0`; compare against `feat/phase-1-auth-access` reports **1,241 ahead / 0 behind**; merge base `458fa5628e0cca60500046887c17be3011e731d4`. Branch protection is disabled (`protected=false`, required status enforcement off); no settings changed.
+- Exact-head push workflow run `49541997929` (run #2253) completed with API Maven tests **success**, frontend unit/E2E/build **success**, static checks **success**, but authenticated browser tenant-isolation job **failure**. The failed job log identifies Maven Central HTTP **429 Too Many Requests** while resolving Spring Boot Maven plugin 3.5.6 dependencies (including spring-boot-buildpack-platform, spring-boot-loader-tools and micrometer-observation). The failure occurs while starting the real API for browser tests, before those browser assertions can run. This is an infrastructure/dependency-resolution blocker, not evidence of a tenant-isolation assertion failure. Do not mark full CI green. Re-run only after rate limiting/cache conditions permit; avoid indiscriminate repeated retries.
+
+### Current source verification and payment integration boundary
+- Re-fetched current branch files: `FinanceController.java` blob `2acb9112a43c10d0e993da413c3d615029a1fc5f`; `WhatsAppMessageQueueService.java` blob `7efeb1aad3352981f999a2dc08b4750da2e00985`; `WhatsAppMessageClaimService.java` blob `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`; `WhatsAppDispatchWorker.java` blob `1766dda530ae9bbfa8f85ae4ace4549c5d89bf00`; `FinanceInvoiceReminderFinalSendService.java` blob `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`; queue unit test blob `17ac88b9071d55bdac6e0cfac070f442086b5361`; V52 migration blob `091f99809d97994bdd095ab7e44f4d2db7aacdc3`.
+- Confirmed Finance verification transaction locks the payment row, then invoice row, validates the current outstanding balance, updates payment/invoice, ensures receipt and publishes `finance.payment.confirmed` via the domain-event publisher. A successful replay returns the existing receipt and does not publish another event. Event payload includes paymentId, invoiceId, studentId, amount, receiptNumber, paidAmount, remainingBalance, invoiceStatus and verifiedAt.
+- Confirmed queue EnqueueRequest, INSERT and LOOKUP still lack payment/receipt identity; claim SQL and ClaimedMessage likewise lack payment/receipt identity. Production worker routes all message types through `sendAny` final-send. Existing invoice reminder metadata constraints and homework linkage must remain intact.
+- Additional lock-order note: payment verification currently locks payment → invoice, while the shared final-send boundary locks tenant/settings/template/consent and then optional invoice and queue claim. Before adding payment-row locking, explicitly design one global lock order for all paths that touch payment, invoice, settings, consent and queue; test it with concurrent PostgreSQL transactions and bounded lock timeouts. Do not assert a deadlock exists until reproduced. Never retry a provider request after an ambiguous external outcome.
+- OutboxPublisher uses a fenced claim, broker publisher confirms, lease recovery and avoids immediate retry after an ambiguous publisher-confirm timeout. Preserve this transactional outbox behavior when mapping payment events to WhatsApp queue work.
+
+### Checklist and status
+- [x] Verify exact branch/head/merge-base and protection state.
+- [x] Inspect current Finance payment writer and payment-confirmed event payload.
+- [x] Reinspect queue request/INSERT/LOOKUP/idempotency, claim SQL/DTO, worker and V52 reminder constraints.
+- [x] Inspect exact-head CI job results and failed job logs.
+- [ ] Enumerate every receipt writer, receipt uniqueness/FK constraints and all payment event consumers.
+- [ ] Trace actual event/action registration for finance.payment.confirmed to SEND_WHATSAPP_TEMPLATE.
+- [ ] Define deterministic cross-path locking and prove with concurrent PostgreSQL test.
+- [ ] Implement typed payment receipt metadata end-to-end (event mapping, queue, idempotency, claim, final-send).
+- [ ] Add regression coverage for duplicate payment events, partial/reversed payments, mismatched receipt, cross-tenant IDs, recipient ownership changes and consent revocation.
+- [ ] Run Maven, PostgreSQL migration tests, frontend unit/E2E/build and exact-head CI after code change.
+
+### Meta provider reference update — 2026-12-15
+- Meta Graph API v27.0 message-template collection documents filtering/listing by status/category/language and management permission requirements; template lifecycle must use provider-reported status and must not assume local draft metadata is approved. Reference: https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/ .
+- Meta Webhooks Getting Started documents HTTPS webhook setup and optional mTLS configuration; retain raw-body signature validation and deduplication already documented in prior audit sections. Reference: https://developers.facebook.com/docs/graph-api/webhooks/getting-started .
+- No WABA approval, live credential, approved template, webhook registration or production delivery is claimed.
+
+### Safety and limitations
+- This run made no application-code or migration changes. It updated only this engineering audit. The GitHub connector exposes remote source and documentation operations, not an executable checkout with Maven/PostgreSQL/frontend test execution for safely implementing the multi-file dispatch change.
+- No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. Original branch/local working changes were not accessed.
