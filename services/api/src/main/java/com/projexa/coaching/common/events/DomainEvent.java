@@ -1,3 +1,3 @@
 package com.projexa.coaching.common.events;
 import java.util.UUID;
-public record DomainEvent(String eventId, UUID tenantId, String eventType, UUID aggregateId, Object payload) {}
+public record DomainEvent(String eventId, UUID tenantId, String aggregateType, String eventType, UUID aggregateId, Object payload) {}

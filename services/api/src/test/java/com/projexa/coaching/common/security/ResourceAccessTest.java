@@ -30,4 +30,34 @@ class ResourceAccessTest {
     var auth = new UsernamePasswordAuthenticationToken(user, null, List.of(new SimpleGrantedAuthority("ROLE_STUDENT")));
     assertFalse(access.canAccessStudent(tenant, student, auth));
   }
+  @Test void parentAccessRequiresTenantMatchedStudentAndParent() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    ResourceAccess access = new ResourceAccess(db);
+    UUID tenant = UUID.randomUUID(), student = UUID.randomUUID(), user = UUID.randomUUID();
+    when(db.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
+    var auth = new UsernamePasswordAuthenticationToken(user, null, List.of(new SimpleGrantedAuthority("ROLE_PARENT")));
+
+    assertFalse(access.canAccessStudent(tenant, student, auth));
+
+    var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(db).queryForObject(sql.capture(), eq(Integer.class), any(Object[].class));
+    assertTrue(sql.getValue().contains("p.tenant_id=?"));
+    assertTrue(sql.getValue().contains("s.tenant_id=?"));
+  }
+
+  @Test void teacherAccessRequiresTenantMatchedStudentBatchAndTeacher() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    ResourceAccess access = new ResourceAccess(db);
+    UUID tenant = UUID.randomUUID(), student = UUID.randomUUID(), user = UUID.randomUUID();
+    when(db.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
+    var auth = new UsernamePasswordAuthenticationToken(user, null, List.of(new SimpleGrantedAuthority("ROLE_TEACHER")));
+
+    assertFalse(access.canAccessStudent(tenant, student, auth));
+
+    var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(db).queryForObject(sql.capture(), eq(Integer.class), any(Object[].class));
+    assertTrue(sql.getValue().contains("s.tenant_id=e.tenant_id"));
+    assertTrue(sql.getValue().contains("b.tenant_id=e.tenant_id"));
+    assertTrue(sql.getValue().contains("t.tenant_id=e.tenant_id"));
+  }
 }

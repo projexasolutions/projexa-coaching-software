@@ -28,6 +28,8 @@ class RoleManagementServiceTest {
             service.create(UUID.randomUUID(), UUID.randomUUID(), "Coordinator", null, List.of("users.manage")));
         assertThrows(IllegalArgumentException.class, () ->
             service.create(UUID.randomUUID(), UUID.randomUUID(), "Coordinator", null, List.of("roles.manage")));
+        assertThrows(IllegalArgumentException.class, () ->
+            service.create(UUID.randomUUID(), UUID.randomUUID(), "Coordinator", null, List.of("whatsapp.settings.manage")));
         verifyNoInteractions(db);
     }
 

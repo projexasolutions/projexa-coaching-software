@@ -37,4 +37,14 @@ class InstituteSignupServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.verify(" "));
         verifyNoInteractions(db);
     }
+    @Test
+    void signupRejectsSlugShorterThanThreeCharactersBeforeDatabaseLookup() {
+        InstituteSignupService service = new InstituteSignupService(db, encoder, provider(),
+            "no-reply@example.test", "https://example.test/verify", "smtp.example.test", 30);
+        var request = new InstituteSignupService.SignupRequest("Institute", "a",
+            "Owner", "Test", "owner@example.test", "a-long-enough-password");
+
+        assertThrows(IllegalArgumentException.class, () -> service.signup(request));
+        verifyNoInteractions(db, encoder, mail);
+    }
 }

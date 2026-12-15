@@ -50,7 +50,7 @@ class PhaseOnePortalScopePostgresTest {
             insert into parents(tenant_id,first_name,email,user_id)
             values(?,'Parent',?,?) returning id
             """, UUID.class, tenant, "parent-" + suffix + "@example.test", parentUser);
-        db.update("insert into student_parents(student_id,parent_id,relation,is_primary) values(?,?,'Parent',true)", studentA, parent);
+        db.update("insert into student_parents(tenant_id,student_id,parent_id,relation,is_primary) values(?,?,?,'Parent',true)", tenant, studentA, parent);
 
         UUID teacher = db.queryForObject("""
             insert into teachers(tenant_id,user_id,first_name,email)

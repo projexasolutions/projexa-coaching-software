@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -14,6 +15,7 @@ import java.util.*;
 @RestController
 @RequestMapping("/api/v1/institute-setup")
 public class InstituteSetupController {
+    private static final Set<String> SETUP_STEPS = Set.of("INSTITUTE_PROFILE", "ACADEMIC_STRUCTURE", "PROGRAMS_EXAMS", "SUBJECTS", "BATCHES", "FACULTY", "FEE_PLANS", "DATA_IMPORT", "REVIEW_GO_LIVE");
     private final JdbcTemplate db;
     private final ObjectMapper mapper;
 
@@ -23,10 +25,9 @@ public class InstituteSetupController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('setup.read') or hasAuthority('settings.manage') or hasAuthority('dashboard.read')")
+    @PreAuthorize("hasAuthority('setup.read') or hasAuthority('setup.manage') or hasAuthority('settings.manage') or hasAuthority('dashboard.read')")
     public ApiResponse<Map<String,Object>> overview() {
         UUID t = TenantContextHolder.getRequired();
-        ensureProfile(t);
 
         Map<String,Object> profile = db.queryForMap("""
             select p.id,p.institute_type,p.setup_status,p.current_step,p.completed_steps,p.notes,
@@ -34,9 +35,9 @@ public class InstituteSetupController {
                    tn.id tenant_id,tn.name institute_name,tn.slug,tn.status tenant_status,
                    tn.logo_url,tn.primary_color,tn.secondary_color,tn.timezone,
                    tn.contact_email,tn.contact_phone,tn.address
-            from institute_setup_profiles p
-            join tenants tn on tn.id=p.tenant_id
-            where p.tenant_id=?
+            from tenants tn
+            left join institute_setup_profiles p on p.tenant_id=tn.id
+            where tn.id=?
         """, t);
 
         Map<String,Object> counts = new LinkedHashMap<>();
@@ -55,11 +56,10 @@ public class InstituteSetupController {
     }
 
     @PutMapping("/profile")
+    @Transactional
     @PreAuthorize("hasAuthority('setup.manage') or hasAuthority('settings.manage')")
     public ApiResponse<Void> updateProfile(@RequestBody Map<String,Object> p) {
         UUID t = TenantContextHolder.getRequired();
-        ensureProfile(t);
-
         String name = text(p.get("instituteName"));
         String slug = text(p.get("slug"));
         if (name == null || name.length() > 150) throw new ApiException("VALIDATION_ERROR", "Institute name is required and must be 150 characters or fewer.");
@@ -68,6 +68,8 @@ public class InstituteSetupController {
         Integer duplicate = db.queryForObject("select count(*) from tenants where lower(slug)=lower(?) and id<>?", Integer.class, slug, t);
         if (duplicate != null && duplicate > 0) throw new ApiException("DUPLICATE_SLUG", "This institute slug is already in use.");
 
+        ensureProfile(t);
+        lockSetupStatus(t);
         db.update("""
             update tenants set name=?,slug=?,logo_url=?,primary_color=?,secondary_color=?,
                    timezone=?,contact_email=?,contact_phone=?,address=?,updated_at=current_timestamp
@@ -85,34 +87,39 @@ public class InstituteSetupController {
     }
 
     @PutMapping("/progress")
+    @Transactional
     @PreAuthorize("hasAuthority('setup.manage') or hasAuthority('settings.manage')")
     public ApiResponse<Void> progress(@RequestBody Map<String,Object> p) {
         UUID t = TenantContextHolder.getRequired();
-        ensureProfile(t);
-
         String step = nullable(p.get("currentStep"));
         String status = nullable(p.get("status"));
         String completed = nullable(p.get("completedSteps"));
         String notes = nullable(p.get("notes"));
 
-        if (completed != null) {
-            try {
-                JsonNode node = mapper.readTree(completed);
-                if (!node.isArray()) throw new IllegalArgumentException();
-            } catch (Exception e) {
-                throw new ApiException("VALIDATION_ERROR", "completedSteps must be a JSON array");
-            }
-        }
+        validateCompletedSteps(completed);
 
-        if (step != null && !Set.of(
-                "INSTITUTE_PROFILE","ACADEMIC_STRUCTURE","PROGRAMS_EXAMS","SUBJECTS",
-                "BATCHES","FACULTY","FEE_PLANS","DATA_IMPORT","REVIEW_GO_LIVE"
-        ).contains(step)) throw new IllegalArgumentException("Invalid setup step.");
+        if (step != null && !SETUP_STEPS.contains(step))
+            throw new ApiException("VALIDATION_ERROR", "Invalid setup step.");
 
         if (status != null && !Set.of("DRAFT","CONFIGURING","READY_FOR_REVIEW","GO_LIVE").contains(status))
             throw new ApiException("VALIDATION_ERROR", "Invalid setup status.");
 
-        if (status != null && status.equals("GO_LIVE")) {
+        ensureProfile(t);
+        String currentStatus = lockSetupStatus(t);
+
+        if ("GO_LIVE".equals(currentStatus)) {
+            if (status != null && !"GO_LIVE".equals(status)) {
+                throw new ApiException("INVALID_SETUP_TRANSITION", "A live institute cannot leave GO_LIVE through setup progress.");
+            }
+            if ("GO_LIVE".equals(status)) {
+                return ApiResponse.ok(null);
+            }
+        }
+
+        if ("GO_LIVE".equals(status)) {
+            if (!"READY_FOR_REVIEW".equals(currentStatus)) {
+                throw new ApiException("SETUP_REVIEW_REQUIRED", "Institute setup must be marked READY_FOR_REVIEW before go-live.");
+            }
             Map<String,Object> profile = db.queryForMap("select tn.name institute_name,tn.slug,p.institute_type from institute_setup_profiles p join tenants tn on tn.id=p.tenant_id where p.tenant_id=?", t);
             Map<String,Object> counts = new LinkedHashMap<>();
             counts.put("academicYears", count("academic_years", t));
@@ -124,7 +131,7 @@ public class InstituteSetupController {
             if (!Boolean.TRUE.equals(readiness.get("ready"))) {
                 throw new ApiException("SETUP_NOT_READY", "Institute setup is not ready for go-live. Complete the required setup items first.");
             }
-            db.update("update institute_setup_profiles set go_live_at=current_timestamp where tenant_id=?", t);
+            db.update("update institute_setup_profiles set go_live_at=coalesce(go_live_at,current_timestamp) where tenant_id=?", t);
         }
 
         db.update("""
@@ -138,6 +145,27 @@ public class InstituteSetupController {
         """, step, status, completed, notes, t);
 
         return ApiResponse.ok(null);
+    }
+
+    private void validateCompletedSteps(String completed) {
+        if (completed == null) return;
+        try {
+            JsonNode node = mapper.readTree(completed);
+            if (!node.isArray()) throw new IllegalArgumentException();
+            Set<String> seen = new HashSet<>();
+            for (JsonNode value : node) {
+                if (!value.isTextual() || !SETUP_STEPS.contains(value.asText()) || !seen.add(value.asText()))
+                    throw new IllegalArgumentException();
+            }
+        } catch (Exception invalid) {
+            throw new ApiException("VALIDATION_ERROR", "completedSteps must contain unique valid setup step names.");
+        }
+    }
+
+    private String lockSetupStatus(UUID tenant) {
+        return db.queryForObject(
+                "select setup_status from institute_setup_profiles where tenant_id=? for update",
+                String.class, tenant);
     }
 
     private void ensureProfile(UUID t) {
