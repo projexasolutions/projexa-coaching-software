@@ -7358,3 +7358,33 @@ Source diagnosis is now more specific; application implementation remains open. 
 - Next milestone: inspect all Finance receipt writers and lock order; add immutable payment metadata across adapter/queue/idempotency/claim; add forward-only tenant-consistent constraints only after safe preflight; implement authoritative payment final-send validation; add unit/PostgreSQL tests for duplicate events, partial/failed/reversed payments, receipt mismatch, cross-tenant references, guardian changes and opt-out.
 - Verification: source fetches and branch comparison completed. No application code or migration changed; Maven/PostgreSQL/frontend tests not executed; no exact-head CI result obtained. No live Meta request, provider send or worker activation.
 - Detailed source inventory and implementation contract: `docs/engineering/checkpoints/2026-12-15-0620-whatsapp-payment-dispatch-audit.md`.
+
+
+## Scheduled audit — 2026-12-15 09:08 IST
+
+### Fresh repository and Finance/WhatsApp contract reinspection
+- GitHub branch search confirms `audit/continuous-bugfix-loop-2026-11` exists. Fresh compare against `feat/phase-1-auth-access`: **1,229 ahead / 0 behind**, merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched the queue service, automation adapter, claim service, dispatch worker, final-send service, queue unit tests and V3 schema from the target branch. Queue file blob remains `7efeb1aad3352981f999a2dc08b4750da2e00985`; queue test blob remains `17ac88b9071d55bdac6e0cfac070f442086b5361`; V3 blob remains `3f37eb999e5e0b8d50faf777e34e72fc850f7628`.
+- **New precise contract constraint:** `WhatsAppMessageQueueService.validateReminderMetadata()` treats any non-null `invoiceId` as invoice-reminder linkage and requires reminder kind/date/offset. Therefore a payment-confirmation request cannot safely reuse `invoiceId` as a generic invoice reference without refactoring the discriminated message metadata contract. Add an explicit message-purpose/type or distinct payment metadata and ensure reminder validation is conditional on reminder purpose, not merely invoiceId presence.
+- Existing `EnqueueRequest` overloads preserve legacy call sites, but the record currently mixes optional reminder and homework fields. Payment metadata must be added without weakening incomplete-reminder rejection or permitting mixed reminder/homework/payment linkage.
+- Idempotency currently compares payload digest, recipient fingerprint, template/language, invoice/reminder, owner and assignment fields. Payment ID, receipt identity and verified amount must be included in both persisted lookup and comparison; otherwise the same key could incorrectly alias distinct payment confirmations.
+- The V3 schema confirms receipt is linked through payment, and payment through invoice; receipt has no direct student/invoice columns. Final-send must establish the full tenant-scoped join and authoritative amount/status rather than trust template parameters.
+
+### Scope and verification
+- [x] Dedicated audit branch exists; compare 1,229 ahead / 0 behind.
+- [x] Queue INSERT/LOOKUP and idempotency contract re-fetched.
+- [x] Automation adapter and existing invoice/homework metadata paths re-fetched.
+- [x] Queue unit test and original V3 schema re-fetched.
+- [ ] Enumerate all Finance payment/receipt writers/readers and establish transaction lock order.
+- [ ] Enumerate all EnqueueRequest constructors, worker claim mappers and all test fixtures before record/schema changes.
+- [ ] Design a forward-only tenant-consistency migration only after non-destructive preflight; abort on any mismatched historical row without repair/deletion.
+- [ ] Add a discriminated PaymentReceiptMetadata contract; update queue persistence, lookup, idempotency, claim DTO/SQL and final-send as one coherent change.
+- [ ] Add regression tests for same key/different payment, duplicate outbox delivery, partial/failed/reversed payment, receipt mismatch, cross-tenant tuple, guardian change, consent revocation and ambiguous provider outcome.
+- [ ] Audit message history API/UI and loading/error/empty/retry/tenant isolation; run Maven/PostgreSQL and frontend checks plus exact-head CI.
+- No application code, tests, dependency or migration was changed in this run. No Maven/PostgreSQL/frontend test execution or exact-head CI run was performed.
+
+### Meta provider reference checked 2026-12-15
+Meta's official Webhooks guide states event notifications carry `X-Hub-Signature-256` with a SHA-256 signature and documents retries; the receiver should validate the signature over the original payload and deduplicate events before acknowledging. WhatsApp-specific setup reference: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-whatsapp/ . General verification/signature reference: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/ . Official Cloud API overview: https://developers.facebook.com/documentation/business-messaging/whatsapp/overview . No live Meta credentials, webhook registration, approved template or delivery was verified.
+
+### Safety
+Remote GitHub source reads and an append-only audit documentation update. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access or modify the user's local checkout or uncommitted changes.
