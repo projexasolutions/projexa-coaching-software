@@ -7345,3 +7345,16 @@ Remote GitHub source inspection and audit-document update only. No merge, rebase
 
 ### Status
 Source diagnosis is now more specific; application implementation remains open. No code, test, dependency or migration was changed in this supplemental checkpoint.
+
+
+## Scheduled audit — 2026-12-15 06:20 IST
+
+### WhatsApp payment-confirmation dispatch re-verification
+- Compared `audit/continuous-bugfix-loop-2026-11` with `feat/phase-1-auth-access`: 1,225 ahead / 0 behind; merge base `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched AutomationExecutionService, WhatsAppMessageQueueService, WhatsAppDispatchWorker, FinanceInvoiceReminderFinalSendService, WhatsAppMessageClaimService, WhatsAppMessageQueueServiceTest and WhatsAppDispatchWorkerFinanceTest from the audit branch.
+- Confirmed the automation adapter currently propagates invoice reminder and homework assignment metadata but not typed payment/receipt identity. Queue INSERT/LOOKUP/idempotency and worker claim model likewise have no payment/receipt fields. Existing tests cover invoice and homework linkage only.
+- Production worker uses the shared final-send service. No authoritative payment-to-invoice-to-student-to-receipt validation is implemented. Do not treat receipt template text as authorization.
+- Preserve existing encryption, idempotency, tenant checks, consent, template approval, claim fencing, homework/invoice validation, ambiguous-outcome manual review and default-disabled worker.
+- Next milestone: inspect all Finance receipt writers and lock order; add immutable payment metadata across adapter/queue/idempotency/claim; add forward-only tenant-consistent constraints only after safe preflight; implement authoritative payment final-send validation; add unit/PostgreSQL tests for duplicate events, partial/failed/reversed payments, receipt mismatch, cross-tenant references, guardian changes and opt-out.
+- Verification: source fetches and branch comparison completed. No application code or migration changed; Maven/PostgreSQL/frontend tests not executed; no exact-head CI result obtained. No live Meta request, provider send or worker activation.
+- Detailed source inventory and implementation contract: `docs/engineering/checkpoints/2026-12-15-0620-whatsapp-payment-dispatch-audit.md`.
