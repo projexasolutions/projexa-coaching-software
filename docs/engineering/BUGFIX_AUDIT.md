@@ -7582,3 +7582,44 @@ Remote GitHub documentation writes only on the dedicated audit branch. No merge,
 - Module checklist: [x] Finance payment verification and idempotent path inspected; [x] WhatsApp queue/claim/worker/final-send contracts inspected; [x] webhook controller and raw-body handling inspected; [x] V42/V52 schema constraints inspected; [x] exact-head CI jobs verified green; [ ] payment/receipt writer and outbox lock-order preflight; [ ] payment metadata queue/claim/final-send implementation and PostgreSQL regression tests; [ ] webhook retry/replay and cross-tenant integration tests.
 - Next milestone: inspect all Finance receipt/payment writers and receipt constraints, then implement a distinct immutable PaymentReceiptMetadata across enqueue → persisted message → claim → final-send. Include payment identity in idempotency, validate tenant/payment/invoice/student/receipt consistency under deterministic lock ordering, and test partial, failed/reversed, duplicate, cross-tenant, mismatched receipt, guardian-change and consent-revocation cases.
 - Safety: documentation-only update on the dedicated audit branch. No merge, rebase, force-push, destructive migration, data deletion, secret alteration, production database access, live Meta request, provider send or worker activation. Original branch and local uncommitted changes were not accessed.
+
+
+## Scheduled run 13 — 2026-12-15 16:08 IST
+
+### Fresh repository and source re-verification
+- Compared `audit/continuous-bugfix-loop-2026-11` against `feat/phase-1-auth-access`: 1,237 commits ahead, 0 behind; merge base `458fa5628e0cca60500046887c17be3011e731d4`. The current count is confirmed from GitHub, not carried forward from prior notes.
+- Re-fetched the current WhatsApp queue service, claim service, dispatch worker, final-send service, FinanceController and main audit. FinanceController is located under `finance/controller/FinanceController.java` (not the earlier assumed package path).
+- Queue source confirms the INSERT, LOOKUP and idempotency comparison currently carry invoice reminder and homework assignment linkage only. `EnqueueRequest` has no payment/receipt fields. Existing reminder validation is strict all-or-none and must not be weakened.
+- Claim SQL and `ClaimedMessage` likewise carry invoice/reminder and assignment metadata, with no payment/receipt identity. The worker routes all production message types through the shared final-send service, while the finance compatibility entry point requires invoice linkage. This confirms a distinct payment metadata contract must be propagated end-to-end before a payment confirmation can be authorized for dispatch.
+- The final-send service validates the queue claim and current tenant/settings/template/recipient state, but its current typed metadata model has no payment/receipt identity to lock and verify. Do not infer a receipt from template parameters.
+- No application defect fix was applied: the GitHub connector offers remote file operations but no executable checkout, Maven/PostgreSQL runtime or safe migration preflight in this run. Editing only one DTO/SQL layer would leave the dispatch contract inconsistent and could create an unsafe partial implementation.
+
+### Module checklist and status
+- [x] Repository branch and merge-base comparison.
+- [x] Finance payment event source re-fetched.
+- [x] Queue insert, lookup, validation and idempotency inspected.
+- [x] Claim SQL and DTO inspected.
+- [x] Worker production routing inspected.
+- [x] Shared final-send boundary inspected.
+- [ ] Enumerate every receipt writer and database FK/unique constraint; establish deterministic lock order.
+- [ ] Implement immutable payment/receipt metadata through event → enqueue → persistence/idempotency → claim → final-send.
+- [ ] Add migration only after schema preflight; forward-only and additive, no data rewrite/deletion.
+- [ ] Add PostgreSQL regression coverage for duplicate event/payment, partial, failed/reversed, mismatched receipt, wrong tenant, guardian change and consent revocation.
+- [ ] Run Maven/API, frontend and exact-head CI after implementation.
+
+### WhatsApp roadmap checkpoint
+- Settings, encryption and tenant configuration: existing foundation; no new live provider verification in this run.
+- Queue/worker/provider abstraction: existing outbound foundation; payment identity remains incomplete.
+- Webhook verification/deduplication: existing source foundation; no live Meta registration or delivery claimed.
+- Template and consent enforcement: existing source foundation; must be revalidated at final send.
+- Payment confirmation: **in progress / blocked on complete typed contract and executable test environment**.
+- Phase 2 inbox/conversations/analytics: deferred until outbound foundation is stable.
+
+### External provider requirement
+- Official Meta documentation checked 2026-12-15: webhook notifications carry an HMAC-SHA256 signature in `X-Hub-Signature-256`; validate against the original request payload and app secret. Meta retries unacknowledged event notifications and explicitly recommends deduplication. Reference: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/ .
+- No Meta credentials, account approval, template approval, live webhook registration, message delivery or provider connection were available or claimed.
+
+### Verification and safety
+- GitHub source reads and branch comparison succeeded. No code tests were run locally and no CI result for a new application commit is claimed.
+- This run made a documentation-only update. No merge, rebase, force-push, destructive migration, data deletion, secret alteration, production database access, provider send or worker activation. Original branch and local uncommitted changes were not accessed.
+- Next milestone: schema/receipt-writer preflight followed by one complete payment metadata implementation across queue, claim and final-send, with regression tests before proceeding to the next WhatsApp feature.
