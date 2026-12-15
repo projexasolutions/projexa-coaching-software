@@ -7388,3 +7388,39 @@ Meta's official Webhooks guide states event notifications carry `X-Hub-Signature
 
 ### Safety
 Remote GitHub source reads and an append-only audit documentation update. No merge, rebase, force-push, base mutation, destructive migration, production database access, data deletion, secret alteration, live Meta request, provider send or worker activation. Remote operations do not access or modify the user's local checkout or uncommitted changes.
+
+
+## 2026-12-15 — Fresh payment-confirmation boundary re-audit
+
+### Repository evidence
+- Reconfirmed target branch exists and compares **1,230 ahead / 0 behind** `feat/phase-1-auth-access`; merge base remains `458fa5628e0cca60500046887c17be3011e731d4`.
+- Re-fetched current source blobs: `WhatsAppMessageQueueService.java` `7efeb1aad3352981f999a2dc08b4750da2e00985`; `WhatsAppMessageClaimService.java` `5d8b4e5f28e38d49f40fd4ef5fbbb0806368e757`; `FinanceController.java` `2acb9112a43c10d0e993da413c3d615029a1fc5f`; `FinanceInvoiceReminderFinalSendService.java` `6faf82fc00f78f8a4fa878dbf2fb2bd4cb5b0b8e`.
+
+### Confirmed findings
+1. Finance publishes `finance.payment.confirmed` with payment ID, invoice ID, student ID, amount, receipt number, paid amount, remaining balance and invoice status. The WhatsApp queue's `EnqueueRequest` currently has invoice-reminder and homework-assignment fields but no payment/receipt identity.
+2. Queue INSERT/LOOKUP and idempotency comparison include invoice/reminder, recipient ownership and homework assignment metadata; they do not include payment ID, receipt ID/number or verified payment amount.
+3. `validateReminderMetadata` correctly rejects partial reminder linkage whenever any invoice/reminder field is present. Do not weaken this invariant. A payment message needs a discriminated purpose/metadata contract so an invoice ID used for payment linkage is not mistaken for an invoice-reminder tuple.
+4. `ClaimedMessage` and claim SQL carry invoice/reminder, owner and homework fields, but no payment/receipt identity.
+5. Production worker calls `FinanceInvoiceReminderFinalSendService.sendAny`. The shared final-send boundary locks an invoice when `claim.invoiceId` exists, but the inspected path does not lock and validate a specific successful payment and its receipt. An invoice lock alone does not prove that the queued receipt belongs to the payment being described.
+6. Finance's event payload's `receiptNumber` must be treated as an event hint only; final-send should resolve the authoritative receipt/payment/invoice/student relationship under tenant scope and compare immutable IDs and amount/status before provider dispatch.
+
+### Safe implementation sequence
+- [ ] Enumerate all Finance payment/receipt writers, readers, idempotency paths and transaction lock order.
+- [ ] Enumerate every queue constructor, SQL mapping, claim DTO constructor, worker fixture and final-send test before changing the record contract.
+- [ ] Add explicit message purpose plus immutable payment metadata; keep reminder and homework validation mutually exclusive and fail closed on mixed metadata.
+- [ ] Persist and compare payment ID, receipt identity and amount in queue idempotency; propagate them through claim SQL/DTO.
+- [ ] Under the final-send transaction, lock in the established Finance lock order and re-read successful payment, invoice, student and receipt with tenant predicates; suppress if amount/status/relationship changed or receipt is absent/mismatched.
+- [ ] Add PostgreSQL regression coverage for duplicate event, same key/different payment, partial/failed/reversed payment, receipt mismatch, cross-tenant linkage, guardian change, consent revocation, lock contention and ambiguous provider outcome.
+- [ ] Re-run backend tests, migration tests, frontend unit/E2E/build checks and exact-head CI after implementation.
+
+### Status and limitations
+- Payment-confirmation implementation: **in progress / not production-ready**.
+- Evidence this run: four source files fetched from the target branch; findings above are source-level observations, not proof of a production incident.
+- Tests/builds were not run in this documentation-only pass. No exact-head CI result is asserted.
+- No application code, test, dependency or migration was modified. No historical data repair/deletion is authorized or proposed.
+
+### Meta webhook reference checked 2026-12-15
+Meta's official Webhooks guide documents SHA-256 signatures in `X-Hub-Signature-256` and retries after failed acknowledgements; verify HMAC over the original request bytes and deduplicate before acknowledging: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/ . WhatsApp webhook setup: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/webhooks-for-whatsapp/ .
+
+### Safety
+Only remote source reads and append-only engineering documentation. No merge, rebase, force-push, destructive migration, production database access, data deletion, secret modification, live Meta request, provider send or worker activation. Remote GitHub operations do not access or modify the user's local checkout or uncommitted changes.
